@@ -1252,8 +1252,8 @@ export function getExplorerAddressUrl(chain, query, type) {
         : `https://www.blockchain.com/explorer/transactions/bch/${query}`
     case 'BTC':
       return isAddress
-        ? `https://www.blockchain.com/explorer/addresses/btc/${query}`
-        : `https://www.blockchain.com/explorer/transactions/btc/${query}`
+        ? `https://www.bitcoin.com/explorer/btc/address/${query}`
+        : `https://www.bitcoin.com/explorer/btc/tx/${query}`
     case 'ETH':
       return isAddress
         ? `https://etherscan.io/address/${query}`
