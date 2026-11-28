@@ -76,7 +76,7 @@
                           :key="i"
                           class="mono"
                         >
-                          .{{ node.node_address.slice(-4) }}
+                          .{{ node && node.node_address && node.node_address.slice(-4) }}
                         </small>
                       </div>
                     </div>
@@ -96,6 +96,7 @@
                 :class="[
                   'mini-bubble big',
                   { yellow: props.row.status == 'Retiring' },
+                  { danger: props.row.status == 'Inactive' },
                 ]"
               >
                 <span>{{ props.row.status }}</span>
@@ -302,6 +303,8 @@ export default {
         return 'Active'
       } else if (status === 'RetiringVault') {
         return 'Retiring'
+      } else if (status === 'InactiveVault') {
+        return 'Inactive'
       }
       return status
     },
@@ -337,7 +340,7 @@ export default {
           })
           bond = 0
           vault.membership?.forEach((m) => {
-            bond += nodes[m].total_bond / 1e8
+            bond += nodes[m]?.total_bond / 1e8
           })
           vb = totalValue / bond
         }
