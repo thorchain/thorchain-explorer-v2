@@ -42,10 +42,19 @@
       <nuxt-link to="/pools" class="stat-item stat-item-link">
         <Piggy class="stat-image" />
         <div class="item-detail">
-          <div class="header">Bond | Pool APY</div>
+          <div class="header">Bond | Pool APR</div>
           <skeleton-item :loading="loading" class="value">
-            {{ network.bondingAPY | percent(2) }} |
-            {{ network.liquidityAPY | percent(2) }}
+            {{
+              network.bondingAPR == null
+                ? '—'
+                : $options.filters.percent(network.bondingAPR, 2)
+            }}
+            |
+            {{
+              network.liquidityAPR == null
+                ? '—'
+                : $options.filters.percent(network.liquidityAPR, 2)
+            }}
           </skeleton-item>
         </div>
         <arrow-right-icon class="arrow-icon" />
@@ -78,6 +87,7 @@
 </template>
 
 <script>
+import { mapGetters } from 'vuex'
 import Chart from '~/assets/images/chart.svg?inline'
 import Exchange from '~/assets/images/exchange.svg?inline'
 import LockIcon from '~/assets/images/lock.svg?inline'
@@ -85,7 +95,6 @@ import Piggy from '~/assets/images/piggy.svg?inline'
 import Burn from '~/assets/images/burn.svg?inline'
 import StackDollar from '~/assets/images/sack-dollar.svg?inline'
 import ArrowRightIcon from '~/assets/images/arrowup.svg?inline'
-import { mapGetters } from 'vuex'
 
 export default {
   components: {
@@ -116,8 +125,6 @@ export default {
         },
         totalPooledRune: 0,
         totalReserve: 0,
-        bondingAPY: 0,
-        liquidityAPY: 0,
       },
       totalBurnedRune: 0,
       runeSupply: 0,
