@@ -22,15 +22,42 @@
         :size="copySize"
         style="margin-left: 0.2rem"
       />
+      <a
+        v-if="explorerUrl"
+        v-tooltip="'Open in block explorer'"
+        :href="explorerUrl"
+        class="address-explorer"
+        :class="{ 'address-explorer--small': copySize === 'small' }"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Open address in block explorer (new tab)"
+      >
+        <ExternalIcon aria-hidden="true" />
+      </a>
     </template>
     <span v-else class="mono no-hover">-</span>
   </div>
 </template>
 
 <script>
+import { validate } from '@swyftx/api-crypto-address-validator'
+import ExternalIcon from '~/assets/images/external.svg?inline'
+import { getExplorerAddressUrl } from '~/utils'
 import addressMap from '~/utils/address'
 
+const explorerCurrencies = {
+  btc: 'BTC',
+  eth: 'ETH',
+  doge: 'DOGE',
+  bch: 'BCH',
+  ltc: 'LTC',
+  atom: 'GAIA',
+  xrp: 'XRP',
+  trx: 'TRON',
+}
+
 export default {
+  components: { ExternalIcon },
   props: {
     address: {
       type: String,
@@ -59,6 +86,28 @@ export default {
     },
   },
   computed: {
+    explorerUrl() {
+      if (
+        !this.$route.params.txhash ||
+        this.disable ||
+        !this.showCopyIcon ||
+        !this.address
+      ) {
+        return undefined
+      }
+
+      const address = this.address
+      const currency = Object.keys(explorerCurrencies).find((symbol) =>
+        validate(address, symbol)
+      )
+      if (currency) {
+        return getExplorerAddressUrl(explorerCurrencies[currency], address)
+      }
+      if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+        return getExplorerAddressUrl('SOL', address)
+      }
+      return undefined
+    },
     displayText() {
       if (!this.address) return ''
 
@@ -99,6 +148,33 @@ export default {
 
   .no-hover {
     pointer-events: none;
+  }
+
+  .address-explorer {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin-left: 0.35rem;
+    color: var(--sec-font-color);
+
+    &--small {
+      width: 0.92rem;
+      height: 0.92rem;
+    }
+
+    &:hover,
+    &:focus-visible {
+      color: var(--active-primary-color);
+    }
+
+    svg {
+      width: 100%;
+      height: 100%;
+      fill: currentColor;
+    }
   }
 }
 </style>
