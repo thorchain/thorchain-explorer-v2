@@ -1164,6 +1164,13 @@ export default {
 
           filteredNodes[i].churn = []
 
+          if (el.maintenance) {
+            filteredNodes[i].churn.push({
+              name: "Maintenance mode, won't churn",
+              icon: require('@/assets/images/hammer.svg?inline'),
+            })
+          }
+
           if (el.jail?.release_height > chainHeight) {
             filteredNodes[i].churn.push({
               name: {
@@ -1221,13 +1228,6 @@ export default {
             filteredNodes[i].churn.push({
               name: "Retiring Vault, Can't unbond",
               icon: require('@/assets/images/walker.svg?inline'),
-            })
-          }
-
-          if (el.maintenance) {
-            filteredNodes[i].churn.push({
-              name: "Maintenance mode, won't churn",
-              icon: require('@/assets/images/hammer.svg?inline'),
             })
           }
 
