@@ -258,6 +258,33 @@
   padding: $space-0 $space-5;
 }
 
+#vgt-table.node-table > thead > tr > th.sortable {
+  padding: $space-8 $space-5;
+  white-space: nowrap;
+
+  &.sorting-asc {
+    --sort-color: var(--primary-color);
+  }
+
+  &.sorting-desc {
+    --sort-color: var(--warning-color);
+  }
+
+  &.sorting {
+    color: var(--sort-color);
+    box-shadow: inset 0 -2px var(--sort-color);
+
+    span {
+      color: inherit;
+    }
+
+    button::before,
+    button::after {
+      display: none;
+    }
+  }
+}
+
 .net-table.vgt-table th.vgt-row-header .triangle:after {
   border: solid var(--font-color);
   border-width: 0 2px 2px 0;
