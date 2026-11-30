@@ -4,9 +4,8 @@
       <a
         v-if="explorerUrl"
         class="clickable mono"
-        :href="explorerUrl"
+        v-bind="explorerLinkAttrs(explorerUrl)"
         target="_blank"
-        rel="noopener noreferrer"
       >
         {{ addressFormatV2(param) }}
         <ExternalIcon class="transaction-hash-external-icon" />
@@ -21,7 +20,7 @@
 </template>
 
 <script>
-import { getLegExplorerUrl } from '~/utils'
+import { getLegExplorerUrl, explorerLinkAttrs } from '~/utils'
 import Copy from '~/components/Copy.vue'
 import ExternalIcon from '~/assets/images/external.svg?inline'
 
@@ -52,6 +51,7 @@ export default {
       return getLegExplorerUrl(this.asset, this.param)
     },
   },
+  methods: { explorerLinkAttrs },
 }
 </script>
 

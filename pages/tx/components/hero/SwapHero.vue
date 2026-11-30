@@ -385,9 +385,8 @@
             <a
               v-if="inputExplorerUrl"
               class="tx-hash-action"
-              :href="inputExplorerUrl"
+              v-bind="explorerLinkAttrs(inputExplorerUrl)"
               target="_blank"
-              rel="noopener noreferrer"
             >
               <ExternalIcon class="tx-hash-action-icon" />
               <span>Input Tx</span>
@@ -395,9 +394,8 @@
             <a
               v-if="outputExplorerUrl"
               class="tx-hash-action"
-              :href="outputExplorerUrl"
+              v-bind="explorerLinkAttrs(outputExplorerUrl)"
               target="_blank"
-              rel="noopener noreferrer"
             >
               <ExternalIcon class="tx-hash-action-icon" />
               <span>Output Tx</span>
@@ -567,7 +565,7 @@ import AddIcon from '~/assets/images/add.svg?inline'
 import ExternalIcon from '~/assets/images/external.svg?inline'
 import CrossIcon from '~/assets/images/cross.svg?inline'
 import ListIcon from '~/assets/images/highlight-list.svg?inline'
-import { assetFromString, getExplorerAddressUrl } from '~/utils'
+import { assetFromString, getExplorerAddressUrl, explorerLinkAttrs } from '~/utils'
 import copyMemo from '~/mixins.js/copyMemo'
 
 // Renders the merged `swapOverview`/`contractOverview` computed from
@@ -733,6 +731,7 @@ export default {
     window.removeEventListener('keydown', this._escHandler)
   },
   methods: {
+    explorerLinkAttrs,
     getBubbleTypeFromTitle(title) {
       if (!title || typeof title !== 'string') return 'default'
       const s = title.toLowerCase()

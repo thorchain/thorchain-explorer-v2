@@ -206,9 +206,8 @@
                   <a
                     v-if="g.explorerUrl"
                     v-tooltip="'View on chain explorer'"
-                    :href="g.explorerUrl"
+                    v-bind="explorerLinkAttrs(g.explorerUrl, 'noopener')"
                     target="_blank"
-                    rel="noopener"
                     class="vv-ext"
                     :aria-label="`View ${g.name} address on explorer`"
                   >
@@ -335,9 +334,8 @@
               </span>
               <a
                 v-if="o.toUrl"
-                :href="o.toUrl"
+                v-bind="explorerLinkAttrs(o.toUrl, 'noopener')"
                 target="_blank"
-                rel="noopener"
                 class="vv-ext"
                 aria-label="View recipient on chain explorer"
               >
@@ -388,7 +386,7 @@
 
 <script>
 import { mapGetters } from 'vuex'
-import { assetFromString, getExplorerAddressUrl } from '~/utils'
+import { assetFromString, getExplorerAddressUrl, explorerLinkAttrs } from '~/utils'
 
 const QUEUE_POLL_MS = 30000
 
@@ -547,6 +545,7 @@ export default {
     clearInterval(this.pollId)
   },
   methods: {
+    explorerLinkAttrs,
     async fetchQueues() {
       const [sched, out] = await Promise.allSettled([
         this.$api.getScheduled(),

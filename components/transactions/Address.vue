@@ -25,11 +25,10 @@
       <a
         v-if="explorerUrl"
         v-tooltip="'Open in block explorer'"
-        :href="explorerUrl"
+        v-bind="explorerLinkAttrs(explorerUrl)"
         class="address-explorer"
         :class="{ 'address-explorer--small': copySize === 'small' }"
         target="_blank"
-        rel="noopener noreferrer"
         aria-label="Open address in block explorer (new tab)"
       >
         <ExternalIcon aria-hidden="true" />
@@ -42,7 +41,7 @@
 <script>
 import { validate } from '@swyftx/api-crypto-address-validator'
 import ExternalIcon from '~/assets/images/external.svg?inline'
-import { getExplorerAddressUrl } from '~/utils'
+import { getExplorerAddressUrl, explorerLinkAttrs } from '~/utils'
 import addressMap from '~/utils/address'
 
 const explorerCurrencies = {
@@ -120,6 +119,7 @@ export default {
     },
   },
   methods: {
+    explorerLinkAttrs,
     emitHovered() {
       if (this.address) this.$emit('setHovered', this.address)
     },

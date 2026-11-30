@@ -147,8 +147,7 @@
                 <a
                   class="value"
                   target="_blank"
-                  :href="getUrl(s.asset, s.value, s.type)"
-                  rel="noopener noreferrer"
+                  v-bind="explorerLinkAttrs(getUrl(s.asset, s.value, s.type))"
                 >
                   <external class="icon external-link" />
                 </a>
@@ -182,7 +181,7 @@
 import AngleIcon from '~/assets/images/angle-down.svg?inline'
 import ArrowIcon from '@/assets/images/arrow.svg?inline'
 import External from '@/assets/images/external.svg?inline'
-import { assetFromString, getExplorerAddressUrl } from '~/utils'
+import { assetFromString, getExplorerAddressUrl, explorerLinkAttrs } from '~/utils'
 import SandTimer from '@/assets/images/sandtimer.svg?inline'
 import Clock from '~/assets/images/alarmclock.svg?inline'
 import circleSuccess from '~/assets/images/circle.svg?inline'
@@ -256,6 +255,7 @@ export default {
     }
   },
   methods: {
+    explorerLinkAttrs,
     showJSON(attributes) {
       if (!attributes) {
         return ''

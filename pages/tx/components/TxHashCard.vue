@@ -29,6 +29,7 @@
 </template>
 
 <script>
+import { explorerLinkAttrs } from '~/utils'
 import Copy from '~/components/Copy.vue'
 import QrBtn from '~/components/QrBtn.vue'
 import ExternalIcon from '~/assets/images/external.svg?inline'
@@ -54,7 +55,7 @@ export default {
   methods: {
     linkProps(action) {
       return action.external
-        ? { href: action.to, target: '_blank', rel: 'noopener noreferrer' }
+        ? { ...explorerLinkAttrs(action.to), target: '_blank' }
         : { to: action.to }
     },
   },

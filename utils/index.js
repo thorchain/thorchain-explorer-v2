@@ -1235,6 +1235,15 @@ export const affiliateMap = {
   hrz: interfaces.unstoppable
 }
 
+const bitcoinExplorer = 'https://www.bitcoin.com/explorer/'
+
+export function explorerLinkAttrs(href, rel = 'noopener noreferrer') {
+  return {
+    href,
+    rel: href?.startsWith(bitcoinExplorer) ? 'noopener sponsored' : rel,
+  }
+}
+
 export function getExplorerAddressUrl(chain, query, type) {
   let isAddress = true
   if (type === 'hash') {
@@ -1252,8 +1261,8 @@ export function getExplorerAddressUrl(chain, query, type) {
         : `https://www.blockchain.com/explorer/transactions/bch/${query}`
     case 'BTC':
       return isAddress
-        ? `https://www.bitcoin.com/explorer/btc/address/${query}`
-        : `https://www.bitcoin.com/explorer/btc/tx/${query}`
+        ? `${bitcoinExplorer}btc/address/${query}`
+        : `${bitcoinExplorer}btc/tx/${query}`
     case 'ETH':
       return isAddress
         ? `https://etherscan.io/address/${query}`

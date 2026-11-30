@@ -112,9 +112,8 @@
         <div v-for="explorer in explorers" :key="explorer.chain">
           <a
             class="explorer-link mini-bubble info hoverable"
-            :href="explorer.url"
+            v-bind="explorerLinkAttrs(explorer.url)"
             target="_blank"
-            rel="noopener noreferrer"
           >
             <asset-icon
               :height="'1.2rem'"
@@ -134,7 +133,7 @@ import { bnOrZero } from '@xchainjs/xchain-util'
 import { mapGetters } from 'vuex'
 import { orderBy } from 'lodash'
 import { validate } from '@swyftx/api-crypto-address-validator'
-import { assetFromString, getExplorerAddressUrl } from '~/utils'
+import { assetFromString, getExplorerAddressUrl, explorerLinkAttrs } from '~/utils'
 import ExternalIcon from '@/assets/images/external.svg?inline'
 import PieChart from '~/components/PieChart.vue'
 
@@ -417,6 +416,7 @@ export default {
     },
   },
   methods: {
+    explorerLinkAttrs,
     assetKey(asset) {
       return asset?.toString
         ? asset.toString()
