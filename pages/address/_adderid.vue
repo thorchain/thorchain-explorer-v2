@@ -108,6 +108,9 @@
                 @click="activeMode = 'bond'"
               >
                 Bond
+                <span v-if="bondNodeCount" class="preset-pill__count">{{
+                  bondNodeCount
+                }}</span>
               </button>
               <button
                 class="preset-pill"
@@ -125,6 +128,13 @@
               </button>
             </div>
             <div class="toolbar-controls">
+              <nuxt-link
+                v-if="activeMode === 'bond' && bondNodeCount"
+                class="csv-export-button bond-portfolio-link"
+                :to="`/bond/${address}`"
+              >
+                <span>Bond portfolio</span>
+              </nuxt-link>
               <button
                 v-if="activeMode === 'transactions'"
                 v-tooltip="koinlyCsvTooltip"
@@ -532,6 +542,16 @@ export default {
     }),
     nodeAddress() {
       return this.nodes?.some((node) => node.node_address === this.address)
+    },
+    // nodes this address operates or provides bond to (incl. whitelisted)
+    bondNodeCount() {
+      return (this.nodes ?? []).filter(
+        (n) =>
+          n.node_operator_address === this.address ||
+          n.bond_providers?.providers?.some(
+            (p) => p.bond_address === this.address
+          )
+      ).length
     },
   },
   watch: {
@@ -1591,6 +1611,19 @@ export default {
     border-color: color-mix(in srgb, var(--green) 60%, transparent);
     color: var(--green);
   }
+
+  &__count {
+    border-radius: $radius-sm;
+    background: color-mix(in srgb, var(--green) 18%, transparent);
+    color: var(--green);
+    font-size: 0.7rem;
+    margin-left: $space-4;
+    padding: 1px $space-5;
+  }
+}
+
+.bond-portfolio-link {
+  text-decoration: none;
 }
 
 .action-components {
