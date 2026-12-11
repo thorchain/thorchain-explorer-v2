@@ -174,9 +174,12 @@
         </div>
         <div class="bp-stat">
           <div class="bp-stat__label">
-            APR · {{ pf.window.days }} days
+            {{ nodeAprs ? 'Node APR' : 'APR' }} · {{ pf.window.days }} days
             <info-icon
-              v-tooltip="{ content: aprExplainer, html: true }"
+              v-tooltip="{
+                content: nodeAprs ? nodeAprExplainer : aprExplainer,
+                html: true,
+              }"
               class="bp-stat__info"
               aria-label="How APR is calculated"
               tabindex="0"
@@ -184,11 +187,21 @@
           </div>
           <div
             class="bp-stat__value mono"
-            :class="{ pos: apr && apr.net > 0, neg: apr && apr.net < 0 }"
+            :class="{
+              pos: headlineApr != null && headlineApr > 0,
+              neg: headlineApr != null && headlineApr < 0,
+            }"
           >
-            {{ loadingText || (apr ? fmtPct(apr.net, 1) : '-') }}
+            {{
+              loadingText ||
+              (headlineApr != null ? fmtPct(headlineApr, 1) : '-')
+            }}
           </div>
-          <div v-if="apr" class="bp-stat__sub">
+          <div v-if="nodeAprs" class="bp-stat__sub">
+            per RUNE bonded · {{ nodeAprs.nodes.length }}
+            {{ plural(nodeAprs.nodes.length, 'node') }} operated
+          </div>
+          <div v-else-if="apr" class="bp-stat__sub">
             net · avg bond
             <RuneAsset height="0.7rem" class="rune-ic rune-ic--sm" />{{
               compact(apr.avgBond)
@@ -681,6 +694,7 @@ import {
   earningsSeries,
   runePriceAt,
   bondApr,
+  operatorNodeApr,
 } from '~/utils/bondChurns'
 import calendarIcon from '~/assets/images/calendar.svg?inline'
 import searchIcon from '~/assets/images/search.svg?inline'
@@ -772,6 +786,71 @@ export default {
     },
     apr() {
       return this.loading ? null : bondApr(this.pf, this.now)
+    },
+    // Operators bond little and earn mostly operator fees, so their own-bond
+    // APR says little: show what their nodes earn per RUNE bonded instead.
+    nodeAprs() {
+      if (this.loading || !this.pf.roles.operator) return null
+      return operatorNodeApr(this.pf, this.now)
+    },
+    headlineApr() {
+      if (this.nodeAprs) return this.nodeAprs.net
+      return this.apr ? this.apr.net : null
+    },
+    nodeAprExplainer() {
+      const o = this.nodeAprs
+      const pct = (v) => this.fmtPct(v, 1)
+      const mono = "font-family:'Roboto Mono',monospace"
+      const rows = o.nodes.map((n) => ({
+        label:
+          `<span style="${mono}">${this.tail(n.node)}</span>` +
+          ` <span style="font-size:11px">· ${RUNE_SVG}${this.compact(n.totalBond)}</span>`,
+        value: pct(n.apr.net) + (n.apr.estimated ? '*' : ''),
+      }))
+      if (o.nodes.length > 1) {
+        rows.push(
+          { divider: true },
+          {
+            label: 'Weighted by node bond',
+            value: pct(o.net),
+            bold: true,
+            color: o.net < 0 ? 'var(--red)' : 'var(--green)',
+          }
+        )
+      } else {
+        rows[0] = {
+          ...rows[0],
+          bold: true,
+          color: o.net < 0 ? 'var(--red)' : 'var(--green)',
+        }
+      }
+      rows.push(
+        { label: 'Before costs', value: pct(o.beforeCosts) },
+        { label: 'Before operator fee', value: '≈ ' + pct(o.beforeFee) }
+      )
+      if (this.apr) {
+        rows.push(
+          { divider: true },
+          { label: 'Your own bond, incl. fees', value: pct(this.apr.net) }
+        )
+      }
+      const notes = [
+        'What one RUNE bonded to your nodes earned for its provider: after the operator fee and slashes. Simple, not compounded, incl. the current churn.',
+        "Every bonder in a node earns the same per RUNE, so it is read from your own share of each node's rewards: your bond size and fee changes don't skew it.",
+        "Before operator fee adds back the fees you were paid, against the node's current bond, so it is approximate.",
+        "Counted from each node's first reward in the window; standby after that counts as time not earning.",
+      ]
+      if (o.estimated) {
+        notes.push(
+          "* Some churns you had no bond in the node: estimated from the operator fee, today's fee rate and the node's current bond."
+        )
+      }
+      return this.popHtml({
+        title: `Node APR · ${this.pf.window.days} days`,
+        sub: 'Nodes you operate',
+        rows,
+        notes,
+      })
     },
     // Popover HTML: only fixed text and numbers we format ourselves go in here
     aprExplainer() {
