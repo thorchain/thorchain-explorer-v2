@@ -162,6 +162,7 @@ function makeRow({
     node: nodeAddress,
     bond,
     share: totalBond > 0 ? bond / totalBond : 0,
+    totalBond,
     fee,
     operator,
     operatorIsYou: !!operator && operator === address,
@@ -542,5 +543,111 @@ export function bondApr(portfolio, now = Date.now()) {
     rewardsOnly: rate(e.reward),
     avgBond,
     spanDays: spanMs / 86400000,
+  }
+}
+
+/**
+ * Node APR: what one RUNE bonded to the node earned for its bond provider
+ * (after the operator fee and costs), simple (not compounded) over the node's
+ * history in the window.
+ *
+ * Every bonder of a node earns the same per RUNE, so this comes straight from
+ * the address's own share: (reward - cost) / own capital, per churn period. It
+ * works even for an operator with a few RUNE in the node, and needs no fee
+ * rate (operators change fees; the THORNode one is only today's).
+ *
+ * Before the fee: the operator fee actually paid is fee x node award, so
+ * opFee / node bond adds the fee share back; node bond is today's total bond,
+ * so that figure is approximate. Non-operators fall back to today's fee.
+ *
+ * Where the address had (almost) nothing bonded, the node award is backed out
+ * of the operator fee and today's fee and bond (`estimated`).
+ * Leading periods without rewards (node not active yet) are skipped; standby
+ * later on counts, it is time the bond did not earn.
+ *
+ * @param {object} row buildBondPortfolio node row
+ * @param {number} now ms timestamp
+ */
+export function nodeApr(row, now = Date.now()) {
+  const fee = row?.fee
+  const periods = [...(row?.churns ?? [])]
+    .sort((a, b) => a.date - b.date)
+    .map((c) => ({ ...c, capital: Math.max(0, c.bond - c.reward) }))
+  if (row?.pending) {
+    const p = row.pending
+    periods.push({ ...p, capital: Math.max(0, p.bond - p.reward) })
+  }
+  const first = periods.findIndex((c) => c.reward > 0 || c.operatorFee > 0)
+  if (first < 0 || periods[first].date == null) return null
+  const used = periods.slice(first)
+  const start = used[0].date
+  if (!(now > start)) return null
+
+  let provider = 0 // after fee and costs
+  let cost = 0
+  let feeShare = 0 // operator fee per RUNE bonded
+  let estimated = false
+  for (const c of used) {
+    const award = c.operatorFee > 0 && fee > 0 ? c.operatorFee / fee : null
+    if (c.capital >= 1) {
+      provider += (c.reward - c.cost) / c.capital
+      cost += c.cost / c.capital
+      if (c.operatorFee > 0 && row.totalBond > 0) {
+        feeShare += c.operatorFee / row.totalBond
+      } else if (fee > 0 && fee < 1) {
+        feeShare += (c.reward / (1 - fee) / c.capital) * fee
+      }
+    } else if (award != null && row.totalBond > 0) {
+      provider += (award * (1 - fee)) / row.totalBond
+      feeShare += c.operatorFee / row.totalBond
+      estimated = true
+    } else if (c.reward > 0 || c.operatorFee > 0) {
+      return null
+    }
+  }
+  const years = (now - start) / (365 * 86400000)
+  return {
+    // what a bond provider kept per RUNE: after the operator fee and costs
+    net: provider / years,
+    // before costs (slashes hit every bonder in proportion)
+    beforeCosts: (provider + cost) / years,
+    // what the node earned per RUNE, before the operator fee (approximate)
+    beforeFee: (provider + cost + feeShare) / years,
+    fee,
+    since: start,
+    spanDays: (now - start) / 86400000,
+    estimated,
+  }
+}
+
+/**
+ * Node APR across the nodes an address operates, weighted by each node's
+ * current total bond (bigger nodes count for more). Per-node figures included.
+ * @param {object} portfolio buildBondPortfolio result
+ * @param {number} now ms timestamp
+ */
+export function operatorNodeApr(portfolio, now = Date.now()) {
+  const nodes = (portfolio?.nodes ?? [])
+    .filter((r) => r.isOperator)
+    .map((r) => ({
+      node: r.node,
+      totalBond: r.totalBond,
+      apr: nodeApr(r, now),
+    }))
+    .filter((n) => n.apr)
+    .sort((a, b) => b.totalBond - a.totalBond)
+  if (!nodes.length) return null
+  const weight = nodes.reduce((s, n) => s + n.totalBond, 0)
+  const avg = (k) =>
+    weight > 0
+      ? nodes.reduce((s, n) => s + n.apr[k] * n.totalBond, 0) / weight
+      : nodes.reduce((s, n) => s + n.apr[k], 0) / nodes.length
+  return {
+    net: avg('net'),
+    beforeCosts: avg('beforeCosts'),
+    beforeFee: avg('beforeFee'),
+    nodeBond: weight,
+    nodes,
+    estimated: nodes.some((n) => n.apr.estimated),
   }
 }
