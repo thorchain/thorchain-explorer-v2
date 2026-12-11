@@ -138,8 +138,7 @@
             :class="{ neg: pf.costs.paid >= 0.005 }"
           >
             <RuneAsset v-if="!loadingText" height="0.95rem" class="rune-ic" />{{
-              loadingText ||
-              (pf.costs.paid >= 0.005 ? `-${amt(pf.costs.paid)}` : '0.00')
+              loadingText || negAmt(pf.costs.paid, '0.00')
             }}
           </div>
           <div class="bp-stat__sub">
@@ -262,7 +261,7 @@
         <div class="bp-pending__tile">
           <div class="bp-stat__label">Cost</div>
           <div class="bp-stat__value mono pending">
-            {{ pf.pending.cost >= 0.005 ? `-${amt(pf.pending.cost)}` : '0.00' }}
+            {{ negAmt(pf.pending.cost, '0.00') }}
           </div>
           <div class="bp-stat__sub">
             {{ fmtPct(pf.pending.costShare, 1) }} of earnings
@@ -286,7 +285,8 @@
       <div class="bp-card__head">
         <div>
           <div class="bp-card__title">Earnings by churn</div>
-          <div class="dim small">
+          <div v-if="loading" class="sk sk--text" style="width: 180px" />
+          <div v-else class="dim small">
             {{
               chartNode
                 ? tail(chartNode)
@@ -295,7 +295,15 @@
             · last {{ pf.window.days }} days · RUNE
           </div>
         </div>
-        <div class="node-chips">
+        <div v-if="loading" class="node-chips" aria-hidden="true">
+          <span
+            v-for="w in [96, 86, 86, 86]"
+            :key="w"
+            class="sk sk--chip"
+            :style="{ width: `${w}px` }"
+          />
+        </div>
+        <div v-else class="node-chips">
           <button
             class="node-chip"
             :class="{ active: !chartNode }"
@@ -327,7 +335,10 @@
         <span><i class="sw sw--cost" /> Cost</span>
         <span
           ><i class="sw sw--line" /> Cumulative net
-          <b v-if="series.length" class="mono cum-total">
+          <span v-if="loading" class="sk sk--inline" style="width: 84px" /><b
+            v-else-if="series.length"
+            class="mono cum-total"
+          >
             Σ {{ signed(series[series.length - 1].cumulative) }}
           </b></span
         >
@@ -341,7 +352,53 @@
             :autoresize="true"
             :theme="chartTheme"
           />
-          <ChartLoader v-else-if="loading" :bar-count="9" class="bp-chart" />
+          <div
+            v-else-if="loading"
+            class="bp-chart chart-sk"
+            role="status"
+            aria-label="Loading earnings chart"
+          >
+            <div class="chart-sk__plot">
+              <svg
+                class="chart-sk__line"
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              >
+                <polyline :points="skLinePoints" />
+              </svg>
+              <div class="chart-sk__cols">
+                <div
+                  v-for="(b, i) in skBars"
+                  :key="i"
+                  class="chart-sk__col"
+                  :style="{ '--d': `${i * 0.12}s` }"
+                >
+                  <div class="chart-sk__up">
+                    <span
+                      class="sk chart-sk__bar"
+                      :style="{ height: `${b.up}%` }"
+                    />
+                  </div>
+                  <div class="chart-sk__down">
+                    <span
+                      v-if="b.down"
+                      class="sk chart-sk__bar chart-sk__bar--cost"
+                      :style="{ height: `${b.down}%` }"
+                    />
+                  </div>
+                  <div class="chart-sk__label">
+                    <span class="sk sk--text" style="width: 42px" />
+                    <span
+                      v-if="!narrow"
+                      class="sk sk--text sk--sm"
+                      style="width: 56px"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
           <div v-else class="empty">
             No churn earnings in the last {{ pf.window.days }} days
           </div>
@@ -395,22 +452,49 @@
         <table class="bp-table">
           <thead>
             <tr>
-              <th>Node · churn</th>
-              <th>Role · event</th>
-              <th class="r">Bond</th>
-              <th class="r">Earned · {{ pf.window.days }}d</th>
-              <th class="r">Cost</th>
-              <th class="r">Net</th>
-              <th class="r">Last 3 churns</th>
+              <th
+                v-for="col in nodeColumns"
+                :key="col.key"
+                :class="{ r: col.right }"
+                :aria-sort="
+                  col.sortable && nodeSort.key === col.key
+                    ? nodeSort.dir === 'asc'
+                      ? 'ascending'
+                      : 'descending'
+                    : null
+                "
+              >
+                <button
+                  v-if="col.sortable"
+                  type="button"
+                  class="th-sort"
+                  :class="{ active: nodeSort.key === col.key }"
+                  @click="sortNodesBy(col.key)"
+                >
+                  {{ col.label }}
+                  <svg
+                    class="th-sort__icon"
+                    :class="
+                      nodeSort.key === col.key ? `is-${nodeSort.dir}` : null
+                    "
+                    viewBox="0 0 10 14"
+                    aria-hidden="true"
+                  >
+                    <path class="up" d="M5 1 9 5.5H1z" />
+                    <path class="down" d="M5 13 1 8.5h8z" />
+                  </svg>
+                </button>
+                <template v-else>{{ col.label }}</template>
+              </th>
             </tr>
           </thead>
           <tbody>
-            <tr v-if="!pf.nodes.length">
+            <tr v-if="!sortedNodes.length">
               <td colspan="7" class="empty">
                 {{ loading ? 'Loading…' : 'No bonded nodes' }}
               </td>
             </tr>
-            <template v-for="n in pf.nodes">
+            <template v-for="n in sortedNodes">
               <tr :key="n.node" class="node-row" @click="toggle(n.node)">
                 <td>
                   <div class="node-cell">
@@ -444,17 +528,39 @@
                   }}</span>
                 </td>
                 <td class="r mono">
-                  <b>{{ n.bond ? amt(n.bond) : '-' }}</b>
+                  <b
+                    ><template v-if="n.bond"
+                      ><RuneAsset
+                        height="0.75rem"
+                        class="rune-ic rune-ic--sm"
+                      />{{ amt(n.bond) }}</template
+                    ><template v-else>-</template></b
+                  >
                   <div class="dim small">({{ fmtPct(n.portfolioShare) }})</div>
                 </td>
                 <td class="r mono pos">
-                  {{ n.earned ? signed(n.earned) : '-' }}
+                  <template v-if="n.earned"
+                    ><RuneAsset
+                      height="0.75rem"
+                      class="rune-ic rune-ic--sm"
+                    />{{ signed(n.earned) }}</template
+                  ><template v-else>-</template>
                 </td>
                 <td class="r mono pending">
-                  {{ n.cost ? `-${amt(n.cost)}` : '-' }}
+                  <template v-if="n.cost > 0"
+                    ><RuneAsset
+                      height="0.75rem"
+                      class="rune-ic rune-ic--sm"
+                    />{{ negAmt(n.cost) }}</template
+                  ><template v-else>-</template>
                 </td>
                 <td class="r mono">
-                  <b :class="{ neg: n.net < 0 }">{{ signed(n.net) }}</b>
+                  <b :class="{ neg: n.net < 0 }"
+                    ><RuneAsset
+                      height="0.75rem"
+                      class="rune-ic rune-ic--sm"
+                    />{{ signed(n.net) }}</b
+                  >
                 </td>
                 <td class="r">
                   <div class="last3">
@@ -501,15 +607,34 @@
                       nodeStatusLabel(c.status)
                     }}</span>
                   </td>
-                  <td class="r mono">{{ amt(c.bond) }}</td>
+                  <td class="r mono">
+                    <RuneAsset height="0.75rem" class="rune-ic rune-ic--sm" />{{
+                      amt(c.bond)
+                    }}
+                  </td>
                   <td class="r mono pos">
-                    {{ c.earned ? signed(c.earned) : '-' }}
+                    <template v-if="c.earned"
+                      ><RuneAsset
+                        height="0.75rem"
+                        class="rune-ic rune-ic--sm"
+                      />{{ signed(c.earned) }}</template
+                    ><template v-else>-</template>
                   </td>
                   <td class="r mono pending">
-                    {{ c.cost >= 0.005 ? `-${amt(c.cost)}` : '-' }}
+                    <template v-if="c.cost > 0"
+                      ><RuneAsset
+                        height="0.75rem"
+                        class="rune-ic rune-ic--sm"
+                      />{{ negAmt(c.cost) }}</template
+                    ><template v-else>-</template>
                   </td>
                   <td class="r mono">
-                    <b :class="{ neg: c.net < 0 }">{{ signed(c.net) }}</b>
+                    <b :class="{ neg: c.net < 0 }"
+                      ><RuneAsset
+                        height="0.75rem"
+                        class="rune-ic rune-ic--sm"
+                      />{{ signed(c.net) }}</b
+                    >
                   </td>
                   <td class="r mono dim small">{{ bondMove(c) }}</td>
                 </tr>
@@ -686,7 +811,6 @@ import { SVGRenderer } from 'echarts/renderers'
 import { BarChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent } from 'echarts/components'
 import VChart from 'vue-echarts'
-import ChartLoader from '~/components/ChartLoader.vue'
 import Copy from '~/components/Copy.vue'
 import RuneAsset from '~/components/RuneAsset.vue'
 import {
@@ -732,7 +856,6 @@ const C = {
 export default {
   components: {
     VChart,
-    ChartLoader,
     Copy,
     RuneAsset,
     calendarIcon,
@@ -751,6 +874,8 @@ export default {
       expanded: {},
       search: '',
       sort: 'latest',
+      // Bond by node: default = bond, largest first (the portfolio order)
+      nodeSort: { key: 'bond', dir: 'desc' },
       narrow: false,
       now: Date.now(),
       sortOptions: [
@@ -786,6 +911,64 @@ export default {
     },
     apr() {
       return this.loading ? null : bondApr(this.pf, this.now)
+    },
+    // Earnings chart skeleton: a fixed, plausible shape (bar heights in % of
+    // the area above / below the zero line), last bar = the pending churn
+    skBars() {
+      const up = [14, 9, 46, 22, 8, 18, 78, 34, 92]
+      const down = [0, 0, 0, 0, 0, 20, 6, 0, 45]
+      const n = this.narrow ? 6 : 9
+      return up.slice(-n).map((u, i) => ({ up: u, down: down.slice(-n)[i] }))
+    },
+    // cumulative line over the skeleton, in a 0-100 box (y down)
+    skLinePoints() {
+      const bars = this.skBars
+      let total = 0
+      const cum = bars.map((b) => (total += b.up - b.down * 0.6))
+      const max = cum[cum.length - 1] || 1
+      return cum
+        .map((v, i) => {
+          const x = ((i + 0.5) / bars.length) * 100
+          const y = 80 - (v / max) * 62
+          return `${x.toFixed(2)},${y.toFixed(2)}`
+        })
+        .join(' ')
+    },
+    nodeColumns() {
+      return [
+        { key: 'node', label: 'Node · churn', sortable: true },
+        { key: 'role', label: 'Role · event', sortable: true },
+        { key: 'bond', label: 'Bond', right: true, sortable: true },
+        {
+          key: 'earned',
+          label: `Earned · ${this.pf.window.days}d`,
+          right: true,
+          sortable: true,
+        },
+        { key: 'cost', label: 'Cost', right: true, sortable: true },
+        { key: 'net', label: 'Net', right: true, sortable: true },
+        { key: 'last', label: 'Last 3 churns', right: true },
+      ]
+    },
+    // Expanded churn rows follow their node, so sorting only moves nodes.
+    sortedNodes() {
+      const { key, dir } = this.nodeSort
+      const sign = dir === 'asc' ? 1 : -1
+      const val = (n) => {
+        if (key === 'node') return this.tail(n.node) // as shown
+        if (key === 'role') return n.role || ''
+        return n[key] ?? 0
+      }
+      // ties keep the portfolio order (bond, then earnings)
+      return this.pf.nodes
+        .map((n, i) => ({ n, i }))
+        .sort((a, b) => {
+          const x = val(a.n)
+          const y = val(b.n)
+          const c = typeof x === 'string' ? x.localeCompare(y) : x - y
+          return c ? c * sign : a.i - b.i
+        })
+        .map(({ n }) => n)
     },
     // Operators bond little and earn mostly operator fees, so their own-bond
     // APR says little: show what their nodes earn per RUNE bonded instead.
@@ -1345,19 +1528,44 @@ export default {
     toggle(node) {
       this.$set(this.expanded, node, !this.expanded[node])
     },
+    // Numbers start largest first, text A to Z; clicking again flips it.
+    sortNodesBy(key) {
+      if (this.nodeSort.key === key) {
+        this.nodeSort = {
+          key,
+          dir: this.nodeSort.dir === 'asc' ? 'desc' : 'asc',
+        }
+      } else {
+        this.nodeSort = {
+          key,
+          dir: key === 'node' || key === 'role' ? 'asc' : 'desc',
+        }
+      }
+    },
     expandAll() {
       const e = {}
       this.pf.nodes.forEach((n) => (e[n.node] = true))
       this.expanded = e
     },
+    // numeral prints NaN for values small enough to stringify in exponent
+    // form (e.g. 5e-7): dust below the last shown digit reads "<0.01"
     amt(v, format = '0,0.00') {
-      return this.$options.filters.number(v ?? 0, format)
+      const n = Number(v) || 0
+      const min = format.includes('.00') ? 0.01 : 1
+      if (n !== 0 && Math.abs(n) < min / 2) return `<${min}`
+      return this.$options.filters.number(n, format)
     },
     signed(v) {
       if (v == null) return '-'
+      if (v !== 0 && Math.abs(v) < 0.005) return '<0.01'
       const rounded = Math.round(v * 100) / 100
       const s = this.amt(Math.abs(rounded))
       return rounded < 0 ? `-${s}` : `+${s}`
+    },
+    // a cost (positive number) shown as a deduction; dust reads "<0.01"
+    negAmt(v, zero = '-') {
+      if (!(v > 0)) return zero
+      return v < 0.005 ? '<0.01' : `-${this.amt(v)}`
     },
     compact(v) {
       const a = Math.abs(v)
@@ -1973,6 +2181,127 @@ export default {
 }
 // padding lives on the wrapper: echarts sizes its canvas from the chart
 // element's clientWidth (which includes padding) and would overflow
+// --- skeletons (same look as components/SkeletonLoader: pulsing fill) ---
+.sk {
+  display: block;
+  background-color: var(--active-bg-color);
+  border-radius: $radius-sm;
+  animation: bp-sk-pulse 1.6s ease-in-out infinite;
+  animation-delay: var(--d, 0s);
+}
+.sk--text {
+  height: 10px;
+  margin-top: 6px;
+  border-radius: 999px;
+}
+.sk--sm {
+  height: 8px;
+}
+.sk--chip {
+  height: 32px;
+  border-radius: $radius-lg;
+}
+.sk--inline {
+  display: inline-block;
+  height: 10px;
+  margin-left: 6px;
+  vertical-align: middle;
+  border-radius: 999px;
+}
+@keyframes bp-sk-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk {
+    animation: none;
+  }
+}
+
+// mirrors the echarts grid: 24px sides, 32px top, 48px for the axis labels
+.chart-sk {
+  position: relative;
+  padding: 32px 24px 0;
+  box-sizing: border-box;
+}
+.chart-sk__plot {
+  position: relative;
+  height: 100%;
+}
+.chart-sk__cols {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.chart-sk__col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.chart-sk__up,
+.chart-sk__down {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.chart-sk__up {
+  flex: 0 0 calc((100% - 48px) * 0.86);
+  align-items: flex-end;
+  // zero line, like the real x axis
+  border-bottom: 1px solid var(--border-color);
+}
+.chart-sk__down {
+  flex: 0 0 calc((100% - 48px) * 0.14);
+  align-items: flex-start;
+}
+.chart-sk__bar {
+  width: min(44px, 32%);
+  border-radius: 3px 3px 0 0;
+}
+.chart-sk__bar--cost {
+  border-radius: 0 0 3px 3px;
+  opacity: 0.7;
+}
+.chart-sk__label {
+  height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 4px;
+  width: 100%;
+
+  .sk {
+    max-width: 75%;
+  }
+}
+.chart-sk__line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(100% - 48px);
+  width: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 1;
+
+  polyline {
+    fill: none;
+    stroke: var(--active-bg-color);
+    stroke-width: 2;
+    stroke-dasharray: 4 4;
+    vector-effect: non-scaling-stroke;
+    stroke-linejoin: round;
+  }
+}
+
 .bp-chart-wrap {
   padding: $space-0 $space-12 $space-12;
 }
@@ -1999,6 +2328,55 @@ export default {
   overflow-x: auto;
   border-top: 1px solid var(--border-color);
 }
+.th-sort {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+
+  &:hover,
+  &.active {
+    color: var(--sec-font-color);
+  }
+
+  &:focus-visible {
+    outline: 1px solid var(--primary-color);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  .th-sort__icon {
+    width: 9px;
+    height: 13px;
+    flex-shrink: 0;
+
+    path {
+      fill: currentColor;
+      opacity: 0.35;
+    }
+
+    &.is-asc .up,
+    &.is-desc .down {
+      fill: var(--primary-color);
+      opacity: 1;
+    }
+  }
+
+  &:hover .th-sort__icon path {
+    opacity: 0.6;
+  }
+
+  &:hover .th-sort__icon.is-asc .up,
+  &:hover .th-sort__icon.is-desc .down {
+    opacity: 1;
+  }
+}
+
 .bp-table {
   width: 100%;
   border-collapse: collapse;
