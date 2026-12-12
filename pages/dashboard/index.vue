@@ -781,15 +781,21 @@ export default {
       return false
     },
     async getNetworkStatus() {
-      try {
-        const [mimirRes, inboundRes] = await Promise.all([
-          this.$api.getMimir(),
-          this.$api.getInboundAddresses(),
-        ])
-        this.mimirInfo = mimirRes.data
-        this.inboundInfo = inboundRes.data
-      } catch (error) {
-        console.error('Error fetching network status:', error)
+      // Settled separately: the status falls back to inbound data without mimir
+      const [mimirRes, inboundRes] = await Promise.allSettled([
+        this.$api.getMimir(),
+        this.$api.getInboundAddresses(),
+      ])
+      for (const { status, reason } of [mimirRes, inboundRes]) {
+        if (status === 'rejected') {
+          console.error('Error fetching network status:', reason)
+        }
+      }
+      if (mimirRes.status === 'fulfilled') {
+        this.mimirInfo = mimirRes.value.data
+      }
+      if (inboundRes.status === 'fulfilled') {
+        this.inboundInfo = inboundRes.value.data
       }
     },
     formatLPChange(d) {

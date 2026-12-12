@@ -80,7 +80,7 @@
       <vue-good-table
         v-else
         :columns="cols"
-        :rows="inboundInfo"
+        :rows="chainRows"
         style-class="vgt-table net-table"
         :sort-options="{ enabled: false }"
       >
@@ -109,20 +109,25 @@
             {{ props.formattedRow[props.column.field] }}
           </template>
           <template v-else>
-            <template v-if="props.row[props.column.field] > 1">
-              <danger-icon
-                v-tooltip="`Scheduled halt: ${props.row[props.column.field]}`"
-                class="table-icon"
-                style="fill: var(--red)"
-              />
-            </template>
-            <template v-else-if="props.row[props.column.field] == 1">
-              <danger-icon
-                v-tooltip="`Mimir halt`"
-                class="table-icon"
-                style="fill: var(--red)"
-              />
-            </template>
+            <danger-icon
+              v-if="props.row[props.column.field].status === 'halted'"
+              v-tooltip="props.row[props.column.field].reason"
+              class="table-icon"
+              style="fill: var(--red)"
+            />
+            <span
+              v-else-if="props.row[props.column.field].status === 'scheduled'"
+              v-tooltip="props.row[props.column.field].reason"
+              class="mini-bubble yellow"
+            >
+              Scheduled
+            </span>
+            <span
+              v-else-if="props.row[props.column.field].status === 'unknown'"
+              v-tooltip="props.row[props.column.field].reason"
+            >
+              -
+            </span>
             <span v-else class="mono" style="color: var(--green)">OK</span>
           </template>
         </template>
@@ -152,6 +157,7 @@ import ChartLoader from '~/components/ChartLoader.vue'
 import Checkmark from '~/assets/images/check-mark.svg?inline'
 import DangerIcon from '@/assets/images/danger.svg?inline'
 import { blockTime } from '~/utils'
+import { HALT_FIELDS, chainHalts } from '~/utils/chainHalts'
 import endpoints from '~/api/endpoints'
 
 use([
@@ -183,7 +189,7 @@ export default {
       activeNodes: undefined,
       uptodateNodes: undefined,
       thorVersion: undefined,
-      inboundInfo: undefined,
+      mimir: undefined,
       metaReserve: undefined,
       reserveHistory: undefined,
       networkAllocations: undefined,
@@ -206,38 +212,11 @@ export default {
           field: 'chain',
           type: 'text',
         },
-        {
-          label: 'Scanning',
-          field: 'haltHeight',
-          type: 'number',
-          formatFn: this.numberFormat,
+        ...HALT_FIELDS.map((f) => ({
+          ...f,
           tdClass: 'mono center',
           thClass: 'th-center monitor-cell',
-        },
-        {
-          label: 'Trading',
-          field: 'haltTradingHeight',
-          type: 'number',
-          formatFn: this.numberFormat,
-          tdClass: 'mono center',
-          thClass: 'th-center monitor-cell',
-        },
-        {
-          label: 'LP',
-          field: 'haltLPHeight',
-          type: 'number',
-          formatFn: this.numberFormat,
-          tdClass: 'mono center',
-          thClass: 'th-center monitor-cell',
-        },
-        {
-          label: 'Signing',
-          field: 'haltSigningHeight',
-          type: 'number',
-          formatFn: this.numberFormat,
-          tdClass: 'mono center',
-          thClass: 'th-center monitor-cell',
-        },
+        })),
         {
           label: 'Observed Height',
           field: 'last_observed_in',
@@ -308,6 +287,16 @@ export default {
           },
         },
       }
+    },
+    chainRows() {
+      const height = this.chainsHeight?.THOR ?? this.lastblock?.[0]?.thorchain
+      return this.inAddresses.map((inbound) => ({
+        ...inbound,
+        ...chainHalts(inbound, this.mimir, height),
+        last_observed_in:
+          this.lastblock?.find((b) => b.chain === inbound.chain)
+            ?.last_observed_in ?? 0,
+      }))
     },
     versionProgress() {
       if (!!this.nodes && this.blockchainVersion) {
@@ -478,54 +467,7 @@ export default {
         this.inAddresses = inboundAddressesRes.data
 
         try {
-          const mimirData = (await this.$api.getMimir()).data
-
-          this.inboundInfo = inboundAddressesRes.data.map((chain) => ({
-            ...chain,
-            haltHeight: Math.max(
-              ...Object.keys(mimirData)
-                .filter(
-                  (key) =>
-                    (new RegExp(`.*HALT.*${chain.chain}CHAIN`).test(key) ||
-                      key === 'HALTCHAINGLOBAL') &&
-                    mimirData[key] !== 0
-                )
-                .map((key) => mimirData[key])
-            ),
-            haltTradingHeight: Math.max(
-              ...Object.keys(mimirData)
-                .filter(
-                  (key) =>
-                    (new RegExp(`HALT${chain.chain}TRADING`).test(key) ||
-                      key === 'HALTTRADING') &&
-                    mimirData[key] !== 0
-                )
-                .map((key) => mimirData[key])
-            ),
-            haltSigningHeight: Math.max(
-              ...Object.keys(mimirData)
-                .filter(
-                  (key) =>
-                    (new RegExp(`HALTSIGNING${chain.chain}`).test(key) ||
-                      key === 'HALTSIGNING') &&
-                    mimirData[key] !== 0
-                )
-                .map((key) => mimirData[key])
-            ),
-            haltLPHeight: Math.max(
-              ...Object.keys(mimirData)
-                .filter(
-                  (key) =>
-                    (new RegExp(`PAUSELP${chain.chain}`).test(key) ||
-                      key === 'PAUSELP') &&
-                    mimirData[key] !== 0
-                )
-                .map((key) => mimirData[key])
-            ),
-            last_observed_in:
-              this.lastblock?.find((b) => b.chain === chain.chain)
-                ?.last_observed_in ?? 0,
-          }))
+          this.mimir = (await this.$api.getMimir()).data
         } catch (error) {
           console.warn('Failed to fetch Mimir data:', error)
         }

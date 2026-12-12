@@ -7,7 +7,7 @@
           :class="[
             'mini-bubble',
             { danger: networkStatus === 'Degraded' },
-            { yellow: networkStatus === 'Limited' },
+            { yellow: ['Limited', 'Unknown'].includes(networkStatus) },
           ]"
         >
           {{ networkStatus }}
@@ -15,7 +15,7 @@
       </nuxt-link>
     </template>
     <div class="status-table">
-      <template v-if="!inboundData || inboundData.length === 0 || !mimir">
+      <template v-if="!inboundData || inboundData.length === 0">
         <div v-for="index in 5" :key="index" class="status-row">
           <div class="chain-cell">
             <skeleton-loader width="80px"></skeleton-loader>
@@ -51,18 +51,25 @@
             class="status-cell"
           >
             <span
-              v-if="chain[status.field] > 1"
-              v-tooltip="`Scheduled halt: ${chain[status.field]}`"
+              v-if="chain[status.field].status === 'halted'"
+              v-tooltip="chain[status.field].reason"
               class="mini-bubble danger status-bubble"
             >
               Paused
             </span>
             <span
-              v-else-if="chain[status.field] === 1"
-              v-tooltip="`Mimir halt`"
-              class="mini-bubble danger status-bubble"
+              v-else-if="chain[status.field].status === 'scheduled'"
+              v-tooltip="chain[status.field].reason"
+              class="mini-bubble yellow status-bubble"
             >
-              Paused
+              Scheduled
+            </span>
+            <span
+              v-else-if="chain[status.field].status === 'unknown'"
+              v-tooltip="chain[status.field].reason"
+              class="mini-bubble yellow status-bubble"
+            >
+              Unknown
             </span>
             <span v-else class="mini-bubble status-bubble">Available</span>
           </div>
@@ -96,7 +103,9 @@
 
 <script>
 import moment from 'moment'
+import { mapGetters } from 'vuex'
 import SkeletonLoader from '~/components/SkeletonLoader.vue'
+import { HALT_FIELDS, chainHalts, networkHaltStatus } from '~/utils/chainHalts'
 
 export default {
   name: 'ChainStatus',
@@ -116,60 +125,21 @@ export default {
   data() {
     return {
       latestChurn: null,
-      statusFields: [
-        { label: 'Scanning', field: 'haltHeight' },
-        { label: 'Trading', field: 'haltTradingHeight' },
-        { label: 'LP', field: 'haltLPHeight' },
-        { label: 'Signing', field: 'haltSigningHeight' },
-      ],
+      statusFields: HALT_FIELDS,
     }
   },
   computed: {
+    ...mapGetters({
+      chainsHeight: 'getChainsHeight',
+    }),
     chains() {
-      if (!this.inboundData || this.inboundData.length === 0 || !this.mimir) {
-        return []
-      }
-
-      return this.inboundData.map((chain) => ({
-        chain: chain.chain,
-        haltHeight: this.maxMimirValue(
-          (key) =>
-            new RegExp(`.*HALT.*${chain.chain}CHAIN`).test(key) ||
-            key === 'HALTCHAINGLOBAL'
-        ),
-        haltTradingHeight: this.maxMimirValue(
-          (key) =>
-            new RegExp(`HALT${chain.chain}TRADING`).test(key) ||
-            key === 'HALTTRADING'
-        ),
-        haltLPHeight: this.maxMimirValue(
-          (key) =>
-            new RegExp(`PAUSELP${chain.chain}`).test(key) || key === 'PAUSELP'
-        ),
-        haltSigningHeight: this.maxMimirValue(
-          (key) =>
-            new RegExp(`HALTSIGNING${chain.chain}`).test(key) ||
-            key === 'HALTSIGNING'
-        ),
+      return (this.inboundData ?? []).map((inbound) => ({
+        chain: inbound.chain,
+        ...chainHalts(inbound, this.mimir, this.chainsHeight?.THOR),
       }))
     },
     networkStatus() {
-      // LP pauses don't stop the chain from operating: they only limit it
-      const hasHalts = this.chains.some((c) =>
-        this.statusFields.some(
-          (s) => s.field !== 'haltLPHeight' && c[s.field] >= 1
-        )
-      )
-      if (hasHalts) {
-        return 'Degraded'
-      }
-
-      const hasLPPauses = this.chains.some((c) => c.haltLPHeight >= 1)
-      if (hasLPPauses) {
-        return 'Limited'
-      }
-
-      return 'All Operational'
+      return networkHaltStatus(this.chains)
     },
   },
   mounted() {
@@ -193,13 +163,6 @@ export default {
     churnDuration(timestamp) {
       const days = moment().diff(moment.unix(timestamp / 1e9), 'days')
       return `${days} day${days === 1 ? '' : 's'}`
-    },
-    maxMimirValue(matcher) {
-      const values = Object.keys(this.mimir)
-        .filter((key) => matcher(key) && this.mimir[key] !== 0)
-        .map((key) => this.mimir[key])
-
-      return values.length > 0 ? Math.max(...values) : 0
     },
   },
 }
