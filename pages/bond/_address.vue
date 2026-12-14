@@ -316,6 +316,64 @@
       </div>
     </div>
 
+    <!-- Bond yield: rewards sent to the wallet at each churn -->
+    <div v-if="!loading && pf.hasYield" class="bp-card">
+      <div class="bp-card__head">
+        <div class="bp-card__title-row">
+          <div class="bp-card__title yield-title">
+            Bond yield
+            <info-icon
+              v-tooltip="{ content: yieldExplainer, html: true }"
+              class="bp-stat__info"
+              aria-label="What is bond yield?"
+              tabindex="0"
+            />
+          </div>
+          <span class="dim small">
+            Rewards sent to the wallet at each churn instead of the bond · last
+            {{ pf.window.days }} days
+          </span>
+        </div>
+      </div>
+      <div class="yield-tiles">
+        <div class="yield-tile">
+          <div class="bp-stat__label">Paid to wallet</div>
+          <div class="bp-stat__value mono wallet">
+            <RuneAsset v-if="!isUsd" height="0.95rem" class="rune-ic" />{{
+              amt(pf.wallet.total)
+            }}
+          </div>
+          <div v-if="hasOperatorFees" class="bp-stat__sub">
+            <span class="wallet">{{ amt(pf.wallet.payout, '0,0') }}</span>
+            rewards ·
+            <span class="fee">{{ amt(pf.wallet.operatorFee, '0,0') }}</span>
+            operator fees
+          </div>
+        </div>
+        <div class="yield-tile">
+          <div class="bp-stat__label">Added to bond</div>
+          <div class="bp-stat__value mono pos">
+            <RuneAsset v-if="!isUsd" height="0.95rem" class="rune-ic" />{{
+              amt(pf.wallet.compounded)
+            }}
+          </div>
+          <div class="bp-stat__sub">rewards compounded, before costs</div>
+        </div>
+        <div v-if="pf.wallet.next != null" class="yield-tile">
+          <div class="bp-stat__label">Next churn, to wallet</div>
+          <div class="bp-stat__value mono pending">
+            ≈<RuneAsset v-if="!isUsd" height="0.95rem" class="rune-ic" />{{
+              amt(pf.wallet.next)
+            }}
+          </div>
+          <div class="bp-stat__sub">
+            accrued so far, at today's payout
+            {{ yieldRates.length === 1 ? 'rate' : 'rates' }}
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Earnings chart -->
     <div class="bp-card">
       <div class="bp-card__head">
@@ -566,6 +624,15 @@
                   <span class="role-pill" :class="{ muted: !n.earned }">{{
                     n.role
                   }}</span>
+                  <div
+                    v-if="n.yieldRate > 0"
+                    v-tooltip="
+                      'Bond yield: this share of the reward goes to the wallet at each churn, the rest is added to the bond'
+                    "
+                    class="dim small yield-rate"
+                  >
+                    {{ ratePct(n.yieldRate) }} to wallet
+                  </div>
                 </td>
                 <td class="r mono">
                   <b
@@ -702,7 +769,8 @@
           <div class="dim small">
             All nodes · last
             {{ pf.window.days }} days · {{ historyRows.length }}
-            {{ plural(historyRows.length, 'row') }} · rewards compound into bond
+            {{ plural(historyRows.length, 'row')
+            }}{{ pf.hasYield ? '' : ' · rewards compound into bond' }}
           </div>
         </div>
         <div class="bp-head-actions">
@@ -743,12 +811,16 @@
               <th v-if="hasOperatorFees" class="r">Op. fee</th>
               <th class="r">Cost</th>
               <th class="r">Net</th>
+              <th v-if="pf.hasYield" class="r">To wallet</th>
               <th>Status</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="!historyRows.length">
-              <td :colspan="hasOperatorFees ? 8 : 7" class="empty">
+              <td
+                :colspan="7 + (hasOperatorFees ? 1 : 0) + (pf.hasYield ? 1 : 0)"
+                class="empty"
+              >
                 {{
                   loading
                     ? 'Loading…'
@@ -840,6 +912,19 @@
                     class="rune-ic rune-ic--sm"
                   />{{ signed(c.net) }}</b
                 >
+              </td>
+              <td v-if="pf.hasYield" class="r mono wallet">
+                <span
+                  v-if="!c.pending && c.toWallet >= 0.005"
+                  v-tooltip="otherUnitTip(c.toWallet, c)"
+                  class="usd-hover"
+                  ><RuneAsset
+                    v-if="!isUsd"
+                    height="0.75rem"
+                    class="rune-ic rune-ic--sm"
+                  />{{ amt(c.toWallet) }}</span
+                >
+                <span v-else class="dim">-</span>
               </td>
               <td>
                 <span class="status" :class="`status--${c.status.kind}`">{{
@@ -1233,6 +1318,25 @@ export default {
         bulletsTitle: 'What it can be',
         bullets,
         notes,
+      })
+    },
+    // distinct payout rates of the nodes listed
+    yieldRates() {
+      return [...new Set(this.currentNodes.map((n) => n.yieldRate))]
+    },
+    yieldExplainer() {
+      return this.popHtml({
+        title: 'Bond yield',
+        sub: 'Getting rewards without unbonding',
+        bullets: [
+          'A bond provider can have a share of their reward sent to their wallet at every churn. The rest is added to the bond.',
+          'The rate is set per node. 100% means the bond does not grow from rewards.',
+          ...(this.hasOperatorFees
+            ? [
+                'Operator fees always go to the wallet at the churn, whatever the rate.',
+              ]
+            : []),
+        ],
       })
     },
     // provider-only addresses never earn operator fees: hide them when 0
@@ -1692,6 +1796,10 @@ export default {
       if (v > 0 && v < 0.0001) return '<0.01%'
       return `${((v || 0) * 100).toFixed(digits)}%`
     },
+    // a payout rate: 100%, 72%, 12.5%
+    ratePct(v) {
+      return `${+(v * 100).toFixed(2)}%`
+    },
     pct(v) {
       return `${(v || 0) * 100}%`
     },
@@ -1721,15 +1829,19 @@ export default {
         unbonded: 'Unbonded',
         'high-cost': 'High cost',
         compounded: 'Compounded',
+        'paid-out': 'Paid to wallet',
+        'part-paid-out': 'Part to wallet',
         bonded: 'Bonded',
         'no-reward': 'No reward',
       }[kind]
     },
-    // bond added / returned in this churn, e.g. "+475.0k in", "-12 out"
+    // bond added / returned and reward paid out in this churn, e.g.
+    // "+475.0k in", "-12 out", "13.5k to wallet"
     bondMove(c) {
       const parts = []
       if (c.paid > 0) parts.push(`+${this.compact(c.paid)} in`)
       if (c.returned > 0) parts.push(`-${this.compact(c.returned)} out`)
+      if (c.payout > 0) parts.push(`${this.compact(c.payout)} to wallet`)
       return parts.join(' · ')
     },
     dayCount(days) {
@@ -1750,6 +1862,9 @@ export default {
       return d ? `${d}d ${h}h` : `${h}h ${mins % 60}m`
     },
     statusLabel(s) {
+      if (s.kind === 'paid-out') {
+        return s.full ? 'Paid to wallet' : 'Part to wallet'
+      }
       return {
         pending: 'Pending',
         moved: 'Bond moved',
@@ -1763,6 +1878,11 @@ export default {
       }
       if (s.kind === 'moved')
         return `+${this.amt(s.paid)} in · -${this.amt(s.returned)} out`
+      if (s.kind === 'paid-out') {
+        return s.full
+          ? 'Reward sent to wallet'
+          : `+${this.amt(s.compounded)} added to bond`
+      }
       return s.toppedUp > 0
         ? `+${this.amt(s.toppedUp)} topped up`
         : 'Reward added to bond'
@@ -1781,6 +1901,8 @@ export default {
         'net_rune',
         'bonded_in_rune',
         'returned_rune',
+        'reward_to_wallet_rune',
+        'total_to_wallet_rune',
       ]
       const f = (v) => (v ?? 0).toFixed(8)
       const csvDate = (ms) =>
@@ -1811,6 +1933,9 @@ export default {
           f(c.net),
           f(c.paid),
           f(c.returned),
+          f(c.payout),
+          // a pending churn has not paid anything out yet
+          f(c.pending ? 0 : c.toWallet),
         ].join(',')
       )
       const blob = new Blob([[head.join(','), ...lines].join('\n')], {
@@ -1828,6 +1953,9 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+// rewards sent to the wallet (bond yield)
+$wallet: #c084fc;
+
 .bond-page {
   padding: $space-16 $space-0;
   gap: $space-16 !important;
@@ -2277,6 +2405,33 @@ export default {
     }
   }
 }
+.yield-title {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-6;
+}
+.yield-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.yield-tile {
+  padding: $space-14 $space-20;
+  min-width: 0;
+}
+.yield-rate {
+  margin-top: $space-4;
+  white-space: nowrap;
+}
+.wallet,
+.yield-tile .bp-stat__value.wallet {
+  color: $wallet;
+}
+.yield-tile .bp-stat__value.pending {
+  color: var(--warning-color);
+}
+.yield-tile .bp-stat__value.pos {
+  color: var(--green);
+}
 .pending-badge {
   font-size: 0.72rem;
   font-weight: 700;
@@ -2584,6 +2739,9 @@ export default {
   td.fee {
     color: #5b9cf6;
   }
+  td.wallet {
+    color: $wallet;
+  }
   td.pending {
     color: var(--warning-color);
   }
@@ -2717,6 +2875,11 @@ export default {
   &--compounded {
     color: var(--green);
     background: color-mix(in srgb, var(--green) 14%, transparent);
+  }
+  &--paid-out,
+  &--part-paid-out {
+    color: $wallet;
+    background: color-mix(in srgb, $wallet 14%, transparent);
   }
   &--moved,
   &--bonded {
