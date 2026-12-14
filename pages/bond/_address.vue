@@ -33,6 +33,34 @@
           Last churn · block
           <b class="mono">{{ pf.lastChurn.height | number('0,0') }}</b>
         </span>
+        <div
+          v-tooltip="usdReady ? null : 'RUNE prices are not available yet'"
+          class="unit-toggle"
+          role="group"
+          aria-label="Show amounts in"
+        >
+          <button
+            type="button"
+            :class="{ active: !isUsd }"
+            :aria-pressed="String(!isUsd)"
+            @click="unit = 'rune'"
+          >
+            RUNE
+          </button>
+          <button
+            type="button"
+            :class="{ active: isUsd }"
+            :aria-pressed="String(isUsd)"
+            :disabled="!usdReady"
+            @click="unit = 'usd'"
+          >
+            USD
+          </button>
+        </div>
+        <span v-if="isUsd" class="unit-note dim small">
+          Past churns at RUNE's price on payout day, current bond and churn at
+          today's price
+        </span>
       </div>
     </div>
 
@@ -75,16 +103,22 @@
         <div class="bp-stat">
           <div class="bp-stat__label">Current bond</div>
           <div class="bp-stat__value mono">
-            <RuneAsset height="0.95rem" class="rune-ic" />{{ amt(pf.bonded) }}
+            <RuneAsset v-if="!isUsd" height="0.95rem" class="rune-ic" />{{
+              amt(pf.bonded)
+            }}
           </div>
-          <div class="bp-stat__sub">≈ {{ usd(pf.bonded) }}</div>
+          <div class="bp-stat__sub">
+            across {{ pf.bondedNodes }} {{ plural(pf.bondedNodes, 'node') }}
+          </div>
         </div>
         <div class="bp-stat">
           <div class="bp-stat__label">Earned · {{ pf.window.days }} days</div>
           <div class="bp-stat__value mono pos">
-            <RuneAsset v-if="!loadingText" height="0.95rem" class="rune-ic" />{{
-              loadingText || amt(pf.earned.earned)
-            }}
+            <RuneAsset
+              v-if="!loadingText && !isUsd"
+              height="0.95rem"
+              class="rune-ic"
+            />{{ loadingText || amt(pf.earned.earned) }}
           </div>
           <div class="bp-stat__sub">
             <span class="pos">{{ amt(pf.earned.reward, '0,0') }}</span> rewards
@@ -105,7 +139,7 @@
             <template v-if="loadingText">{{ loadingText }}</template>
             <template v-else-if="pf.monthly.net == null">-</template>
             <template v-else>
-              <RuneAsset height="0.95rem" class="rune-ic" />{{
+              <RuneAsset v-if="!isUsd" height="0.95rem" class="rune-ic" />{{
                 signed(pf.monthly.net)
               }}
             </template>
@@ -119,7 +153,7 @@
             "
             class="bp-stat__sub"
           >
-            ≈ {{ usd(pf.monthly.net) }} · net, avg per 30 days
+            net, avg per 30 days
           </div>
           <div v-else class="bp-stat__sub">Needs a completed churn</div>
         </div>
@@ -137,9 +171,11 @@
             class="bp-stat__value mono"
             :class="{ neg: pf.costs.paid >= 0.005 }"
           >
-            <RuneAsset v-if="!loadingText" height="0.95rem" class="rune-ic" />{{
-              loadingText || negAmt(pf.costs.paid, '0.00')
-            }}
+            <RuneAsset
+              v-if="!loadingText && !isUsd"
+              height="0.95rem"
+              class="rune-ic"
+            />{{ loadingText || negAmt(pf.costs.paid, amt(0)) }}
           </div>
           <div class="bp-stat__sub">
             {{ fmtPct(pf.costs.shareOfEarnings, 1) }} of earnings
@@ -154,9 +190,11 @@
             Bond flow · {{ pf.window.days }} days
           </div>
           <div class="bp-stat__value mono">
-            <RuneAsset v-if="!loadingText" height="0.95rem" class="rune-ic" />{{
-              loadingText || signed(pf.bondFlow.net)
-            }}
+            <RuneAsset
+              v-if="!loadingText && !isUsd"
+              height="0.95rem"
+              class="rune-ic"
+            />{{ loadingText || signed(pf.bondFlow.net) }}
           </div>
           <div class="bp-stat__sub">
             <span :class="{ pos: pf.bondFlow.in >= 0.5 }"
@@ -173,7 +211,7 @@
         </div>
         <div class="bp-stat">
           <div class="bp-stat__label">
-            {{ nodeAprs ? 'Node APR' : 'APR' }} · {{ pf.window.days }} days
+            {{ aprTitle }}
             <info-icon
               v-tooltip="{
                 content: nodeAprs ? nodeAprExplainer : aprExplainer,
@@ -202,9 +240,11 @@
           </div>
           <div v-else-if="apr" class="bp-stat__sub">
             net · avg bond
-            <RuneAsset height="0.7rem" class="rune-ic rune-ic--sm" />{{
-              compact(apr.avgBond)
-            }}
+            <RuneAsset
+              v-if="!isUsd"
+              height="0.7rem"
+              class="rune-ic rune-ic--sm"
+            />{{ compact(atSpot(apr.avgBond)) }}
           </div>
           <div v-else-if="!loading" class="bp-stat__sub">
             Needs a completed churn
@@ -261,7 +301,7 @@
         <div class="bp-pending__tile">
           <div class="bp-stat__label">Cost</div>
           <div class="bp-stat__value mono pending">
-            {{ negAmt(pf.pending.cost, '0.00') }}
+            {{ negAmt(pf.pending.cost, amt(0)) }}
           </div>
           <div class="bp-stat__sub">
             {{ fmtPct(pf.pending.costShare, 1) }} of earnings
@@ -275,7 +315,6 @@
           <div class="bp-stat__value mono" :class="{ neg: pf.pending.net < 0 }">
             {{ signed(pf.pending.net) }}
           </div>
-          <div class="bp-stat__sub">≈ {{ usd(pf.pending.net) }}</div>
         </div>
       </div>
     </div>
@@ -292,13 +331,13 @@
                 ? tail(chartNode)
                 : `All ${pf.nodes.filter((n) => n.hasHistory).length} nodes`
             }}
-            · last {{ pf.window.days }} days · RUNE
+            · last {{ pf.window.days }} days · {{ isUsd ? 'USD' : 'RUNE' }}
           </div>
         </div>
         <div v-if="loading" class="node-chips" aria-hidden="true">
           <span
-            v-for="w in [96, 86, 86, 86]"
-            :key="w"
+            v-for="(w, i) in [96, 86, 86, 86]"
+            :key="i"
             class="sk sk--chip"
             :style="{ width: `${w}px` }"
           />
@@ -531,6 +570,7 @@
                   <b
                     ><template v-if="n.bond"
                       ><RuneAsset
+                        v-if="!isUsd"
                         height="0.75rem"
                         class="rune-ic rune-ic--sm"
                       />{{ amt(n.bond) }}</template
@@ -541,6 +581,7 @@
                 <td class="r mono pos">
                   <template v-if="n.earned"
                     ><RuneAsset
+                      v-if="!isUsd"
                       height="0.75rem"
                       class="rune-ic rune-ic--sm"
                     />{{ signed(n.earned) }}</template
@@ -549,6 +590,7 @@
                 <td class="r mono pending">
                   <template v-if="n.cost > 0"
                     ><RuneAsset
+                      v-if="!isUsd"
                       height="0.75rem"
                       class="rune-ic rune-ic--sm"
                     />{{ negAmt(n.cost) }}</template
@@ -557,26 +599,24 @@
                 <td class="r mono">
                   <b :class="{ neg: n.net < 0 }"
                     ><RuneAsset
+                      v-if="!isUsd"
                       height="0.75rem"
                       class="rune-ic rune-ic--sm"
                     />{{ signed(n.net) }}</b
                   >
                 </td>
-                <td class="r">
-                  <div class="last3">
-                    <span
-                      v-for="i in 3"
-                      :key="i"
-                      class="last3__cell mono"
-                      :class="lastClass(n.lastNets[i - 1])"
-                    >
-                      {{
-                        n.lastNets[i - 1] == null
-                          ? '-'
-                          : compact(n.lastNets[i - 1])
-                      }}
-                    </span>
+                <td class="r mono">
+                  <div
+                    v-if="nodeAprMap[n.node]"
+                    v-tooltip="nodeAprTip(n)"
+                    class="node-apr"
+                  >
+                    <b class="pos">{{ fmtPct(nodeAprMap[n.node].apr, 1) }}</b>
+                    <div class="dim small">
+                      {{ dayCount(nodeAprMap[n.node].spanDays) }}
+                    </div>
                   </div>
+                  <template v-else>-</template>
                 </td>
               </tr>
               <template v-if="expanded[n.node]">
@@ -608,13 +648,19 @@
                     }}</span>
                   </td>
                   <td class="r mono">
-                    <RuneAsset height="0.75rem" class="rune-ic rune-ic--sm" />{{
-                      amt(c.bond)
-                    }}
+                    <RuneAsset
+                      v-if="!isUsd"
+                      height="0.75rem"
+                      class="rune-ic rune-ic--sm"
+                    />{{ amt(c.bond) }}
+                    <div v-if="bondMove(c)" class="dim small">
+                      {{ bondMove(c) }}
+                    </div>
                   </td>
                   <td class="r mono pos">
                     <template v-if="c.earned"
                       ><RuneAsset
+                        v-if="!isUsd"
                         height="0.75rem"
                         class="rune-ic rune-ic--sm"
                       />{{ signed(c.earned) }}</template
@@ -623,6 +669,7 @@
                   <td class="r mono pending">
                     <template v-if="c.cost > 0"
                       ><RuneAsset
+                        v-if="!isUsd"
                         height="0.75rem"
                         class="rune-ic rune-ic--sm"
                       />{{ negAmt(c.cost) }}</template
@@ -631,12 +678,13 @@
                   <td class="r mono">
                     <b :class="{ neg: c.net < 0 }"
                       ><RuneAsset
+                        v-if="!isUsd"
                         height="0.75rem"
                         class="rune-ic rune-ic--sm"
                       />{{ signed(c.net) }}</b
                     >
                   </td>
-                  <td class="r mono dim small">{{ bondMove(c) }}</td>
+                  <td />
                 </tr>
               </template>
             </template>
@@ -731,9 +779,7 @@
               </td>
               <td
                 v-tooltip="
-                  c.pending
-                    ? 'Time since the last churn'
-                    : 'Time since the previous churn'
+                  c.pending ? 'Time since the last churn' : sessionRange(c)
                 "
                 class="r mono"
                 :class="{ pending: c.pending }"
@@ -741,45 +787,57 @@
                 {{ c.pending ? churnRunning || '-' : duration(c.duration) }}
               </td>
               <td class="r mono">
-                <span v-tooltip="usdTip(c.bond, c)" class="usd-hover"
-                  ><RuneAsset height="0.75rem" class="rune-ic rune-ic--sm" />{{
-                    amt(c.bond)
-                  }}</span
+                <span v-tooltip="otherUnitTip(c.bond, c)" class="usd-hover"
+                  ><RuneAsset
+                    v-if="!isUsd"
+                    height="0.75rem"
+                    class="rune-ic rune-ic--sm"
+                  />{{ amt(c.bond) }}</span
                 >
               </td>
               <td class="r mono pos">
-                <span v-tooltip="usdTip(c.reward, c)" class="usd-hover"
-                  ><RuneAsset height="0.75rem" class="rune-ic rune-ic--sm" />{{
-                    signed(c.reward)
-                  }}</span
+                <span v-tooltip="otherUnitTip(c.reward, c)" class="usd-hover"
+                  ><RuneAsset
+                    v-if="!isUsd"
+                    height="0.75rem"
+                    class="rune-ic rune-ic--sm"
+                  />{{ signed(c.reward) }}</span
                 >
               </td>
               <td v-if="hasOperatorFees" class="r mono fee">
-                <span v-tooltip="usdTip(c.operatorFee, c)" class="usd-hover"
-                  ><RuneAsset height="0.75rem" class="rune-ic rune-ic--sm" />{{
-                    signed(c.operatorFee)
-                  }}</span
+                <span
+                  v-tooltip="otherUnitTip(c.operatorFee, c)"
+                  class="usd-hover"
+                  ><RuneAsset
+                    v-if="!isUsd"
+                    height="0.75rem"
+                    class="rune-ic rune-ic--sm"
+                  />{{ signed(c.operatorFee) }}</span
                 >
               </td>
               <td class="r mono pending">
                 <span
                   v-if="c.cost >= 0.005"
-                  v-tooltip="usdTip(-c.cost, c)"
+                  v-tooltip="otherUnitTip(-c.cost, c)"
                   class="usd-hover"
-                  ><RuneAsset height="0.75rem" class="rune-ic rune-ic--sm" />-{{
-                    amt(c.cost)
-                  }}</span
+                  ><RuneAsset
+                    v-if="!isUsd"
+                    height="0.75rem"
+                    class="rune-ic rune-ic--sm"
+                  />-{{ amt(c.cost) }}</span
                 >
                 <template v-else>-</template>
               </td>
               <td class="r mono">
                 <b
-                  v-tooltip="usdTip(c.net, c)"
+                  v-tooltip="otherUnitTip(c.net, c)"
                   class="usd-hover"
                   :class="{ neg: c.net < 0 }"
-                  ><RuneAsset height="0.75rem" class="rune-ic rune-ic--sm" />{{
-                    signed(c.net)
-                  }}</b
+                  ><RuneAsset
+                    v-if="!isUsd"
+                    height="0.75rem"
+                    class="rune-ic rune-ic--sm"
+                  />{{ signed(c.net) }}</b
                 >
               </td>
               <td>
@@ -808,7 +866,7 @@ import { mapGetters } from 'vuex'
 import moment from 'moment'
 import { use } from 'echarts/core'
 import { SVGRenderer } from 'echarts/renderers'
-import { BarChart } from 'echarts/charts'
+import { BarChart, LineChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent } from 'echarts/components'
 import VChart from 'vue-echarts'
 import Copy from '~/components/Copy.vue'
@@ -818,7 +876,9 @@ import {
   earningsSeries,
   runePriceAt,
   bondApr,
+  nodeApr,
   operatorNodeApr,
+  portfolioInUsd,
 } from '~/utils/bondChurns'
 import calendarIcon from '~/assets/images/calendar.svg?inline'
 import searchIcon from '~/assets/images/search.svg?inline'
@@ -826,7 +886,7 @@ import downloadIcon from '~/assets/images/file-download.svg?inline'
 import infoIcon from '~/assets/images/info.svg?inline'
 import clockIcon from '~/assets/images/clock.svg?inline'
 
-use([SVGRenderer, BarChart, GridComponent, TooltipComponent])
+use([SVGRenderer, BarChart, LineChart, GridComponent, TooltipComponent])
 
 const NODE_COLORS = [
   '#2cbe8c',
@@ -867,7 +927,10 @@ export default {
   data() {
     return {
       churns: null,
+      networkChurns: null,
       priceHistory: null,
+      // what amounts are shown in: 'rune' | 'usd'
+      unit: 'rune',
       loading: true,
       error: false,
       chartNode: null,
@@ -896,11 +959,28 @@ export default {
     address() {
       return this.$route.params.address
     },
+    // the portfolio as shown: every amount in the selected unit
     pf() {
+      return this.isUsd
+        ? portfolioInUsd(this.runePf, +this.runePrice, this.priceHistory)
+        : this.runePf
+    },
+    usdReady() {
+      return +this.runePrice > 0 && !!this.priceHistory?.length
+    },
+    isUsd() {
+      return this.unit === 'usd' && this.usdReady
+    },
+    runeSvg() {
+      return this.isUsd ? '' : RUNE_SVG
+    },
+    // always in RUNE: APRs and the CSV come from this one
+    runePf() {
       return buildBondPortfolio({
         address: this.address,
         churns: this.churns,
         nodes: this.nodesData,
+        networkChurns: this.networkChurns,
       })
     },
     // time since the pending period started, e.g. "21d 10h"
@@ -910,7 +990,7 @@ export default {
       return this.duration(this.now - since)
     },
     apr() {
-      return this.loading ? null : bondApr(this.pf, this.now)
+      return this.loading ? null : bondApr(this.runePf, this.now)
     },
     // Earnings chart skeleton: a fixed, plausible shape (bar heights in % of
     // the area above / below the zero line), last bar = the pending churn
@@ -947,8 +1027,13 @@ export default {
         },
         { key: 'cost', label: 'Cost', right: true, sortable: true },
         { key: 'net', label: 'Net', right: true, sortable: true },
-        { key: 'last', label: 'Last 3 churns', right: true },
+        { key: 'apr', label: 'Node APR', right: true, sortable: true },
       ]
+    },
+    nodeAprMap() {
+      return Object.fromEntries(
+        this.runePf.nodes.map((n) => [n.node, nodeApr(n, this.now)])
+      )
     },
     // Expanded churn rows follow their node, so sorting only moves nodes.
     sortedNodes() {
@@ -957,6 +1042,7 @@ export default {
       const val = (n) => {
         if (key === 'node') return this.tail(n.node) // as shown
         if (key === 'role') return n.role || ''
+        if (key === 'apr') return this.nodeAprMap[n.node]?.apr ?? null
         return n[key] ?? 0
       }
       // ties keep the portfolio order (bond, then earnings)
@@ -965,6 +1051,8 @@ export default {
         .sort((a, b) => {
           const x = val(a.n)
           const y = val(b.n)
+          // unknown values go last either way
+          if ((x == null) !== (y == null)) return x == null ? 1 : -1
           const c = typeof x === 'string' ? x.localeCompare(y) : x - y
           return c ? c * sign : a.i - b.i
         })
@@ -974,7 +1062,14 @@ export default {
     // APR says little: show the APR of the nodes they run instead.
     nodeAprs() {
       if (this.loading || !this.pf.roles.operator) return null
-      return operatorNodeApr(this.pf, this.now)
+      return operatorNodeApr(this.runePf, this.now)
+    },
+    // the days the APR really covers: first churn in the data until now, which
+    // is shorter than the 90-day window (or much shorter for a new bond)
+    aprTitle() {
+      const name = this.nodeAprs ? 'Node APR' : 'APR'
+      const days = (this.nodeAprs ?? this.apr)?.spanDays
+      return days ? `${name} · ${this.dayCount(days)}` : name
     },
     headlineApr() {
       if (this.nodeAprs) return this.nodeAprs.apr
@@ -983,10 +1078,16 @@ export default {
     nodeAprExplainer() {
       const o = this.nodeAprs
       const mono = "font-family:'Roboto Mono',monospace"
+      const total = this.dayCount(o.spanDays)
+      // a node that started earning later covers fewer days: say so
+      const period = (n) =>
+        this.dayCount(n.spanDays) === total
+          ? ''
+          : ` · ${this.dayCount(n.spanDays)}`
       const rows = o.nodes.map((n) => ({
         label:
           `<span style="${mono}">${this.tail(n.node)}</span>` +
-          ` <span style="font-size:11px">· ${RUNE_SVG}${this.compact(n.totalBond)}</span>`,
+          ` <span style="font-size:11px">· ${this.runeSvg}${this.compact(this.atSpot(n.totalBond))}${period(n)}</span>`,
         value: this.fmtPct(n.apr, 1) + (n.estimated ? '*' : ''),
       }))
       if (o.nodes.length > 1) {
@@ -1002,7 +1103,7 @@ export default {
       }
       const notes = [
         'Node rewards ÷ node bond, annualised without compounding. Includes the current churn.',
-        "Counted from each node's first reward in the window.",
+        `From ${this.dayMonth(o.since)}, the first churn with rewards in the data, until now.`,
       ]
       if (o.estimated) {
         notes.push(
@@ -1010,7 +1111,7 @@ export default {
         )
       }
       return this.popHtml({
-        title: `Node APR · ${this.pf.window.days} days`,
+        title: this.aprTitle,
         sub: 'Nodes you operate',
         rows,
         notes,
@@ -1033,10 +1134,13 @@ export default {
             { divider: true },
             {
               label: 'Time-weighted avg bond',
-              value: this.amt(a.avgBond, '0,0'),
+              value: this.amt(this.atSpot(a.avgBond), '0,0'),
               rune: true,
             },
-            { label: 'Period', value: `${Math.round(a.spanDays)} days` },
+            {
+              label: 'Period',
+              value: `${this.dayMonth(a.since)} – now · ${this.dayCount(a.spanDays)}`,
+            },
           ]
         : []
       const notes = [
@@ -1053,7 +1157,7 @@ export default {
           'Needs a completed churn to know how long the bond has been earning.'
         )
       return this.popHtml({
-        title: `APR · ${this.pf.window.days} days`,
+        title: this.aprTitle,
         rows,
         notes,
       })
@@ -1062,7 +1166,7 @@ export default {
       const p = this.pf
       const completed = p.completed.cost
       const current = p.pending?.cost ?? 0
-      const neg = (v) => (v >= 0.005 ? `-${this.amt(v)}` : '0.00')
+      const neg = (v) => this.negAmt(v, this.amt(0))
       const rows = [
         {
           label: 'Completed churns',
@@ -1106,12 +1210,12 @@ export default {
       ]
       if (p.pending?.topCost && current >= 1) {
         notes.unshift(
-          `Most of the current churn's cost is on <span style="font-family:'Roboto Mono',monospace">${this.tail(p.pending.topCost.node)}</span> (<span style="white-space:nowrap">${RUNE_SVG}${this.amt(p.pending.topCost.cost, '0,0')}</span>).`
+          `Most of the current churn's cost is on <span style="font-family:'Roboto Mono',monospace">${this.tail(p.pending.topCost.node)}</span> (<span style="white-space:nowrap">${this.runeSvg}${this.amt(p.pending.topCost.cost, '0,0')}</span>).`
         )
       }
       return this.popHtml({
         title: 'Costs paid',
-        sub: 'RUNE taken from the bond',
+        sub: 'Taken from the bond',
         rows,
         bulletsTitle: 'What it can be',
         bullets,
@@ -1120,7 +1224,7 @@ export default {
     },
     // provider-only addresses never earn operator fees: hide them when 0
     hasOperatorFees() {
-      return this.pf.earned.operatorFee >= 0.005
+      return this.runePf.earned.operatorFee >= 0.005
     },
     loadingText() {
       return this.loading ? '…' : ''
@@ -1338,6 +1442,7 @@ export default {
       this.error = false
       this.churns = null
       this.loadPriceHistory()
+      this.loadNetworkChurns()
       try {
         const { data } = await this.$api.getBondChurns(address)
         if (address === this.address) this.churns = data
@@ -1358,21 +1463,40 @@ export default {
         console.warn('rune price history fetch failed', e)
       }
     },
-    // RUNE price for a churn row: its own day, or today's for the pending churn
+    // dates when sessions close and the current one opened; without it only
+    // the newest duration and the running timer are missing
+    async loadNetworkChurns() {
+      try {
+        const { data } = await this.$api.getNetworkChurns()
+        this.networkChurns = data
+      } catch (e) {
+        console.warn('network churns fetch failed', e)
+      }
+    },
+    // RUNE price for a churn row: the day it was paid out (the closing churn),
+    // or today's for the pending churn
     rowPrice(c) {
       if (c.pending) return this.runePrice || null
-      return runePriceAt(this.priceHistory, c.date)
+      return runePriceAt(this.priceHistory, c.endDate ?? c.date)
     },
-    usdTip(rune, c) {
+    // Churn history hover: the amount in the unit that isn't shown, and the
+    // price that links the two
+    otherUnitTip(shown, c) {
       const price = this.rowPrice(c)
-      if (!price || rune == null) return null
-      const v = Math.abs(rune) * price
-      const usd = this.$options.filters.currency(v, '$', v < 100 ? 2 : 0)
-      const sign = rune < 0 ? '-' : ''
+      if (!price || shown == null) return null
+      const { number, currency } = this.$options.filters
+      const v = Math.abs(this.isUsd ? shown / price : shown * price)
+      const text = this.isUsd
+        ? `${number(v < 1e-6 ? 0 : v, '0,0.00')} RUNE`
+        : currency(v, '$', v < 100 ? 2 : 0)
       const at = c.pending
         ? `at today's RUNE price $${price.toFixed(4)}`
-        : `RUNE $${price.toFixed(4)} on ${this.dayMonth(c.date)}`
-      return `≈ ${sign}${usd} · ${at}`
+        : `RUNE $${price.toFixed(4)} on ${this.dayMonth(c.endDate ?? c.date)}`
+      return `${this.isUsd ? '' : '≈ '}${shown < 0 ? '-' : ''}${text} · ${at}`
+    },
+    // a RUNE amount as of now, in the selected unit
+    atSpot(rune) {
+      return this.isUsd ? rune * this.runePrice : rune
     },
     // Structured HTML for stat popovers: title, a table of right-aligned
     // figures, optional bullets and small notes. Fixed text and our own
@@ -1385,7 +1509,7 @@ export default {
           ? '<tr><td colspan="2" style="padding:4px 0"><div style="border-top:1px solid var(--border-color)"></div></td></tr>'
           : '<tr>' +
             `<td style="padding:2px 14px 2px 0;color:${r.bold ? 'var(--sec-font-color)' : 'var(--font-color)'};${r.bold ? 'font-weight:600' : ''}">${r.label}</td>` +
-            `<td style="padding:2px 0;text-align:right;${mono};${r.bold ? 'font-weight:700;' : ''}color:${r.color || 'var(--sec-font-color)'}">${r.rune ? RUNE_SVG : ''}${r.value}</td>` +
+            `<td style="padding:2px 0;text-align:right;${mono};${r.bold ? 'font-weight:700;' : ''}color:${r.color || 'var(--sec-font-color)'}">${r.rune ? this.runeSvg : ''}${r.value}</td>` +
             '</tr>'
       return (
         '<div style="font-size:12px;line-height:1.4;min-width:240px">' +
@@ -1423,9 +1547,8 @@ export default {
     // ourselves go in here (echarts renders it as HTML).
     chartTooltip(bars, i) {
       const b = bars[i]
-      const prev = i > 0 ? bars[i - 1] : null
       const num = (v) => this.$options.filters.number(v, '0,0')
-      const rune = RUNE_SVG
+      const rune = this.runeSvg
       const amount = (text, color) =>
         `<span style="color:${color};font-family:'Roboto Mono',monospace;` +
         `font-variant-numeric:tabular-nums;white-space:nowrap">${rune}${text}</span>`
@@ -1441,16 +1564,8 @@ export default {
       const title = b.pending ? 'Pending churn' : `Block ${num(b.height)}`
       const sub = b.pending
         ? `accruing${this.churnRunning ? ' · ' + this.churnRunning : ''} · paid at the next churn`
-        : `${this.utcDate(b.date)} UTC` +
-          (prev && prev.date != null
-            ? ` · ${this.duration(b.date - prev.date)} after previous`
-            : '')
-      const price = this.rowPrice(b)
-      const usd = price
-        ? `<div style="text-align:right;font-size:11px;color:var(--font-color);margin-top:1px">` +
-          `≈ ${b.net < 0 ? '-' : ''}${this.$options.filters.currency(Math.abs(b.net) * price, '$', 0)}` +
-          `${b.pending ? " at today's price" : ''}</div>`
-        : ''
+        : this.sessionRange(b) +
+          (b.endDate ? ` · ${this.duration(b.endDate - b.date)}` : '')
       const rows = [
         row('Bond reward', `+${this.amt(b.reward)}`, C.reward, C.reward),
         this.hasOperatorFees
@@ -1458,7 +1573,7 @@ export default {
           : '',
         row(
           'Cost',
-          b.cost >= 0.005 ? `-${this.amt(b.cost)}` : '0.00',
+          this.negAmt(b.cost, this.amt(0)),
           b.cost >= 0.005 ? 'var(--red)' : 'var(--font-color)',
           C.cost
         ),
@@ -1473,7 +1588,7 @@ export default {
         '<div style="border-top:1px solid var(--border-color);margin:6px 0"></div>' +
         '<table style="width:100%;border-collapse:collapse"><tr>' +
         '<td style="padding:2px 16px 2px 0;font-weight:600">Net</td>' +
-        `<td style="text-align:right;font-weight:700">${amount(this.signed(b.net), netColor)}${usd}</td>` +
+        `<td style="text-align:right;font-weight:700">${amount(this.signed(b.net), netColor)}</td>` +
         '</tr>' +
         row(
           'Cumulative net',
@@ -1528,40 +1643,37 @@ export default {
       this.pf.nodes.forEach((n) => (e[n.node] = true))
       this.expanded = e
     },
+    // Amounts from `pf`, i.e. in the selected unit: USD ones carry their "$",
+    // RUNE ones get the ᚱ icon in the markup.
+    //
     // numeral prints NaN for values small enough to stringify in exponent
     // form (e.g. 5e-7): dust below the last shown digit reads "<0.01"
     amt(v, format = '0,0.00') {
       const n = Number(v) || 0
+      const $ = this.isUsd ? '$' : ''
       const min = format.includes('.00') ? 0.01 : 1
-      if (n !== 0 && Math.abs(n) < min / 2) return `<${min}`
-      return this.$options.filters.number(n, format)
+      if (n !== 0 && Math.abs(n) < min / 2) return `<${$}${min}`
+      return $ + this.$options.filters.number(n, format)
     },
     signed(v) {
       if (v == null) return '-'
-      if (v !== 0 && Math.abs(v) < 0.005) return '<0.01'
-      const rounded = Math.round(v * 100) / 100
-      const s = this.amt(Math.abs(rounded))
-      return rounded < 0 ? `-${s}` : `+${s}`
+      const s = this.amt(Math.abs(v))
+      if (s.startsWith('<')) return s
+      return v < 0 ? `-${s}` : `+${s}`
     },
     // a cost (positive number) shown as a deduction; dust reads "<0.01"
     negAmt(v, zero = '-') {
       if (!(v > 0)) return zero
-      return v < 0.005 ? '<0.01' : `-${this.amt(v)}`
+      const s = this.amt(v)
+      return s.startsWith('<') ? s : `-${s}`
     },
     compact(v) {
       const a = Math.abs(v)
-      const sign = v < 0 ? '-' : ''
+      const sign = (v < 0 ? '-' : '') + (this.isUsd ? '$' : '')
       if (a >= 1e6) return `${sign}${(a / 1e6).toFixed(1)}M`
       if (a >= 1e3) return `${sign}${(a / 1e3).toFixed(1)}k`
       if (a >= 1) return `${sign}${Math.round(a)}`
       return `${sign}${a.toFixed(2)}`
-    },
-    usd(rune) {
-      return this.$options.filters.currency(
-        (rune || 0) * (this.runePrice || 0),
-        '$',
-        0
-      )
     },
     fmtPct(v, digits = 2) {
       if (v > 0 && v < 0.0001) return '<0.01%'
@@ -1582,9 +1694,10 @@ export default {
     utcDate(ms) {
       return ms ? moment.utc(ms).format('MMM DD, HH:mm') : ''
     },
-    lastClass(v) {
-      if (v == null) return 'empty-cell'
-      return v < 0 ? 'neg-cell' : 'pos-cell'
+    nodeAprTip(n) {
+      const a = this.nodeAprMap[n.node]
+      const how = a.estimated ? " Estimated with today's operator fee." : ''
+      return `Node rewards ÷ node bond, annualised without compounding, counted from ${this.dayMonth(a.since)}.${how}`
     },
     nodeDetailRows(n) {
       return n.pending ? [n.pending, ...n.churns] : n.churns
@@ -1605,6 +1718,16 @@ export default {
       if (c.paid > 0) parts.push(`+${this.compact(c.paid)} in`)
       if (c.returned > 0) parts.push(`-${this.compact(c.returned)} out`)
       return parts.join(' · ')
+    },
+    dayCount(days) {
+      const n = Math.max(1, Math.round(days))
+      return `${n} ${this.plural(n, 'day')}`
+    },
+    // a churn opens the session; the next churn closes it and pays it out
+    sessionRange(c) {
+      return c.endDate
+        ? `${this.utcDate(c.date)} → ${this.utcDate(c.endDate)} UTC`
+        : `From ${this.utcDate(c.date)} UTC`
     },
     duration(ms) {
       if (ms == null || ms < 0) return '-'
@@ -1635,6 +1758,7 @@ export default {
       const head = [
         'height',
         'date_utc',
+        'paid_out_utc',
         'duration_hours',
         'status',
         'bond_rune',
@@ -1646,12 +1770,24 @@ export default {
         'returned_rune',
       ]
       const f = (v) => (v ?? 0).toFixed(8)
-      const lines = this.historyRows.map((c) =>
+      const csvDate = (ms) =>
+        ms ? moment.utc(ms).format('YYYY-MM-DD HH:mm:ss') : ''
+      // the rows as filtered and sorted, but always in RUNE like the headers
+      const runeRows = new Map(this.runePf.history.map((c) => [c.height, c]))
+      const rows = this.historyRows.map((c) =>
+        c.pending ? this.runePf.pending : runeRows.get(c.height)
+      )
+      const lines = rows.map((c) =>
         [
           c.pending ? 'pending' : c.height,
-          c.pending ? '' : moment.utc(c.date).format('YYYY-MM-DD HH:mm:ss'),
+          csvDate(c.pending ? c.since : c.date),
+          csvDate(c.endDate),
           (() => {
-            const ms = c.pending ? this.now - (c.since ?? this.now) : c.duration
+            const ms = !c.pending
+              ? c.duration
+              : c.since
+                ? this.now - c.since
+                : null
             return ms == null ? '' : (ms / 3600000).toFixed(2)
           })(),
           this.statusLabel(c.status),
@@ -1754,6 +1890,45 @@ export default {
   gap: $space-8;
   font-size: 0.85rem;
   color: var(--sec-font-color);
+}
+.unit-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--card-bg-color);
+
+  button {
+    appearance: none;
+    border: 0;
+    border-radius: 999px;
+    padding: $space-4 $space-12;
+    background: transparent;
+    color: var(--font-color);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      color: var(--sec-font-color);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: 1px;
+    }
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+    &.active {
+      background: color-mix(in srgb, var(--primary-color) 18%, transparent);
+      color: var(--primary-color);
+    }
+  }
+}
+.unit-note {
+  align-self: center;
 }
 .bp-chips {
   display: flex;
@@ -2010,6 +2185,11 @@ export default {
     }
     &.neg {
       color: var(--red);
+    }
+
+    // two tiles a row on phones: keep 7-digit amounts whole
+    @media (max-width: 639px) {
+      font-size: clamp(0.8rem, 3.7vw, 1.2rem);
     }
   }
   &__sub {
@@ -2455,30 +2635,9 @@ export default {
     background: var(--active-bg-color);
   }
 }
-.last3 {
-  display: inline-flex;
-  gap: $space-4;
-  &__cell {
-    min-width: 58px;
-    text-align: center;
-    font-size: 0.75rem;
-    padding: $space-2 $space-6;
-    border-radius: $radius-sm;
-    border: 1px solid var(--border-color);
-  }
-  .pos-cell {
-    color: var(--green);
-    border-color: color-mix(in srgb, var(--green) 40%, transparent);
-    background: color-mix(in srgb, var(--green) 10%, transparent);
-  }
-  .neg-cell {
-    color: var(--red);
-    border-color: color-mix(in srgb, var(--red) 40%, transparent);
-    background: color-mix(in srgb, var(--red) 10%, transparent);
-  }
-  .empty-cell {
-    color: var(--font-color);
-  }
+.node-apr {
+  display: inline-block;
+  cursor: help;
 }
 
 // history
