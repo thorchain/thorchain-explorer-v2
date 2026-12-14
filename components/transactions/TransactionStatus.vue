@@ -72,6 +72,7 @@ export default {
         case 'refund':
           return 'yellow-type'
         case 'unbond':
+        case 'leave':
         case 'withdraw':
         case 'runePoolWithdraw':
         case 'failed':

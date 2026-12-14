@@ -665,6 +665,14 @@ export default {
         }
       }
 
+      if (type === 'leave') {
+        // LEAVE:nodeaddress
+        return {
+          type,
+          nodeAddress: parts[1] || null,
+        }
+      }
+
       if (type === 'tcyClaim') {
         return {
           type,

@@ -64,6 +64,7 @@ const ACTION_TYPE_TO_MEMO_TYPE = {
   refund: 'refund',
   switch: 'switch',
   thorname: 'thorname',
+  leave: 'leave',
 }
 
 export function resolveTxMemo({ thorTx, thorStatus, midgardAction }, ctx) {

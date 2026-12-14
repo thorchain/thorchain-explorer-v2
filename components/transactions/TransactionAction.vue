@@ -361,6 +361,29 @@
     </div>
 
     <div
+      v-else-if="row && type === 'leave' && row.metadata.leave"
+      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
+    >
+      <div class="asset-cell">
+        <node-icon class="active-icon"></node-icon>
+        <nuxt-link
+          class="clickable mono"
+          :to="`/node/${row.metadata.leave.nodeAddress}`"
+        >
+          {{ addressFormatV2(row.metadata.leave.nodeAddress) }}
+        </nuxt-link>
+      </div>
+      <right-arrow class="action-type" />
+      <div
+        v-tooltip="'Node asked to leave the active set on churn'"
+        class="asset-cell"
+      >
+        <exit-icon class="active-icon"></exit-icon>
+        <span class="asset-name">Leave on churn</span>
+      </div>
+    </div>
+
+    <div
       v-else-if="(row && type === 'trade') || type === 'secure'"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
@@ -507,6 +530,7 @@ import RedoIcon from '~/assets/images/refresh.svg?inline'
 import InfoIcon from '~/assets/images/info.svg?inline'
 import AddIcon from '~/assets/images/add.svg?inline'
 import NodeIcon from '~/assets/images/node.svg?inline'
+import ExitIcon from '~/assets/images/exit.svg?inline'
 import WalletIcon from '~/assets/images/wallet.svg?inline'
 import SubtractIcon from '~/assets/images/subtract.svg?inline'
 import StreamIcon from '~/assets/images/stream.svg?inline'
@@ -528,6 +552,7 @@ export default {
     InfoIcon,
     AddIcon,
     NodeIcon,
+    ExitIcon,
     WalletIcon,
     SubtractIcon,
     RedoIcon,
