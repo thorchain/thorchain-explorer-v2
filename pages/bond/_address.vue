@@ -197,7 +197,7 @@
             }}
           </div>
           <div v-if="nodeAprs" class="bp-stat__sub">
-            per RUNE bonded · {{ nodeAprs.nodes.length }}
+            {{ nodeAprs.nodes.length }}
             {{ plural(nodeAprs.nodes.length, 'node') }} operated
           </div>
           <div v-else-if="apr" class="bp-stat__sub">
@@ -971,61 +971,42 @@ export default {
         .map(({ n }) => n)
     },
     // Operators bond little and earn mostly operator fees, so their own-bond
-    // APR says little: show what their nodes earn per RUNE bonded instead.
+    // APR says little: show the APR of the nodes they run instead.
     nodeAprs() {
       if (this.loading || !this.pf.roles.operator) return null
       return operatorNodeApr(this.pf, this.now)
     },
     headlineApr() {
-      if (this.nodeAprs) return this.nodeAprs.net
+      if (this.nodeAprs) return this.nodeAprs.apr
       return this.apr ? this.apr.net : null
     },
     nodeAprExplainer() {
       const o = this.nodeAprs
-      const pct = (v) => this.fmtPct(v, 1)
       const mono = "font-family:'Roboto Mono',monospace"
       const rows = o.nodes.map((n) => ({
         label:
           `<span style="${mono}">${this.tail(n.node)}</span>` +
           ` <span style="font-size:11px">· ${RUNE_SVG}${this.compact(n.totalBond)}</span>`,
-        value: pct(n.apr.net) + (n.apr.estimated ? '*' : ''),
+        value: this.fmtPct(n.apr, 1) + (n.estimated ? '*' : ''),
       }))
       if (o.nodes.length > 1) {
         rows.push(
           { divider: true },
           {
-            label: 'Weighted by node bond',
-            value: pct(o.net),
+            label: 'Average, by node bond',
+            value: this.fmtPct(o.apr, 1),
             bold: true,
-            color: o.net < 0 ? 'var(--red)' : 'var(--green)',
+            color: 'var(--green)',
           }
-        )
-      } else {
-        rows[0] = {
-          ...rows[0],
-          bold: true,
-          color: o.net < 0 ? 'var(--red)' : 'var(--green)',
-        }
-      }
-      rows.push(
-        { label: 'Before costs', value: pct(o.beforeCosts) },
-        { label: 'Before operator fee', value: '≈ ' + pct(o.beforeFee) }
-      )
-      if (this.apr) {
-        rows.push(
-          { divider: true },
-          { label: 'Your own bond, incl. fees', value: pct(this.apr.net) }
         )
       }
       const notes = [
-        'What one RUNE bonded to your nodes earned for its provider: after the operator fee and slashes. Simple, not compounded, incl. the current churn.',
-        "Every bonder in a node earns the same per RUNE, so it is read from your own share of each node's rewards: your bond size and fee changes don't skew it.",
-        "Before operator fee adds back the fees you were paid, against the node's current bond, so it is approximate.",
-        "Counted from each node's first reward in the window; standby after that counts as time not earning.",
+        'Node rewards ÷ node bond, annualised without compounding. Includes the current churn.',
+        "Counted from each node's first reward in the window.",
       ]
       if (o.estimated) {
         notes.push(
-          "* Some churns you had no bond in the node: estimated from the operator fee, today's fee rate and the node's current bond."
+          "* You had almost no bond in this node for some churns, so those are estimated from your operator fee at today's fee rate."
         )
       }
       return this.popHtml({
