@@ -68,8 +68,15 @@
           <span v-if="summary.roles.provider" class="role-badge provider">
             Provider · {{ summary.roles.provider }}
           </span>
+          <span v-if="whitelistedNodes.length" class="role-badge whitelist">
+            Whitelisted · {{ whitelistedNodes.length }}
+          </span>
           <span
-            v-if="!summary.roles.operator && !summary.roles.provider"
+            v-if="
+              !summary.roles.operator &&
+              !summary.roles.provider &&
+              !whitelistedNodes.length
+            "
             class="bond-stat__sub"
           >
             None
@@ -98,12 +105,12 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-if="!summary.nodes.length">
+            <tr v-if="!currentNodes.length">
               <td colspan="7" class="empty">
                 {{ churnsLoading ? 'Loading…' : 'No bonds for this address' }}
               </td>
             </tr>
-            <tr v-for="row in summary.nodes" :key="row.node">
+            <tr v-for="row in currentNodes" :key="row.node">
               <td>
                 <nuxt-link class="clickable mono" :to="`/node/${row.node}`">
                   {{ formatAddress(row.node) }}
@@ -147,14 +154,27 @@
                 <template v-if="row.lastChurn">
                   {{ shortDate(row.lastChurn.date) }}
                 </template>
-                <template v-else-if="row.isProvider && !row.bond">
-                  Whitelisted
-                </template>
                 <template v-else>-</template>
               </td>
             </tr>
           </tbody>
         </table>
+      </div>
+      <div v-if="whitelistedNodes.length" class="whitelisted">
+        <span
+          v-tooltip="
+            'The operators of these nodes list this address as a bond provider, but it has no bond in them.'
+          "
+          class="whitelisted__label"
+        >
+          Whitelisted, no bond
+        </span>
+        <span v-for="row in whitelistedNodes" :key="row.node">
+          <nuxt-link class="clickable mono" :to="`/node/${row.node}`">
+            {{ formatAddress(row.node) }}
+          </nuxt-link>
+          <span class="dim">{{ row.fee | percent(2) }} fee</span>
+        </span>
       </div>
     </card>
 
@@ -252,6 +272,15 @@ export default {
         nodes: this.nodes,
         networkChurns: this.networkChurns,
       })
+    },
+    // nodes without a bond are not rows; their earnings stay in the totals
+    currentNodes() {
+      return this.summary.nodes.filter((n) => n.current)
+    },
+    // no bond, but the node still lists this address as a provider: it can bond
+    // there. Nodes it left are not in THORNode's list, so not isProvider.
+    whitelistedNodes() {
+      return this.summary.nodes.filter((n) => !n.current && n.isProvider)
     },
     visibleChurns() {
       return this.summary.churns.slice(0, this.churnsPreview)
@@ -400,6 +429,24 @@ export default {
   &.provider {
     color: var(--highlight, #03a9f4);
     background-color: var(--blue-bg);
+  }
+  &.whitelist {
+    color: var(--sec-font-color);
+    background-color: var(--border-color);
+  }
+}
+
+.whitelisted {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-8 $space-20;
+  padding: $space-14 $space-16;
+  border-top: 1px solid var(--border-color);
+  font-size: 0.8rem;
+
+  &__label {
+    color: var(--font-color);
+    cursor: help;
   }
 }
 

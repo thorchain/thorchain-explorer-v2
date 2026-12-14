@@ -129,7 +129,7 @@
             </div>
             <div class="toolbar-controls">
               <nuxt-link
-                v-if="activeMode === 'bond' && bondNodeCount"
+                v-if="activeMode === 'bond' && bondNodes.length"
                 class="csv-export-button bond-portfolio-link"
                 :to="`/bond/${address}`"
               >
@@ -543,14 +543,23 @@ export default {
     nodeAddress() {
       return this.nodes?.some((node) => node.node_address === this.address)
     },
-    // nodes this address operates or provides bond to (incl. whitelisted)
-    bondNodeCount() {
-      return (this.nodes ?? []).filter(
-        (n) =>
-          n.node_operator_address === this.address ||
-          n.bond_providers?.providers?.some(
+    // nodes listing this address, also without a bond: it may have past
+    // earnings to show on the bond portfolio page
+    bondNodes() {
+      return (this.nodes ?? [])
+        .map((n) => ({
+          provider: n.bond_providers?.providers?.find(
             (p) => p.bond_address === this.address
-          )
+          ),
+          isOperator: n.node_operator_address === this.address,
+          totalBond: +n.total_bond,
+        }))
+        .filter((n) => n.provider || n.isOperator)
+    },
+    // the ones the Bond tab lists (`current` in utils/bondChurns.js)
+    bondNodeCount() {
+      return this.bondNodes.filter(
+        (n) => +n.provider?.bond > 0 || (n.isOperator && n.totalBond > 0)
       ).length
     },
   },
