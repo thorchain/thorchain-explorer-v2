@@ -130,6 +130,8 @@ export function buildBondSummary({ address, churns, nodes, networkChurns }) {
         operator: node.node_operator_address,
         isOperator,
         isProvider: !!provider,
+        // share of each reward paid to the wallet at a churn (bond yield)
+        yieldRate: Number(provider?.bps ?? 0) / 10000,
         churnNode: byNode.get(node.node_address),
         timeline,
         address,
@@ -207,6 +209,7 @@ function makeRow({
   operator,
   isOperator,
   isProvider,
+  yieldRate = 0,
   churnNode,
   timeline,
   address,
@@ -227,6 +230,7 @@ function makeRow({
     operatorIsYou: !!operator && operator === address,
     isOperator,
     isProvider,
+    yieldRate,
     // Still taking part: has a bond here, or operates a node others bond to.
     // Other nodes are not listed, but their past earnings stay in the totals.
     current: bond > 0 || (isOperator && totalBond > 0),
@@ -246,11 +250,49 @@ export const BOND_WINDOW_DAYS = 90
 // A churn whose cost eats at least this share of its earnings is flagged.
 export const HIGH_COST_SHARE = 0.5
 
-const flows = (c) => ({
-  bond: num(c?.bondE8),
-  paid: num(c?.paidE8),
-  returned: num(c?.returnedE8),
-})
+const flows = (c) => {
+  const payout = num(c?.payoutE8)
+  return {
+    bond: num(c?.bondE8),
+    nodeBond: num(c?.nodeBondE8),
+    paid: num(c?.paidE8),
+    returned: num(c?.returnedE8),
+    // Bond yield: the part of the reward sent to the wallet instead of the bond
+    payout,
+    payoutRate: Number(c?.payoutBps ?? 0) / 10000,
+    // THORChain always sends the operator fee to the operator's wallet
+    toWallet: payout + num(c?.operatorFeeE8),
+    // Not below 0: payouts are exact, the reward is the API's estimate
+    compounded: Math.max(0, num(c?.rewardE8) - payout),
+  }
+}
+
+const FLOW_KEYS = [
+  'bond',
+  'paid',
+  'returned',
+  'payout',
+  'toWallet',
+  'compounded',
+]
+const addFlows = (a, b) =>
+  Object.fromEntries(FLOW_KEYS.map((k) => [k, a[k] + b[k]]))
+const zeroFlows = () => Object.fromEntries(FLOW_KEYS.map((k) => [k, 0]))
+
+/** Where completed churns' earnings went, plus what the next churn pays out. */
+function walletTotals(history, pending) {
+  const sum = (k) => history.reduce((s, c) => s + c[k], 0)
+  return {
+    payout: sum('payout'),
+    operatorFee: sum('operatorFee'),
+    total: sum('toWallet'),
+    compounded: sum('compounded'),
+    next: pending?.nextWallet ?? null,
+  }
+}
+
+// Rewards (almost) entirely paid out; nodes can have different rates
+const FULL_PAYOUT = 0.995
 
 const share = (part, whole) => (whole > 0 ? part / whole : 0)
 
@@ -258,6 +300,7 @@ const share = (part, whole) => (whole > 0 ? part / whole : 0)
  * Status of one combined churn row.
  * - bond moved: bond was returned (unbond / leave / move between nodes)
  * - high cost: cost took >= HIGH_COST_SHARE of the churn's earnings
+ * - paid-out: rewards went to the wallet (bond yield), all or in part
  * - compounded: rewards were added to bond (optionally with a top-up)
  */
 export function churnStatus(c) {
@@ -270,6 +313,15 @@ export function churnStatus(c) {
   if (c.earned > 0 && c.cost / c.earned >= HIGH_COST_SHARE) {
     return { kind: 'high-cost', costShare: share(c.cost, c.earned) }
   }
+  if (c.payout > 0) {
+    const all = c.payout + c.compounded
+    return {
+      kind: 'paid-out',
+      full: c.payout / all >= FULL_PAYOUT,
+      payout: c.payout,
+      compounded: c.compounded,
+    }
+  }
   return { kind: 'compounded', toppedUp: c.paid }
 }
 
@@ -278,6 +330,7 @@ export function churnStatus(c) {
  * - pending: the in-progress churn
  * - unbonded: bond was returned
  * - high-cost: cost took >= HIGH_COST_SHARE of the churn's earnings
+ * - paid-out / part-paid-out: the reward went to the wallet (bond yield)
  * - compounded: earned a reward
  * - bonded: no reward, but bond was added
  * - no-reward: nothing earned and nothing added
@@ -286,7 +339,11 @@ export function nodeChurnStatus(c) {
   if (c.pending) return 'pending'
   if (c.returned > 0) return 'unbonded'
   if (c.earned > 0) {
-    return c.cost / c.earned >= HIGH_COST_SHARE ? 'high-cost' : 'compounded'
+    if (c.cost / c.earned >= HIGH_COST_SHARE) return 'high-cost'
+    if (c.payout > 0) {
+      return c.payoutRate >= FULL_PAYOUT ? 'paid-out' : 'part-paid-out'
+    }
+    return 'compounded'
   }
   return c.paid > 0 ? 'bonded' : 'no-reward'
 }
@@ -345,6 +402,10 @@ export function buildBondPortfolio({
             ...amounts(cn.pending),
             ...flows(cn.pending),
             since: summary.lastChurn?.date ?? null,
+            // what the next churn sends to the wallet at today's yield rate
+            nextWallet:
+              num(cn.pending.rewardE8) * r.yieldRate +
+              num(cn.pending.operatorFeeE8),
             status: 'pending',
           }
         : null
@@ -379,17 +440,13 @@ export function buildBondPortfolio({
         date: c.date,
         nodes: 0,
         ...zero(),
-        bond: 0,
-        paid: 0,
-        returned: 0,
+        ...zeroFlows(),
       }
       byHeight.set(c.height, {
         ...prev,
         ...addAmounts(prev, c),
         nodes: prev.nodes + 1,
-        bond: prev.bond + c.bond,
-        paid: prev.paid + c.paid,
-        returned: prev.returned + c.returned,
+        ...addFlows(prev, c),
       })
     }
   }
@@ -415,11 +472,10 @@ export function buildBondPortfolio({
     const p = pendingNodes.reduce(
       (acc, r) => ({
         ...addAmounts(acc, r.pending),
-        bond: acc.bond + r.pending.bond,
-        paid: acc.paid + r.pending.paid,
-        returned: acc.returned + r.pending.returned,
+        ...addFlows(acc, r.pending),
+        nextWallet: acc.nextWallet + r.pending.nextWallet,
       }),
-      { ...zero(), bond: 0, paid: 0, returned: 0 }
+      { ...zero(), ...zeroFlows(), nextWallet: 0 }
     )
     // Node carrying most of the pending cost, and how it did last churn.
     const top = pendingNodes.reduce((best, r) =>
@@ -488,6 +544,11 @@ export function buildBondPortfolio({
       }),
       { in: 0, out: 0, net: 0 }
     ),
+    wallet: walletTotals(history, pending),
+    // pays rewards to the wallet now, or did within the window
+    hasYield:
+      summary.nodes.some((r) => r.current && r.yieldRate > 0) ||
+      history.some((c) => c.payout > 0),
     window: {
       days: BOND_WINDOW_DAYS,
       from: now - BOND_WINDOW_DAYS * 86400000,
@@ -569,11 +630,20 @@ export function runePriceAt(intervals, ms) {
 }
 
 /**
+ * Bond that worked during a churn period. `bond` is taken after the payout:
+ * the reward is in it, less what went to the wallet. A pending churn's bond is
+ * live, without its reward.
+ */
+function workingBond(c) {
+  return c.pending ? c.bond : Math.max(0, c.bond - c.reward + (c.payout ?? 0))
+}
+
+/**
  * Simple (not compounded) APR over the window, on a time-weighted average bond.
  *
- * Capital in each churn period = that row's combined bond minus its reward:
- * the endpoint's bondE8 already adds the period's reward, which was not
- * working capital during the period (and is sometimes paid to the wallet).
+ * Capital in each churn period = that row's combined bond minus the reward
+ * added to it: the endpoint's bondE8 is the bond after the payout, and the
+ * period's reward was not working capital during the period.
  * The pending churn uses its live bond. Each level counts for the time until
  * the next row (the last one until `now`), so bond added or removed mid-window
  * only weighs for the days it was actually bonded.
@@ -586,7 +656,7 @@ export function bondApr(portfolio, now = Date.now()) {
   if (!rows.length || rows[0].date == null || !(now > rows[0].date)) return null
   const points = rows.map((c) => ({
     t: c.date,
-    capital: Math.max(0, c.bond - c.reward),
+    capital: workingBond(c),
   }))
   // pending capital applies from the churn that opened it to now; when that
   // is unknown, from the last churn row
@@ -631,11 +701,11 @@ const MIN_CAPITAL = 0.01
  * history in the window. Same meaning as the APR on the nodes pages: the whole
  * award, no operator fee or slash taken off.
  *
- * The endpoint has no node totals, so the award per RUNE bonded is rebuilt per
+ * The endpoint has no node award, so the award per RUNE bonded is rebuilt per
  * churn period from what the address got: its reward per RUNE of own capital
  * (the same for every bonder) plus the operator fee spread over the node bond.
  * No fee rate is needed: THORNode only has today's, and operators change it.
- * The node bond is today's, which only affects the (small) fee part.
+ * The node bond is the one of that churn (today's if the API has none).
  *
  * Estimated with today's fee rate (`estimated`):
  * - an operator with (almost) nothing bonded: award = operator fee / fee rate
@@ -665,15 +735,16 @@ export function nodeApr(row, now = Date.now()) {
   let ms = 0
   let estimated = false
   used.forEach((c, i) => {
-    const capital = c.bond - c.reward
+    const capital = workingBond(c)
+    const nodeBond = c.nodeBond || totalBond
     const bonded = capital >= MIN_CAPITAL
     if (bonded && row.isOperator) {
-      perRune += c.reward / capital + c.operatorFee / totalBond
+      perRune += c.reward / capital + c.operatorFee / nodeBond
     } else if (bonded) {
       perRune += c.reward / (1 - fee) / capital
       if (c.reward > 0 && fee > 0) estimated = true
     } else if (row.isOperator && fee > 0) {
-      perRune += c.operatorFee / fee / totalBond
+      perRune += c.operatorFee / fee / nodeBond
       if (c.operatorFee > 0) estimated = true
     } else {
       return // nothing to tell what the node earned
@@ -728,6 +799,11 @@ const AMOUNT_KEYS = [
   'paid',
   'returned',
   'toppedUp',
+  'nodeBond',
+  'payout',
+  'toWallet',
+  'compounded',
+  'nextWallet',
 ]
 
 function scaleAmounts(o, price) {
@@ -807,6 +883,7 @@ export function portfolioInUsd(portfolio, price, intervals) {
       out: flow('returned'),
       net: flow('paid') - flow('returned'),
     },
+    wallet: walletTotals(history, pending),
     pending,
     nodes,
     history,
