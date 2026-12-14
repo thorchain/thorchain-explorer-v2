@@ -5,6 +5,7 @@
         failedOverview ||
         sendOverview ||
         bondOverview ||
+        leaveOverview ||
         mimirOverview ||
         refundOverview ||
         multiOutboundOverview ||
@@ -18,6 +19,13 @@
       <BondHero
         v-else-if="bondOverview"
         :overview="bondOverview"
+        :node-snapshot="nodeSnapshot"
+        :network-info="networkInfo"
+        :current-height="chainsHeight && chainsHeight.THOR"
+      />
+      <LeaveHero
+        v-else-if="leaveOverview"
+        :overview="leaveOverview"
         :node-snapshot="nodeSnapshot"
         :network-info="networkInfo"
         :current-height="chainsHeight && chainsHeight.THOR"
@@ -125,6 +133,7 @@ import {
   resolveLimitOrderProgress,
   midgardSwapOutAmount,
 } from './state/limitOrder.js'
+import { resolveLeaveTx } from './state/leave.js'
 import { parseActionReason } from './state/parseActionReason.js'
 import { computeMimirConsensus } from './state/mimirConsensus.js'
 import {
@@ -139,6 +148,7 @@ import {
 import FailedHero from './components/hero/FailedHero.vue'
 import SendHero from './components/hero/SendHero.vue'
 import BondHero from './components/hero/BondHero.vue'
+import LeaveHero from './components/hero/LeaveHero.vue'
 import MimirVoteHero from './components/hero/MimirVoteHero.vue'
 import RefundHero from './components/hero/RefundHero.vue'
 import MultiOutboundHero from './components/hero/MultiOutboundHero.vue'
@@ -173,6 +183,7 @@ export default {
     FailedHero,
     SendHero,
     BondHero,
+    LeaveHero,
     MimirVoteHero,
     RefundHero,
     MultiOutboundHero,
@@ -260,6 +271,7 @@ export default {
         this.failedOverview ||
         this.sendOverview ||
         this.bondOverview ||
+        this.leaveOverview ||
         this.mimirOverview ||
         this.refundOverview ||
         this.multiOutboundOverview ||
@@ -330,6 +342,7 @@ export default {
       const ATTEMPTED_TYPE_LABEL = {
         bond: 'Bond',
         unbond: 'Unbond',
+        leave: 'Leave',
         swap: 'Swap',
         add: 'Add liquidity',
         withdraw: 'Withdraw',
@@ -504,6 +517,36 @@ export default {
         timeAgoDisplay: time.paren,
         heightDisplay: height ? `#${this.normalFormat(height)}` : '-',
         memo: action.metadata?.bond?.memo || '',
+      }
+    },
+    // A node's request to be churned out (memo `LEAVE:<node>`). Like a bond,
+    // the node's live state comes from the snapshot watcher below.
+    leaveOverview() {
+      const leave = resolveLeaveTx({
+        rawActions: this.rawActions,
+        txMemo: this.txMemo,
+        thorTx: this.thorTx,
+        thorStatus: this.thorStatus,
+      })
+      if (!leave) return null
+
+      const timeStamp = leave.date ? moment.unix(leave.date / 1e9) : null
+      const time = this.splitTrailingParen(
+        timeStamp ? `${timeStamp.format('L LT')} (${timeStamp.fromNow()})` : ''
+      )
+
+      return {
+        kind: 'leave',
+        status: this.getOverviewStatus({ pending: leave.pending }),
+        hash: this.$route.params.txhash,
+        nodeAddress: leave.nodeAddress,
+        requester: leave.requester,
+        timeDisplay: time.main,
+        timeAgoDisplay: time.paren,
+        heightDisplay: leave.height
+          ? `#${this.normalFormat(leave.height)}`
+          : '-',
+        memo: leave.memo,
       }
     },
     // Two distinct builders produce a "standalone refund" card, and this
@@ -2917,9 +2960,18 @@ export default {
     // node lookup neither builder fetches itself. Keyed on the resolved
     // node address so a re-render (e.g. the pending poll in mounted())
     // doesn't refetch once it's already loaded. A page only ever has one of
-    // bondOverview/mimirOverview active at a time, so sharing one
-    // nodeSnapshot field between the two watchers is safe.
+    // bondOverview/leaveOverview/mimirOverview active at a time, so sharing
+    // one nodeSnapshot field between the watchers is safe.
     bondOverview: {
+      immediate: true,
+      handler(overview) {
+        const nodeAddress = overview?.nodeAddress
+        if (nodeAddress && nodeAddress !== this.nodeSnapshotAddress) {
+          this.fetchNodeSnapshot(nodeAddress)
+        }
+      },
+    },
+    leaveOverview: {
       immediate: true,
       handler(overview) {
         const nodeAddress = overview?.nodeAddress
@@ -3914,6 +3966,12 @@ export default {
     },
     isTxInPending(thorStatus, actions) {
       const memo = this.parseMemo(thorStatus?.tx?.memo)
+
+      // A leave request has no outbound to wait for, so the outbound checks
+      // below would keep the page polling forever.
+      if (memo.type === 'leave') {
+        return !thorStatus?.stages?.inbound_finalised?.completed
+      }
 
       const userAddresses = new Set([
         thorStatus?.tx?.from_address?.toLowerCase(),

@@ -362,6 +362,7 @@ export default {
             'runePoolWithdraw',
             'bond',
             'unbond',
+            'leave',
             'trade',
             'secure',
             'contract',
