@@ -90,9 +90,6 @@
             >{{ pf.bondedNodes }}
             {{ plural(pf.bondedNodes, 'node') }} bonded</span
           >
-          <span v-if="pf.whitelisted" class="bp-tag"
-            >{{ pf.whitelisted }} whitelisted</span
-          >
           <span v-if="pf.operatorFees.length" class="bp-tag"
             >Fee {{ feeLabel }}</span
           >
@@ -326,11 +323,7 @@
           <div class="bp-card__title">Earnings by churn</div>
           <div v-if="loading" class="sk sk--text" style="width: 180px" />
           <div v-else class="dim small">
-            {{
-              chartNode
-                ? tail(chartNode)
-                : `All ${pf.nodes.filter((n) => n.hasHistory).length} nodes`
-            }}
+            {{ chartNode ? tail(chartNode) : 'All nodes' }}
             · last {{ pf.window.days }} days · {{ isUsd ? 'USD' : 'RUNE' }}
           </div>
         </div>
@@ -353,7 +346,7 @@
             <span class="dim">{{ pf.window.churns }}</span>
           </button>
           <button
-            v-for="n in pf.nodes.filter((x) => x.hasHistory)"
+            v-for="n in currentNodes.filter((x) => x.hasHistory)"
             :key="n.node"
             class="node-chip"
             :class="{ active: chartNode === n.node }"
@@ -450,11 +443,19 @@
       <div class="bp-card__head">
         <div class="bp-card__title-row">
           <div class="bp-card__title">Bond by node</div>
-          <span v-if="pf.whitelisted" class="dim small">
-            {{ pf.whitelisted }} whitelisted, no bond
-          </span>
           <span v-if="pf.pending" class="dim small">
             Earned, cost and net include the pending churn
+          </span>
+          <span v-if="!loading && leftNodes.count" class="dim small">
+            {{ leftNodes.count }} past
+            {{ plural(leftNodes.count, 'node') }} hidden<template
+              v-if="Math.abs(leftNodes.net) >= 0.01"
+              >, net
+              <RuneAsset v-if="!isUsd" height="0.6rem" class="rune-ic" />{{
+                signed(leftNodes.net)
+              }}
+              still in totals</template
+            >
           </span>
         </div>
         <div class="bp-head-actions">
@@ -469,7 +470,7 @@
       <div class="bp-pad">
         <div class="share-bar">
           <div
-            v-for="n in pf.nodes"
+            v-for="n in currentNodes"
             :key="n.node"
             v-tooltip="`${tail(n.node)} ${fmtPct(n.portfolioShare)}`"
             class="share-bar__seg"
@@ -480,7 +481,7 @@
           />
         </div>
         <div class="share-legend">
-          <span v-for="n in pf.nodes" :key="n.node">
+          <span v-for="n in currentNodes" :key="n.node">
             <i class="sw" :style="{ background: nodeColor(n.node) }" />
             <span class="mono">{{ tail(n.node) }}</span>
             <b class="mono">{{ fmtPct(n.portfolioShare) }}</b>
@@ -699,7 +700,7 @@
         <div>
           <div class="bp-card__title">Churn history</div>
           <div class="dim small">
-            All {{ pf.nodes.filter((n) => n.hasHistory).length }} nodes · last
+            All nodes · last
             {{ pf.window.days }} days · {{ historyRows.length }}
             {{ plural(historyRows.length, 'row') }} · rewards compound into bond
           </div>
@@ -1030,6 +1031,18 @@ export default {
         { key: 'apr', label: 'Node APR', right: true, sortable: true },
       ]
     },
+    // Nodes left behind (no bond, not operated) are not listed. Their past
+    // earnings still count in the totals, the chart and the churn history.
+    currentNodes() {
+      return this.pf.nodes.filter((n) => n.current)
+    },
+    leftNodes() {
+      const left = this.pf.nodes.filter((n) => !n.current)
+      return {
+        count: left.length,
+        net: left.reduce((s, n) => s + n.net, 0),
+      }
+    },
     nodeAprMap() {
       return Object.fromEntries(
         this.runePf.nodes.map((n) => [n.node, nodeApr(n, this.now)])
@@ -1046,7 +1059,7 @@ export default {
         return n[key] ?? 0
       }
       // ties keep the portfolio order (bond, then earnings)
-      return this.pf.nodes
+      return this.currentNodes
         .map((n, i) => ({ n, i }))
         .sort((a, b) => {
           const x = val(a.n)
@@ -1241,7 +1254,7 @@ export default {
     },
     colorByNode() {
       const m = {}
-      this.pf.nodes.forEach(
+      this.currentNodes.forEach(
         (n, i) => (m[n.node] = NODE_COLORS[i % NODE_COLORS.length])
       )
       return m
@@ -1640,7 +1653,7 @@ export default {
     },
     expandAll() {
       const e = {}
-      this.pf.nodes.forEach((n) => (e[n.node] = true))
+      this.currentNodes.forEach((n) => (e[n.node] = true))
       this.expanded = e
     },
     // Amounts from `pf`, i.e. in the selected unit: USD ones carry their "$",
