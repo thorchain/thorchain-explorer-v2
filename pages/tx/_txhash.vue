@@ -6,6 +6,7 @@
         sendOverview ||
         bondOverview ||
         leaveOverview ||
+        nodeOperationOverview ||
         mimirOverview ||
         refundOverview ||
         multiOutboundOverview ||
@@ -29,6 +30,11 @@
         :node-snapshot="nodeSnapshot"
         :network-info="networkInfo"
         :current-height="chainsHeight && chainsHeight.THOR"
+      />
+      <NodeOperationHero
+        v-else-if="nodeOperationOverview"
+        :overview="nodeOperationOverview"
+        :node-snapshot="nodeSnapshot"
       />
       <MimirVoteHero
         v-else-if="mimirOverview"
@@ -134,6 +140,7 @@ import {
   midgardSwapOutAmount,
 } from './state/limitOrder.js'
 import { resolveLeaveTx } from './state/leave.js'
+import { resolveNodeOperation } from './state/nodeOperation.js'
 import { parseActionReason } from './state/parseActionReason.js'
 import { computeMimirConsensus } from './state/mimirConsensus.js'
 import {
@@ -149,6 +156,7 @@ import FailedHero from './components/hero/FailedHero.vue'
 import SendHero from './components/hero/SendHero.vue'
 import BondHero from './components/hero/BondHero.vue'
 import LeaveHero from './components/hero/LeaveHero.vue'
+import NodeOperationHero from './components/hero/NodeOperationHero.vue'
 import MimirVoteHero from './components/hero/MimirVoteHero.vue'
 import RefundHero from './components/hero/RefundHero.vue'
 import MultiOutboundHero from './components/hero/MultiOutboundHero.vue'
@@ -184,6 +192,7 @@ export default {
     SendHero,
     BondHero,
     LeaveHero,
+    NodeOperationHero,
     MimirVoteHero,
     RefundHero,
     MultiOutboundHero,
@@ -272,6 +281,7 @@ export default {
         this.sendOverview ||
         this.bondOverview ||
         this.leaveOverview ||
+        this.nodeOperationOverview ||
         this.mimirOverview ||
         this.refundOverview ||
         this.multiOutboundOverview ||
@@ -547,6 +557,27 @@ export default {
           ? `#${this.normalFormat(leave.height)}`
           : '-',
         memo: leave.memo,
+      }
+    },
+    // setVersion / setIPAddress / toggleMaintenance — see nodeOperation.js.
+    nodeOperationOverview() {
+      const operation = resolveNodeOperation(this.rawActions)
+      if (!operation) return null
+
+      const { pending, date, height, ...fields } = operation
+      const timeStamp = date ? moment.unix(date / 1e9) : null
+      const time = this.splitTrailingParen(
+        timeStamp ? `${timeStamp.format('L LT')} (${timeStamp.fromNow()})` : ''
+      )
+
+      return {
+        ...fields,
+        kind: 'nodeOperation',
+        status: this.getOverviewStatus({ pending }),
+        hash: this.$route.params.txhash,
+        timeDisplay: time.main,
+        timeAgoDisplay: time.paren,
+        heightDisplay: height ? `#${this.normalFormat(height)}` : '-',
       }
     },
     // Two distinct builders produce a "standalone refund" card, and this
@@ -2960,8 +2991,8 @@ export default {
     // node lookup neither builder fetches itself. Keyed on the resolved
     // node address so a re-render (e.g. the pending poll in mounted())
     // doesn't refetch once it's already loaded. A page only ever has one of
-    // bondOverview/leaveOverview/mimirOverview active at a time, so sharing
-    // one nodeSnapshot field between the watchers is safe.
+    // these overviews active at a time, so sharing one nodeSnapshot field
+    // between the watchers is safe.
     bondOverview: {
       immediate: true,
       handler(overview) {
@@ -2977,6 +3008,15 @@ export default {
         const nodeAddress = overview?.nodeAddress
         if (nodeAddress && nodeAddress !== this.nodeSnapshotAddress) {
           this.fetchNodeSnapshot(nodeAddress)
+        }
+      },
+    },
+    nodeOperationOverview: {
+      immediate: true,
+      handler(overview) {
+        const nodeAddress = overview?.nodeAddress
+        if (nodeAddress && nodeAddress !== this.nodeSnapshotAddress) {
+          this.fetchNodeSnapshot(nodeAddress, { withNetwork: false })
         }
       },
     },
@@ -3106,7 +3146,8 @@ export default {
         extractContractEventRows: this.extractContractEventRows.bind(this),
       }
     },
-    async fetchNodeSnapshot(nodeAddress) {
+    // withNetwork: also load /network, for heroes showing the next churn.
+    async fetchNodeSnapshot(nodeAddress, { withNetwork = true } = {}) {
       this.nodeSnapshotAddress = nodeAddress
       try {
         const { data } = await this.$api.getNodeInfo(nodeAddress)
@@ -3119,7 +3160,7 @@ export default {
           console.error('Failed to fetch node snapshot:', fallbackError)
         }
       }
-      if (!this.networkInfo) {
+      if (withNetwork && !this.networkInfo) {
         try {
           const { data } = await this.$api.getNetwork()
           this.networkInfo = data
@@ -3887,6 +3928,13 @@ export default {
           }
         })
       )?.data
+
+      // THORNode has no record of these, so skip its (archive) tx lookups.
+      if (resolveNodeOperation(md?.actions)) {
+        this.rawActions = md.actions
+        this.isLoading = false
+        return false
+      }
 
       // See if the hash is outbound
       const swapAction = md?.actions?.find((a) => a.type === 'swap')
