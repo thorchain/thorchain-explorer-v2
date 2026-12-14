@@ -363,6 +363,7 @@ export default {
             'bond',
             'unbond',
             'leave',
+            'toggleMaintenance',
             'trade',
             'secure',
             'contract',
