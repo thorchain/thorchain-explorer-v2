@@ -33,13 +33,17 @@ export default {
     }
   },
   mounted() {
-    window.addEventListener('click', (e) => {
-      if (!document.getElementById(this.name).contains(e.target)) {
-        this.showDialog = false
-      }
-    })
+    window.addEventListener('click', this.handleOutsideClick)
+  },
+  beforeDestroy() {
+    window.removeEventListener('click', this.handleOutsideClick)
   },
   methods: {
+    handleOutsideClick(e) {
+      if (!this.$el.contains(e.target)) {
+        this.showDialog = false
+      }
+    },
     handleSelect(o) {
       this.$emit('update:option', o)
     },
