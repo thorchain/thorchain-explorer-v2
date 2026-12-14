@@ -132,6 +132,11 @@ export function earnings(interval, count) {
   )
 }
 
+// every network churn ({ height, date }), newest first
+export function getNetworkChurns() {
+  return withCache('networkChurns', () => $axiosInstace.get('churns'), 600_000)
+}
+
 // daily RUNE USD price, used to value past churns at their own date
 export function getRuneHistory(count = 92) {
   return withCache(

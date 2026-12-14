@@ -237,6 +237,7 @@ export default {
   data() {
     return {
       churns: null,
+      networkChurns: null,
       churnsLoading: false,
       churnsError: false,
       churnsPreview: 3,
@@ -249,6 +250,7 @@ export default {
         address: this.address,
         churns: this.churns,
         nodes: this.nodes,
+        networkChurns: this.networkChurns,
       })
     },
     visibleChurns() {
@@ -270,6 +272,7 @@ export default {
       this.churnsLoading = true
       this.churnsError = false
       this.churns = null
+      this.loadNetworkChurns()
       try {
         const { data } = await this.$api.getBondChurns(address)
         if (address === this.address) this.churns = data
@@ -278,6 +281,15 @@ export default {
         if (address === this.address) this.churnsError = true
       } finally {
         if (address === this.address) this.churnsLoading = false
+      }
+    },
+    // dates the current churn; without it only those labels are dropped
+    async loadNetworkChurns() {
+      try {
+        const { data } = await this.$api.getNetworkChurns()
+        this.networkChurns = data
+      } catch (e) {
+        console.warn('network churns fetch failed', e)
       }
     },
     amt(v, format = '0,0.00') {

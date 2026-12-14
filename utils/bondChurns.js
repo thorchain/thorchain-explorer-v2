@@ -17,6 +17,57 @@ export function churnDateMs(date) {
   }
 }
 
+/**
+ * When churn sessions open and close. The endpoint labels a session with the
+ * churn that OPENED it; it closes, and its reward is paid, at the next churn.
+ *
+ * That next churn is taken from the network's churn list: the endpoint leaves
+ * out sessions where a node had no activity, so its next newer row can be a
+ * later churn. Without the list, the rows themselves are the best guess.
+ *
+ * @param {object} [churns] vanaheimex bonds/<address>/churns response
+ * @param {object[]} [networkChurns] all churns, { height, date (ns) }
+ */
+function churnTimeline(churns, networkChurns) {
+  const byHeight = new Map()
+  const add = (c) => {
+    const height = Number(c?.height)
+    const date = churnDateMs(c?.date)
+    if (height > 0 && date) byHeight.set(height, { height, date })
+  }
+  const nodes = churns?.nodes ?? []
+  nodes.forEach((n) => (n.churns ?? []).forEach(add))
+  nodes.forEach((n) => add(n.pending))
+  ;(networkChurns ?? []).forEach(add)
+  const list = [...byHeight.values()].sort((a, b) => a.height - b.height)
+
+  // The churn that opened the pending session: given by the endpoint, else the
+  // network's latest, as long as it is newer than every completed session.
+  const pendingHeight = Math.max(
+    0,
+    ...nodes.map((n) => Number(n.pending?.height) || 0)
+  )
+  const newestRow = Math.max(
+    0,
+    ...nodes.flatMap((n) => (n.churns ?? []).map((c) => Number(c.height)))
+  )
+  const latest = list[list.length - 1]
+  let current = null
+  if (pendingHeight) {
+    current = byHeight.get(pendingHeight) ?? {
+      height: pendingHeight,
+      date: null,
+    }
+  } else if (networkChurns?.length && latest?.height > newestRow) {
+    current = latest
+  }
+
+  return {
+    current,
+    closeOf: (height) => list.find((c) => c.height > height) ?? null,
+  }
+}
+
 function amounts(c) {
   const reward = num(c?.rewardE8)
   const operatorFee = num(c?.operatorFeeE8)
@@ -47,9 +98,11 @@ const zero = () => ({ reward: 0, operatorFee: 0, cost: 0, earned: 0, net: 0 })
  * @param {string} params.address
  * @param {object} [params.churns] vanaheimex bonds/<address>/churns response
  * @param {object[]} [params.nodes] THORNode /nodes
+ * @param {object[]} [params.networkChurns] all network churns
  */
-export function buildBondSummary({ address, churns, nodes }) {
+export function buildBondSummary({ address, churns, nodes, networkChurns }) {
   const churnNodes = churns?.nodes ?? []
+  const timeline = churnTimeline(churns, networkChurns)
   const byNode = new Map(churnNodes.map((n) => [n.address, n]))
 
   // Nodes this address is a bond provider (incl. whitelisted, 0 bond) or operator of.
@@ -77,6 +130,7 @@ export function buildBondSummary({ address, churns, nodes }) {
         isOperator,
         isProvider: !!provider,
         churnNode: byNode.get(node.node_address),
+        timeline,
         address,
       })
     )
@@ -95,6 +149,7 @@ export function buildBondSummary({ address, churns, nodes }) {
         isOperator: false,
         isProvider: false,
         churnNode: cn,
+        timeline,
         address,
       })
     )
@@ -123,9 +178,9 @@ export function buildBondSummary({ address, churns, nodes }) {
   }
   const churnRows = [...byHeight.values()].sort((a, b) => b.height - a.height)
   const earned = churnRows.reduce((acc, c) => addAmounts(acc, c), zero())
-  const lastChurn = churnRows[0]
-    ? { height: churnRows[0].height, date: churnRows[0].date }
-    : null
+  // the churn that closed the last session and opened the pending one; null
+  // when unknown (the newest row is the churn before it)
+  const lastChurn = timeline.current
 
   const bonded = rows.reduce((s, r) => s + r.bond, 0)
 
@@ -150,6 +205,7 @@ function makeRow({
   isOperator,
   isProvider,
   churnNode,
+  timeline,
   address,
 }) {
   const history = churnNode?.churns ?? []
@@ -171,9 +227,8 @@ function makeRow({
     hasHistory: history.length > 0,
     earned,
     pendingNet: churnNode?.pending ? amounts(churnNode.pending).net : null,
-    lastChurn: last
-      ? { height: Number(last.height), date: churnDateMs(last.date) }
-      : null,
+    // the churn that last paid this node out
+    lastChurn: last ? timeline.closeOf(Number(last.height)) : null,
   }
 }
 
@@ -248,15 +303,18 @@ function roleOf(row) {
  * @param {string} params.address
  * @param {object} [params.churns] vanaheimex bonds/<address>/churns response
  * @param {object[]} [params.nodes] THORNode /nodes
+ * @param {object[]} [params.networkChurns] all network churns
  * @param {number} [params.now] ms timestamp, for the window range
  */
 export function buildBondPortfolio({
   address,
   churns,
   nodes,
+  networkChurns,
   now = Date.now(),
 }) {
-  const summary = buildBondSummary({ address, churns, nodes })
+  const summary = buildBondSummary({ address, churns, nodes, networkChurns })
+  const timeline = churnTimeline(churns, networkChurns)
   const churnNodes = new Map((churns?.nodes ?? []).map((n) => [n.address, n]))
 
   // Per-node detail, for nodes that have earnings history or a bond.
@@ -268,6 +326,7 @@ export function buildBondPortfolio({
         .map((c) => ({
           height: Number(c.height),
           date: churnDateMs(c.date),
+          endDate: timeline.closeOf(Number(c.height))?.date ?? null,
           ...amounts(c),
           ...flows(c),
         }))
@@ -279,6 +338,7 @@ export function buildBondPortfolio({
             pending: true,
             ...amounts(cn.pending),
             ...flows(cn.pending),
+            since: summary.lastChurn?.date ?? null,
             status: 'pending',
           }
         : null
@@ -296,7 +356,6 @@ export function buildBondPortfolio({
         earned: withPending.earned,
         cost: withPending.cost,
         net: withPending.net,
-        lastNets: history.slice(0, 3).map((c) => c.net),
       }
       return { ...row, role: roleOf(row) }
     })
@@ -328,17 +387,19 @@ export function buildBondPortfolio({
       })
     }
   }
-  // duration = time since the previous churn in the list (null for the oldest)
+  // endDate = the churn that closed the session and paid it out; null when it
+  // isn't known (newest session, no network churn list)
   const sortedChurns = [...byHeight.values()].sort(
     (a, b) => b.height - a.height
   )
-  const history = sortedChurns.map((c, i) => {
-    const prev = sortedChurns[i + 1]
+  const history = sortedChurns.map((c) => {
+    const close = timeline.closeOf(c.height)
     return {
       ...c,
       status: churnStatus(c),
-      duration:
-        prev?.date != null && c.date != null ? c.date - prev.date : null,
+      endHeight: close?.height ?? null,
+      endDate: close?.date ?? null,
+      duration: close && c.date != null ? close.date - c.date : null,
     }
   })
 
@@ -456,7 +517,10 @@ export function earningsSeries(portfolio, node = null) {
       byHeight.set(c.height, { ...prev, ...addAmounts(prev, c) })
     }
   }
-  const bars = [...byHeight.values()].sort((a, b) => a.height - b.height)
+  const ends = new Map(portfolio.history.map((c) => [c.height, c.endDate]))
+  const bars = [...byHeight.values()]
+    .sort((a, b) => a.height - b.height)
+    .map((b) => ({ ...b, endDate: ends.get(b.height) ?? null }))
   const pend = src.filter((r) => r.pending)
   if (pend.length) {
     bars.push({
@@ -519,8 +583,14 @@ export function bondApr(portfolio, now = Date.now()) {
     t: c.date,
     capital: Math.max(0, c.bond - c.reward),
   }))
-  // pending capital applies from the last churn row to now
-  if (portfolio.pending) {
+  // pending capital applies from the churn that opened it to now; when that
+  // is unknown, from the last churn row
+  if (portfolio.pending?.since) {
+    points.push({
+      t: portfolio.pending.since,
+      capital: portfolio.pending.bond,
+    })
+  } else if (portfolio.pending) {
     points[points.length - 1] = {
       ...points[points.length - 1],
       capital: portfolio.pending.bond,
@@ -542,6 +612,7 @@ export function bondApr(portfolio, now = Date.now()) {
     gross: rate(e.earned),
     rewardsOnly: rate(e.reward),
     avgBond,
+    since: points[0].t,
     spanDays: spanMs / 86400000,
   }
 }
@@ -561,35 +632,58 @@ const MIN_CAPITAL = 0.01
  * No fee rate is needed: THORNode only has today's, and operators change it.
  * The node bond is today's, which only affects the (small) fee part.
  *
- * Where an operator had (almost) nothing bonded, the award is the operator fee
- * divided by today's fee rate (`estimated`).
- * Leading periods without rewards (node not active yet) are skipped; standby
- * later on counts, it is time the bond did not earn.
+ * Estimated with today's fee rate (`estimated`):
+ * - an operator with (almost) nothing bonded: award = operator fee / fee rate
+ * - a node the address only provides bond to: the fee goes to someone else, so
+ *   it is added back as reward / (1 - fee rate)
  *
- * @param {object} row buildBondPortfolio node row, of a node the address operates
+ * Leading periods without rewards (node not active yet) are skipped; standby
+ * later on counts, it is time the bond did not earn. Time a provider had no
+ * bond in the node is left out: what the node earned then can't be seen.
+ *
+ * @param {object} row buildBondPortfolio node row
  * @param {number} now ms timestamp
  */
 export function nodeApr(row, now = Date.now()) {
-  const periods = [...(row?.churns ?? [])].sort((a, b) => a.date - b.date)
-  if (row?.pending) periods.push(row.pending)
+  const { fee, totalBond } = row ?? {}
+  if (!(totalBond > 0) || fee == null) return null
+  // at a 100% fee a provider gets nothing, so the award can't be worked out
+  if (!row.isOperator && fee >= 1) return null
+  const periods = [...(row.churns ?? [])].sort((a, b) => a.date - b.date)
   const first = periods.findIndex((c) => c.earned > 0)
-  const start = periods[first]?.date
-  if (start == null || !(now > start) || !(row.totalBond > 0)) return null
+  const since = periods[first]?.date
+  if (since == null || !(now > since)) return null
+  const used = periods.slice(first)
+  if (row.pending) used.push({ ...row.pending, date: row.pending.since })
 
   let perRune = 0
+  let ms = 0
   let estimated = false
-  for (const c of periods.slice(first)) {
+  used.forEach((c, i) => {
     const capital = c.bond - c.reward
-    if (capital >= MIN_CAPITAL) {
-      perRune += c.reward / capital + c.operatorFee / row.totalBond
-    } else if (c.operatorFee > 0) {
-      if (!(row.fee > 0)) return null
-      perRune += c.operatorFee / row.fee / row.totalBond
-      estimated = true
+    const bonded = capital >= MIN_CAPITAL
+    if (bonded && row.isOperator) {
+      perRune += c.reward / capital + c.operatorFee / totalBond
+    } else if (bonded) {
+      perRune += c.reward / (1 - fee) / capital
+      if (c.reward > 0 && fee > 0) estimated = true
+    } else if (row.isOperator && fee > 0) {
+      perRune += c.operatorFee / fee / totalBond
+      if (c.operatorFee > 0) estimated = true
+    } else {
+      return // nothing to tell what the node earned
     }
-  }
-  const spanDays = (now - start) / 86400000
-  return { apr: (perRune * 365) / spanDays, spanDays, estimated }
+    // Until the next listed period: sessions without activity are not listed,
+    // but a bond left in the node was still there. (A pending churn whose start
+    // is unknown is covered by the period before it.)
+    if (c.date == null) return
+    const next = used[i + 1]?.date ?? now
+    const stays = row.isOperator || c.bond >= MIN_CAPITAL
+    ms += (stays ? next : (c.endDate ?? next)) - c.date
+  })
+  const spanDays = ms / 86400000
+  if (!(spanDays > 0)) return null
+  return { apr: (perRune * 365) / spanDays, since, spanDays, estimated }
 }
 
 /**
@@ -612,6 +706,104 @@ export function operatorNodeApr(portfolio, now = Date.now()) {
   return {
     apr: nodes.reduce((s, n) => s + n.apr * n.totalBond, 0) / weight,
     nodes,
+    // the longest node period: from the first earning churn until now
+    since: Math.min(...nodes.map((n) => n.since)),
+    spanDays: Math.max(...nodes.map((n) => n.spanDays)),
     estimated: nodes.some((n) => n.estimated),
+  }
+}
+
+const AMOUNT_KEYS = [
+  'reward',
+  'operatorFee',
+  'cost',
+  'earned',
+  'net',
+  'bond',
+  'paid',
+  'returned',
+  'toppedUp',
+]
+
+function scaleAmounts(o, price) {
+  const out = { ...o }
+  for (const k of AMOUNT_KEYS) {
+    if (typeof out[k] === 'number') out[k] *= price
+  }
+  return out
+}
+
+/**
+ * The same portfolio with every RUNE amount in USD.
+ *
+ * A past churn is valued on the day it was paid out (the churn that closed
+ * it); the current bond and the pending churn at today's price. Totals are the
+ * sum of their churns, so they match the tables. Percentages are left as they
+ * are in RUNE: they describe the bond, not the RUNE price. For the same reason
+ * APRs must be computed from the RUNE portfolio, not from this one.
+ *
+ * @param {object} portfolio buildBondPortfolio result
+ * @param {number} price today's RUNE price
+ * @param {object[]} intervals Midgard history/rune intervals, see runePriceAt
+ */
+export function portfolioInUsd(portfolio, price, intervals) {
+  const inUsd = (c) => {
+    if (!c) return c
+    const p = c.pending
+      ? price
+      : (runePriceAt(intervals, c.endDate ?? c.date) ?? price)
+    const out = scaleAmounts(c, p)
+    // combined rows carry amounts in their status too
+    if (c.status && typeof c.status === 'object') {
+      out.status = scaleAmounts(c.status, p)
+    }
+    return out
+  }
+  const sum = (rows) => rows.reduce((acc, c) => addAmounts(acc, c), zero())
+
+  const nodes = portfolio.nodes.map((n) => {
+    const churns = n.churns.map(inUsd)
+    const pending = inUsd(n.pending)
+    const done = sum(churns)
+    const all = pending ? addAmounts(done, pending) : done
+    return {
+      ...n,
+      bond: n.bond * price,
+      totalBond: n.totalBond * price,
+      churns,
+      pending,
+      completed: { earned: done.earned, cost: done.cost, net: done.net },
+      earned: all.earned,
+      cost: all.cost,
+      net: all.net,
+    }
+  })
+  const history = portfolio.history.map(inUsd)
+  const pending = inUsd(portfolio.pending)
+  if (pending?.topCost) {
+    pending.topCost = scaleAmounts(pending.topCost, price)
+  }
+  const completed = sum(history)
+  const earned = pending ? addAmounts(completed, pending) : completed
+  const flow = (k) => history.reduce((s, c) => s + c[k], 0)
+  const { spanDays } = portfolio.monthly
+  return {
+    ...portfolio,
+    bonded: portfolio.bonded * price,
+    earned: { ...portfolio.earned, ...earned },
+    completed,
+    costs: { ...portfolio.costs, paid: earned.cost },
+    monthly: {
+      net: spanDays ? (earned.net * 30) / spanDays : null,
+      spanDays,
+    },
+    bondFlow: {
+      in: flow('paid'),
+      out: flow('returned'),
+      net: flow('paid') - flow('returned'),
+    },
+    pending,
+    nodes,
+    history,
   }
 }
