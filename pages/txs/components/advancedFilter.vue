@@ -362,6 +362,7 @@ export default {
             'runePoolWithdraw',
             'bond',
             'unbond',
+            'bondYield',
             'leave',
             'toggleMaintenance',
             'setVersion',

@@ -59,6 +59,8 @@ export default {
           return 'Maintenance'
         case 'setVersion':
           return 'Set Version'
+        case 'bondYield':
+          return 'Bond Yield'
         case 'setIPAddress':
           return 'Set IP'
         default:
@@ -72,6 +74,7 @@ export default {
         case 'swap':
         case 'runePoolDeposit':
         case 'bond':
+        case 'bondYield':
         case 'tcy_claim':
         case 'tcy_stake':
           return 'green-type'

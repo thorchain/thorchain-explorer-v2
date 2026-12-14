@@ -257,7 +257,7 @@
     </div>
 
     <div
-      v-else-if="row && type === 'tcy_claim'"
+      v-else-if="row && (type === 'tcy_claim' || type === 'bondYield')"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
       <div v-for="(ops, i) in coinOuts" :key="'out-' + i" class="asset-cell">
