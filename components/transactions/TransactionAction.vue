@@ -7,7 +7,7 @@
       :class="['action-cell', { 'no-border': noBorder }]"
     >
       <span
-        v-for="(ops, i) in row.in"
+        v-for="(ops, i) in coinIns"
         :key="'in-' + i"
         v-tooltip="!showInlineUsd && getInUSD(row, ops)"
         class="asset-cell"
@@ -134,19 +134,19 @@
         <asset-icon
           :height="'1.2rem'"
           :chain-height="'0.8rem'"
-          :asset="row.pools[0] || row.out[0].coins[0].asset"
+          :asset="withdrawAsset"
         />
         <span class="mini-bubble yellow">
           <template v-if="row.metadata.withdraw.basisPoints">
             {{ (row.metadata.withdraw.basisPoints / 1e4) | percent(2) }}
           </template>
           <template v-else>
-            {{ row.pools[0] || row.out[0].coins[0].asset }}
+            {{ withdrawAsset }}
           </template>
         </span>
       </div>
       <right-arrow v-if="row.metadata.withdraw" class="action-type" />
-      <span v-for="(ops, i) in row.out" :key="'out-' + i" class="asset-cell">
+      <span v-for="(ops, i) in coinOuts" :key="'out-' + i" class="asset-cell">
         <subtract-icon class="active-icon"></subtract-icon>
         <asset-icon
           :asset="ops.coins[0].asset"
@@ -156,14 +156,14 @@
         <span class="asset-name">
           {{ decimalFormat(ops.coins[0].amount / 1e8) }}
         </span>
-        <span v-if="row.out.length > 1 && i + 1 !== row.out.length"> + </span>
+        <span v-if="i + 1 !== coinOuts.length"> + </span>
       </span>
     </div>
     <div
       v-else-if="row && (type === 'addLiquidity' || type === 'runePoolDeposit')"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
-      <span v-for="(ops, i) in row.in" :key="'in-' + i" class="asset-cell">
+      <span v-for="(ops, i) in coinIns" :key="'in-' + i" class="asset-cell">
         <asset-icon
           :asset="ops.coins[0].asset"
           :height="'1.2rem'"
@@ -172,17 +172,17 @@
         <span class="asset-name">{{
           decimalFormat(ops.coins[0].amount / 1e8)
         }}</span>
-        <span v-if="row.in.length > 1 && i + 1 !== row.in.length"> + </span>
+        <span v-if="i + 1 !== coinIns.length"> + </span>
       </span>
       <right-arrow class="action-type" />
       <div class="asset-cell">
         <asset-icon
           :height="'1.2rem'"
           :chain-height="'0.8rem'"
-          :asset="(row.pools && row.pools[0]) || row.in[0].coins[0].asset"
+          :asset="depositAsset"
         />
         <span>
-          {{ showAsset(row.pools && row.pools[0]) || row.in[0].coins[0].asset }}
+          {{ showAsset(depositAsset) }}
         </span>
       </div>
       <template v-if="hasAffiliate(row)">
@@ -260,7 +260,7 @@
       v-else-if="row && type === 'tcy_claim'"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
-      <div v-for="(ops, i) in row.out" :key="'out-' + i" class="asset-cell">
+      <div v-for="(ops, i) in coinOuts" :key="'out-' + i" class="asset-cell">
         <add-icon class="active-icon"></add-icon>
         <asset-icon
           :asset="ops.coins[0].asset"
@@ -277,7 +277,7 @@
       v-else-if="row && type === 'tcy_unstake'"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
-      <div v-for="(ops, i) in row.out" :key="'out-' + i" class="asset-cell">
+      <div v-for="(ops, i) in coinOuts" :key="'out-' + i" class="asset-cell">
         <subtract-icon class="active-icon"></subtract-icon>
         <asset-icon
           :asset="ops.coins[0].asset"
@@ -294,7 +294,7 @@
       v-else-if="row && type === 'tcy_stake'"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
-      <div v-for="(ops, i) in row.in" :key="'in-' + i" class="asset-cell">
+      <div v-for="(ops, i) in coinIns" :key="'in-' + i" class="asset-cell">
         <add-icon class="active-icon"></add-icon>
         <asset-icon
           :asset="ops.coins[0].asset"
@@ -311,7 +311,7 @@
       v-else-if="row && type === 'bond'"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
-      <span v-for="(ops, i) in row.in" :key="'in-' + i" class="asset-cell">
+      <span v-for="(ops, i) in coinIns" :key="'in-' + i" class="asset-cell">
         <add-icon class="active-icon"></add-icon>
         <asset-icon
           :asset="ops.coins[0].asset"
@@ -322,7 +322,7 @@
           decimalFormat(ops.coins[0].amount / 1e8)
         }}</span>
       </span>
-      <right-arrow class="action-type" />
+      <right-arrow v-if="coinIns.length" class="action-type" />
       <div class="asset-cell">
         <node-icon class="active-icon"></node-icon>
         <nuxt-link
@@ -348,7 +348,7 @@
         </nuxt-link>
       </div>
       <right-arrow class="action-type" />
-      <div v-for="(ops, i) in row.out" :key="'out-' + i" class="asset-cell">
+      <div v-for="(ops, i) in coinOuts" :key="'out-' + i" class="asset-cell">
         <asset-icon
           :asset="ops.coins[0].asset"
           :height="'1.2rem'"
@@ -454,7 +454,7 @@
       v-else-if="(row && type === 'trade') || type === 'secure'"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
-      <span v-for="(ops, i) in row.in" :key="'in-' + i" class="asset-cell">
+      <span v-for="(ops, i) in coinIns" :key="'in-' + i" class="asset-cell">
         <asset-icon
           :asset="ops.coins[0].asset"
           :height="'1.2rem'"
@@ -469,7 +469,7 @@
         <vault-icon class="action-icon" />
       </div>
       <right-arrow class="action-type" />
-      <span v-for="(ops, i) in row.out" :key="'out-' + i" class="asset-cell">
+      <span v-for="(ops, i) in coinOuts" :key="'out-' + i" class="asset-cell">
         <asset-icon
           :asset="ops.coins[0].asset"
           :height="'1.2rem'"
@@ -665,6 +665,20 @@ export default {
         return this.row?.type
       }
       return this.row?.type
+    },
+    // Some actions move no coins (e.g. a bond that only sets the operator
+    // fee), so `coins` can be empty; lists that draw an amount use these.
+    coinIns() {
+      return (this.row?.in ?? []).filter((ops) => ops.coins?.[0])
+    },
+    coinOuts() {
+      return (this.row?.out ?? []).filter((ops) => ops.coins?.[0])
+    },
+    withdrawAsset() {
+      return this.row?.pools?.[0] || this.coinOuts[0]?.coins[0].asset
+    },
+    depositAsset() {
+      return this.row?.pools?.[0] || this.coinIns[0]?.coins[0].asset
     },
     // Affiliate payouts settle in the swap's own block, long before the
     // user's outbound leaves THORChain, so row.out can be non-empty while the
