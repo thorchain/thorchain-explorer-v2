@@ -546,78 +546,50 @@ export function bondApr(portfolio, now = Date.now()) {
   }
 }
 
+// Own capital (RUNE) below which a node's return can't be read from the
+// address's own reward: too few base units left after rounding.
+const MIN_CAPITAL = 0.01
+
 /**
- * Node APR: what one RUNE bonded to the node earned for its bond provider
- * (after the operator fee and costs), simple (not compounded) over the node's
- * history in the window.
+ * Node APR: node award / node bond, simple (not compounded), over the node's
+ * history in the window. Same meaning as the APR on the nodes pages: the whole
+ * award, no operator fee or slash taken off.
  *
- * Every bonder of a node earns the same per RUNE, so this comes straight from
- * the address's own share: (reward - cost) / own capital, per churn period. It
- * works even for an operator with a few RUNE in the node, and needs no fee
- * rate (operators change fees; the THORNode one is only today's).
+ * The endpoint has no node totals, so the award per RUNE bonded is rebuilt per
+ * churn period from what the address got: its reward per RUNE of own capital
+ * (the same for every bonder) plus the operator fee spread over the node bond.
+ * No fee rate is needed: THORNode only has today's, and operators change it.
+ * The node bond is today's, which only affects the (small) fee part.
  *
- * Before the fee: the operator fee actually paid is fee x node award, so
- * opFee / node bond adds the fee share back; node bond is today's total bond,
- * so that figure is approximate. Non-operators fall back to today's fee.
- *
- * Where the address had (almost) nothing bonded, the node award is backed out
- * of the operator fee and today's fee and bond (`estimated`).
+ * Where an operator had (almost) nothing bonded, the award is the operator fee
+ * divided by today's fee rate (`estimated`).
  * Leading periods without rewards (node not active yet) are skipped; standby
  * later on counts, it is time the bond did not earn.
  *
- * @param {object} row buildBondPortfolio node row
+ * @param {object} row buildBondPortfolio node row, of a node the address operates
  * @param {number} now ms timestamp
  */
 export function nodeApr(row, now = Date.now()) {
-  const fee = row?.fee
-  const periods = [...(row?.churns ?? [])]
-    .sort((a, b) => a.date - b.date)
-    .map((c) => ({ ...c, capital: Math.max(0, c.bond - c.reward) }))
-  if (row?.pending) {
-    const p = row.pending
-    periods.push({ ...p, capital: Math.max(0, p.bond - p.reward) })
-  }
-  const first = periods.findIndex((c) => c.reward > 0 || c.operatorFee > 0)
-  if (first < 0 || periods[first].date == null) return null
-  const used = periods.slice(first)
-  const start = used[0].date
-  if (!(now > start)) return null
+  const periods = [...(row?.churns ?? [])].sort((a, b) => a.date - b.date)
+  if (row?.pending) periods.push(row.pending)
+  const first = periods.findIndex((c) => c.earned > 0)
+  const start = periods[first]?.date
+  if (start == null || !(now > start) || !(row.totalBond > 0)) return null
 
-  let provider = 0 // after fee and costs
-  let cost = 0
-  let feeShare = 0 // operator fee per RUNE bonded
+  let perRune = 0
   let estimated = false
-  for (const c of used) {
-    const award = c.operatorFee > 0 && fee > 0 ? c.operatorFee / fee : null
-    if (c.capital >= 1) {
-      provider += (c.reward - c.cost) / c.capital
-      cost += c.cost / c.capital
-      if (c.operatorFee > 0 && row.totalBond > 0) {
-        feeShare += c.operatorFee / row.totalBond
-      } else if (fee > 0 && fee < 1) {
-        feeShare += (c.reward / (1 - fee) / c.capital) * fee
-      }
-    } else if (award != null && row.totalBond > 0) {
-      provider += (award * (1 - fee)) / row.totalBond
-      feeShare += c.operatorFee / row.totalBond
+  for (const c of periods.slice(first)) {
+    const capital = c.bond - c.reward
+    if (capital >= MIN_CAPITAL) {
+      perRune += c.reward / capital + c.operatorFee / row.totalBond
+    } else if (c.operatorFee > 0) {
+      if (!(row.fee > 0)) return null
+      perRune += c.operatorFee / row.fee / row.totalBond
       estimated = true
-    } else if (c.reward > 0 || c.operatorFee > 0) {
-      return null
     }
   }
-  const years = (now - start) / (365 * 86400000)
-  return {
-    // what a bond provider kept per RUNE: after the operator fee and costs
-    net: provider / years,
-    // before costs (slashes hit every bonder in proportion)
-    beforeCosts: (provider + cost) / years,
-    // what the node earned per RUNE, before the operator fee (approximate)
-    beforeFee: (provider + cost + feeShare) / years,
-    fee,
-    since: start,
-    spanDays: (now - start) / 86400000,
-    estimated,
-  }
+  const spanDays = (now - start) / 86400000
+  return { apr: (perRune * 365) / spanDays, spanDays, estimated }
 }
 
 /**
@@ -629,25 +601,17 @@ export function nodeApr(row, now = Date.now()) {
 export function operatorNodeApr(portfolio, now = Date.now()) {
   const nodes = (portfolio?.nodes ?? [])
     .filter((r) => r.isOperator)
-    .map((r) => ({
-      node: r.node,
-      totalBond: r.totalBond,
-      apr: nodeApr(r, now),
-    }))
-    .filter((n) => n.apr)
+    .map((r) => {
+      const a = nodeApr(r, now)
+      return a && { node: r.node, totalBond: r.totalBond, ...a }
+    })
+    .filter(Boolean)
     .sort((a, b) => b.totalBond - a.totalBond)
   if (!nodes.length) return null
   const weight = nodes.reduce((s, n) => s + n.totalBond, 0)
-  const avg = (k) =>
-    weight > 0
-      ? nodes.reduce((s, n) => s + n.apr[k] * n.totalBond, 0) / weight
-      : nodes.reduce((s, n) => s + n.apr[k], 0) / nodes.length
   return {
-    net: avg('net'),
-    beforeCosts: avg('beforeCosts'),
-    beforeFee: avg('beforeFee'),
-    nodeBond: weight,
+    apr: nodes.reduce((s, n) => s + n.apr * n.totalBond, 0) / weight,
     nodes,
-    estimated: nodes.some((n) => n.apr.estimated),
+    estimated: nodes.some((n) => n.estimated),
   }
 }
