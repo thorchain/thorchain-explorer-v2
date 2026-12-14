@@ -100,13 +100,22 @@
               <th class="r">Fee</th>
               <th class="r">Earned · 90d</th>
               <th class="r">Pending net</th>
+              <th
+                v-if="hasYield"
+                v-tooltip="
+                  'Bond yield: share of the reward sent to the wallet at each churn. The rest is added to the bond.'
+                "
+                class="r"
+              >
+                To wallet
+              </th>
               <th>Node Operator</th>
               <th class="r">Last churn</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="!currentNodes.length">
-              <td colspan="7" class="empty">
+              <td :colspan="hasYield ? 8 : 7" class="empty">
                 {{ churnsLoading ? 'Loading…' : 'No bonds for this address' }}
               </td>
             </tr>
@@ -135,6 +144,12 @@
               <td class="r mono" :class="{ neg: row.pendingNet < 0 }">
                 <template v-if="row.pendingNet != null && row.pendingNet !== 0">
                   {{ signed(row.pendingNet) }}
+                </template>
+                <template v-else>-</template>
+              </td>
+              <td v-if="hasYield" class="r mono">
+                <template v-if="row.yieldRate > 0">
+                  {{ +(row.yieldRate * 100).toFixed(2) }}%
                 </template>
                 <template v-else>-</template>
               </td>
@@ -276,6 +291,9 @@ export default {
     // nodes without a bond are not rows; their earnings stay in the totals
     currentNodes() {
       return this.summary.nodes.filter((n) => n.current)
+    },
+    hasYield() {
+      return this.currentNodes.some((n) => n.yieldRate > 0)
     },
     // no bond, but the node still lists this address as a provider: it can bond
     // there. Nodes it left are not in THORNode's list, so not isProvider.
