@@ -364,6 +364,8 @@ export default {
             'unbond',
             'leave',
             'toggleMaintenance',
+            'setVersion',
+            'setIPAddress',
             'trade',
             'secure',
             'contract',

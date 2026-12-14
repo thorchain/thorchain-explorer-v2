@@ -57,6 +57,10 @@ export default {
           return 'Limit Swap'
         case 'toggleMaintenance':
           return 'Maintenance'
+        case 'setVersion':
+          return 'Set Version'
+        case 'setIPAddress':
+          return 'Set IP'
         default:
           return this.$options.filters?.capitalize(type) || type
       }
@@ -84,6 +88,8 @@ export default {
         case 'addLiquidity':
         case 'mimir':
         case 'toggleMaintenance':
+        case 'setVersion':
+        case 'setIPAddress':
           return 'alert-type'
         default:
           return 'default-type'

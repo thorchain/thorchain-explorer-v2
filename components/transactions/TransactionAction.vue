@@ -409,6 +409,48 @@
     </div>
 
     <div
+      v-else-if="row && type === 'setVersion' && row.metadata.setVersion"
+      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
+    >
+      <div class="asset-cell">
+        <node-icon class="active-icon"></node-icon>
+        <nuxt-link
+          class="clickable mono"
+          :to="`/node/${row.metadata.setVersion.nodeAddress}`"
+        >
+          {{ addressFormatV2(row.metadata.setVersion.nodeAddress) }}
+        </nuxt-link>
+      </div>
+      <right-arrow class="action-type" />
+      <div class="asset-cell">
+        <span class="asset-name mono">
+          v{{ row.metadata.setVersion.version }}
+        </span>
+      </div>
+    </div>
+
+    <div
+      v-else-if="row && type === 'setIPAddress' && row.metadata.setIPAddress"
+      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
+    >
+      <div class="asset-cell">
+        <node-icon class="active-icon"></node-icon>
+        <nuxt-link
+          class="clickable mono"
+          :to="`/node/${row.metadata.setIPAddress.nodeAddress}`"
+        >
+          {{ addressFormatV2(row.metadata.setIPAddress.nodeAddress) }}
+        </nuxt-link>
+      </div>
+      <right-arrow class="action-type" />
+      <div class="asset-cell">
+        <span class="asset-name mono">
+          {{ row.metadata.setIPAddress.ipAddress }}
+        </span>
+      </div>
+    </div>
+
+    <div
       v-else-if="(row && type === 'trade') || type === 'secure'"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
