@@ -117,7 +117,8 @@ export function buildBondSummary({ address, churns, nodes, networkChurns }) {
     )
     const isOperator = node?.node_operator_address === address
     if (!provider && !isOperator) continue
-    if (provider) providerCount++
+    // whitelisted without a bond (never bonded, or took it all out) is no role
+    if (num(provider?.bond) > 0) providerCount++
     if (isOperator) operatorCount++
     seen.add(node.node_address)
     rows.push(
@@ -156,6 +157,8 @@ export function buildBondSummary({ address, churns, nodes, networkChurns }) {
   }
 
   rows.sort((a, b) => b.bond - a.bond || b.earned - a.earned)
+  // Without the THORNode list no bond is known: don't write every node off.
+  if (!nodes?.length) rows.forEach((r) => (r.current = true))
 
   // Combine churns of all nodes by churn height.
   const byHeight = new Map()
@@ -224,6 +227,9 @@ function makeRow({
     operatorIsYou: !!operator && operator === address,
     isOperator,
     isProvider,
+    // Still taking part: has a bond here, or operates a node others bond to.
+    // Other nodes are not listed, but their past earnings stay in the totals.
+    current: bond > 0 || (isOperator && totalBond > 0),
     hasHistory: history.length > 0,
     earned,
     pendingNet: churnNode?.pending ? amounts(churnNode.pending).net : null,
@@ -291,7 +297,7 @@ function roleOf(row) {
       return row.hasHistory || row.bond > 0 ? 'No rewards yet' : 'Whitelisted'
     }
   }
-  if (row.isOperator && row.isProvider) return 'Operator + provider'
+  if (row.isOperator && row.bond > 0) return 'Operator + provider'
   if (row.isOperator) return 'Operator'
   if (row.isProvider) return 'Provider'
   return 'Left node'
@@ -461,7 +467,6 @@ export function buildBondPortfolio({
     roles: summary.roles,
     bonded: summary.bonded,
     bondedNodes: summary.bondedNodes,
-    whitelisted: summary.nodes.filter((r) => r.isProvider && !r.bond).length,
     operatorFees,
     earned: { ...earned, includesPending: !!pending },
     completed,
