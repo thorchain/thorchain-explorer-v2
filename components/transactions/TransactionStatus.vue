@@ -55,6 +55,8 @@ export default {
           return 'TCY Unstake'
         case 'limit_swap':
           return 'Limit Swap'
+        case 'toggleMaintenance':
+          return 'Maintenance'
         default:
           return this.$options.filters?.capitalize(type) || type
       }
@@ -81,6 +83,7 @@ export default {
         case 'switch':
         case 'addLiquidity':
         case 'mimir':
+        case 'toggleMaintenance':
           return 'alert-type'
         default:
           return 'default-type'

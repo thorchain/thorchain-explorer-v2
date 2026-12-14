@@ -384,6 +384,31 @@
     </div>
 
     <div
+      v-else-if="
+        row && type === 'toggleMaintenance' && row.metadata.toggleMaintenance
+      "
+      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
+    >
+      <div class="asset-cell">
+        <node-icon class="active-icon"></node-icon>
+        <nuxt-link
+          class="clickable mono"
+          :to="`/node/${row.metadata.toggleMaintenance.nodeAddress}`"
+        >
+          {{ addressFormatV2(row.metadata.toggleMaintenance.nodeAddress) }}
+        </nuxt-link>
+      </div>
+      <right-arrow class="action-type" />
+      <div class="asset-cell">
+        <gear-icon class="active-icon"></gear-icon>
+        <span class="asset-name">
+          Maintenance
+          {{ row.metadata.toggleMaintenance.maintenance ? 'on' : 'off' }}
+        </span>
+      </div>
+    </div>
+
+    <div
       v-else-if="(row && type === 'trade') || type === 'secure'"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
