@@ -1156,6 +1156,10 @@ export const interfaces = {
     name: 'THORDex',
     icon: 'thordex',
   },
+  snow: {
+    name: 'Snow',
+    icon: 'snow',
+  },
 }
 
 export const affiliateMap = {
@@ -1232,7 +1236,8 @@ export const affiliateMap = {
   'te-ios': interfaces.trustwallet,
   matias: interfaces.thorwallet,
   cs: interfaces.cacaoswap,
-  hrz: interfaces.unstoppable
+  hrz: interfaces.unstoppable,
+  snow: interfaces.snow,
 }
 
 const bitcoinExplorer = 'https://www.bitcoin.com/explorer/'
