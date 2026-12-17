@@ -34,6 +34,12 @@
   border-color: var(--border-color);
 }
 
+// Node providers table: room for the bond yield column, scrolls on phones
+.v-popper__popper.providers-popper .v-popper__inner {
+  max-width: min(460px, calc(100vw - #{$space-16 * 2}));
+  overflow-x: auto;
+}
+
 // The outbound vault panel hangs off a 10px dot: floating-vue centres the arrow
 // on the reference rather than on the dot, so it lands adrift of what it points
 // at. The panel reads fine as a plain floating card without it.

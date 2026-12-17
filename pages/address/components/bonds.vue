@@ -107,7 +107,7 @@
                 "
                 class="r"
               >
-                To wallet
+                Bond Yield
               </th>
               <th>Node Operator</th>
               <th class="r">Last churn</th>
@@ -150,6 +150,18 @@
               <td v-if="hasYield" class="r mono">
                 <template v-if="row.yieldRate > 0">
                   {{ +(row.yieldRate * 100).toFixed(2) }}%
+                  <div
+                    v-if="row.payoutTarget"
+                    v-tooltip="`Paid to ${row.payoutTarget}`"
+                    class="payout-target"
+                  >
+                    to
+                    {{
+                      row.payoutTarget.length > 20
+                        ? `…${row.payoutTarget.slice(-6)}`
+                        : row.payoutTarget
+                    }}
+                  </div>
                 </template>
                 <template v-else>-</template>
               </td>
@@ -568,5 +580,10 @@ export default {
 .pending,
 .bond-table .pending {
   color: var(--warning-color);
+}
+.payout-target {
+  font-size: 0.75rem;
+  color: var(--font-color);
+  opacity: 0.7;
 }
 </style>
