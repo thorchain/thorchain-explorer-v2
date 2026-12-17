@@ -627,11 +627,17 @@
                   <div
                     v-if="n.yieldRate > 0"
                     v-tooltip="
-                      'Bond yield: this share of the reward goes to the wallet at each churn, the rest is added to the bond'
+                      n.payoutTarget
+                        ? `Bond yield: this share of the reward is paid to ${n.payoutTarget} at each churn, the rest is added to the bond`
+                        : 'Bond yield: this share of the reward goes to the wallet at each churn, the rest is added to the bond'
                     "
                     class="dim small yield-rate"
                   >
-                    {{ ratePct(n.yieldRate) }} to wallet
+                    {{ ratePct(n.yieldRate) }} to
+                    <template v-if="n.payoutTarget">{{
+                      shortTarget(n.payoutTarget)
+                    }}</template>
+                    <template v-else>wallet</template>
                   </div>
                 </td>
                 <td class="r mono">
@@ -1799,6 +1805,10 @@ export default {
     // a payout rate: 100%, 72%, 12.5%
     ratePct(v) {
       return `${+(v * 100).toFixed(2)}%`
+    },
+    // THORNames as they are, addresses by their last characters
+    shortTarget(t) {
+      return t.length > 20 ? `…${t.slice(-6)}` : t
     },
     pct(v) {
       return `${(v || 0) * 100}%`

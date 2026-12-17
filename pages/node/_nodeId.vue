@@ -118,6 +118,12 @@
               style="display: flex; align-items: center; gap: 0.5rem"
             >
               <Address :address="item.value"></Address>
+              <nuxt-link
+                class="clickable small-link"
+                :to="`/bond/${item.value}`"
+              >
+                Bond portfolio
+              </nuxt-link>
             </div>
             <span v-else>-</span>
           </template>
@@ -304,13 +310,47 @@
         <cards-header :table-general-stats="generalStatsDetails" />
 
         <vue-good-table
-          :columns="columns"
+          :columns="providerColumns"
           :rows="providersTableData"
           style-class="vgt-table net-table"
         >
           <template #table-row="{ column, row }">
-            <span v-if="column.field === 'bond_address'">
+            <span v-if="column.field === 'bond_address'" class="provider-cell">
               <Address :address="row.bond_address" />
+              <nuxt-link
+                v-tooltip="'Bond portfolio: churn rewards, payouts and APR'"
+                class="bond-page-link"
+                :to="`/bond/${row.bond_address}`"
+                aria-label="Open bond portfolio"
+              >
+                <ChartIcon />
+              </nuxt-link>
+            </span>
+            <span v-else-if="column.field === 'yieldRate'">
+              <span
+                v-if="row.yield.rate > 0"
+                v-tooltip="
+                  `Bond yield: ${ratePct(row.yield.rate)} of each churn reward is paid out, the rest is rebonded`
+                "
+                >{{ ratePct(row.yield.rate) }}</span
+              >
+              <span v-else>-</span>
+            </span>
+            <span v-else-if="column.field === 'payoutTarget'">
+              <template v-if="row.yield.rate > 0">
+                <span
+                  v-if="row.yield.targetIsName"
+                  v-tooltip="'THORName'"
+                  class="mono"
+                  >{{ row.yield.target }}</span
+                >
+                <Address
+                  v-else-if="row.yield.toOther"
+                  :address="row.yield.target"
+                />
+                <span v-else class="dim nowrap">Own wallet</span>
+              </template>
+              <span v-else>-</span>
             </span>
             <span v-else-if="column.field === 'bond'">
               {{ $options.filters.number(row.bond / 1e8, '0,0.00') }} RUNE
@@ -361,6 +401,8 @@ import VFlag from '~/components/VFlag.vue'
 import CloudImage from '~/components/CloudImage.vue'
 import Warning from '~/assets/images/warning.svg?inline'
 import TableIcon from '~/assets/images/highlight-list.svg?inline'
+import ChartIcon from '~/assets/images/chart.svg?inline'
+import { providerYield } from '~/utils/bondChurns'
 
 export default {
   components: {
@@ -371,6 +413,7 @@ export default {
     CloudImage,
     Warning,
     TableIcon,
+    ChartIcon,
   },
   asyncData({ params }) {
     return { nodeId: params.nodeId }
@@ -545,13 +588,24 @@ export default {
         return []
 
       const totalBond =
-        this.node.total_bond ??
-        this.node.bond_providers.providers.reduce((sum, p) => sum + p.bond, 0)
+        Number(this.node.total_bond) ||
+        this.node.bond_providers.providers.reduce(
+          (sum, p) => sum + Number(p.bond),
+          0
+        )
 
-      return this.node.bond_providers.providers.map((p) => ({
-        ...p,
-        bondPercentage: p.bond / totalBond,
-      }))
+      return this.node.bond_providers.providers.map((p) => {
+        const y = providerYield(p)
+        return {
+          ...p,
+          bond: Number(p.bond),
+          bondPercentage: totalBond ? Number(p.bond) / totalBond : 0,
+          yield: y,
+          // flat fields so the table can sort on them
+          yieldRate: y.rate,
+          payoutTarget: y.rate > 0 ? y.target || p.bond_address : '',
+        }
+      })
     },
     providersStats() {
       const providers = this.providersTableData
@@ -560,7 +614,26 @@ export default {
       return {
         count,
         totalBond,
+        yieldCount: providers.filter((p) => p.yield.rate > 0).length,
       }
+    },
+    providerColumns() {
+      if (!this.providersStats.yieldCount) return this.columns
+      return [
+        ...this.columns,
+        {
+          label: 'Bond Yield',
+          field: 'yieldRate',
+          sortable: true,
+          type: 'number',
+          tdClass: 'mono',
+        },
+        {
+          label: 'Payout to',
+          field: 'payoutTarget',
+          sortable: true,
+        },
+      ]
     },
     chainLags() {
       if (!this.node || (!this.node.scanner && !this.node.behind)) return []
@@ -739,7 +812,18 @@ export default {
           name: 'Providers Count',
           value: `${this.$options.filters.number(this.providersStats.count, '0.00a')}`,
         },
+        ...(this.providersStats.yieldCount
+          ? [
+              {
+                name: 'Bond Yield',
+                value: `${this.providersStats.yieldCount} of ${this.providersStats.count} paid out`,
+              },
+            ]
+          : []),
       ]
+    },
+    ratePct(v) {
+      return `${+(v * 100).toFixed(2)}%`
     },
     formatVoteDate(date) {
       return moment(date).format('MM/DD/YYYY HH:mm:ss')
@@ -1279,5 +1363,38 @@ export default {
       font-size: 14px;
     }
   }
+}
+.provider-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.bond-page-link {
+  display: inline-flex;
+  align-items: center;
+
+  svg {
+    width: 0.85rem;
+    height: 0.85rem;
+    fill: var(--sec-font-color);
+  }
+
+  &:hover svg {
+    fill: var(--primary-color);
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.small-link {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.dim {
+  opacity: 0.7;
 }
 </style>
