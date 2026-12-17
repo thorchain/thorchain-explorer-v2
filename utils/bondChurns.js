@@ -100,6 +100,26 @@ const zero = () => ({ reward: 0, operatorFee: 0, cost: 0, earned: 0, net: 0 })
  * @param {object[]} [params.nodes] THORNode /nodes
  * @param {object[]} [params.networkChurns] all network churns
  */
+/**
+ * Bond yield settings of one THORNode bond provider (set by a BONDYIELD memo).
+ * `bps` is the share of each reward paid out at a churn; the rest is rebonded.
+ * `payout_target` is a THORChain address or a THORName; without one the
+ * payout goes to the provider. Operator fees are paid out whatever the rate.
+ */
+export function providerYield(provider) {
+  const rate = Math.min(1, Math.max(0, Number(provider?.bps ?? 0) / 10000))
+  const raw = rate > 0 ? String(provider?.payout_target ?? '').trim() : ''
+  const target = raw || null
+  return {
+    rate,
+    target,
+    // THORNames have no thor1 prefix
+    targetIsName: !!target && !/^(thor|sthor|tthor)1[0-9a-z]+$/.test(target),
+    // paid somewhere other than the provider's own address
+    toOther: !!target && target !== provider?.bond_address,
+  }
+}
+
 export function buildBondSummary({ address, churns, nodes, networkChurns }) {
   const churnNodes = churns?.nodes ?? []
   const timeline = churnTimeline(churns, networkChurns)
@@ -121,6 +141,7 @@ export function buildBondSummary({ address, churns, nodes, networkChurns }) {
     if (num(provider?.bond) > 0) providerCount++
     if (isOperator) operatorCount++
     seen.add(node.node_address)
+    const py = providerYield(provider)
     rows.push(
       makeRow({
         nodeAddress: node.node_address,
@@ -131,7 +152,8 @@ export function buildBondSummary({ address, churns, nodes, networkChurns }) {
         isOperator,
         isProvider: !!provider,
         // share of each reward paid to the wallet at a churn (bond yield)
-        yieldRate: Number(provider?.bps ?? 0) / 10000,
+        yieldRate: py.rate,
+        payoutTarget: py.toOther ? py.target : null,
         churnNode: byNode.get(node.node_address),
         timeline,
         address,
@@ -210,6 +232,7 @@ function makeRow({
   isOperator,
   isProvider,
   yieldRate = 0,
+  payoutTarget = null,
   churnNode,
   timeline,
   address,
@@ -231,6 +254,7 @@ function makeRow({
     isOperator,
     isProvider,
     yieldRate,
+    payoutTarget,
     // Still taking part: has a bond here, or operates a node others bond to.
     // Other nodes are not listed, but their past earnings stay in the totals.
     current: bond > 0 || (isOperator && totalBond > 0),
