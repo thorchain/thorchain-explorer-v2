@@ -158,7 +158,7 @@
               <template #popper>
                 <table class="provider-table">
                   <tr>
-                    <th style="text-align: left">Address</th>
+                    <th style="text-align: left">Address<NewBadge feature="bond-portfolio" tip="New: click the chart icon for an address's bond portfolio" /></th>
                     <th>Bond</th>
                     <th style="text-align: right">Share</th>
                     <th v-if="hasYield(props.row.providers)" v-tooltip="yieldHelp" style="text-align: right">
@@ -359,7 +359,7 @@
         </div>
         <table class="modal-table">
           <tr>
-            <th style="text-align: left">Address</th>
+            <th style="text-align: left">Address<NewBadge feature="bond-portfolio" tip="New: click the chart icon for an address's bond portfolio" /></th>
             <th>Bond</th>
             <th style="text-align: right">Share</th>
             <th v-if="hasYield(selectedRow.providers)" v-tooltip="yieldHelp" style="text-align: right">

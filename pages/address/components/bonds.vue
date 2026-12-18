@@ -1,5 +1,14 @@
 <template>
   <div class="bond-view">
+    <NewFeatureBanner
+      v-if="summary.bondedNodes"
+      feature="bond-portfolio"
+      :to="`/bond/${address}`"
+      link-text="Open bond portfolio"
+    >
+      <b>Bond portfolio</b>: churn-by-churn rewards, operator fees, payouts and
+      APR for this address's bonds.
+    </NewFeatureBanner>
     <!-- Summary -->
     <div class="bond-stats">
       <div class="bond-stat">
