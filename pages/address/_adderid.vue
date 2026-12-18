@@ -134,6 +134,7 @@
                 :to="`/bond/${address}`"
               >
                 <span>Bond portfolio</span>
+                <NewBadge feature="bond-portfolio" />
               </nuxt-link>
               <button
                 v-if="activeMode === 'transactions'"

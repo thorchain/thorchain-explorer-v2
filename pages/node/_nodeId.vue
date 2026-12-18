@@ -236,7 +236,12 @@
                   <th class="right">Bond (RUNE)</th>
                   <th>Share</th>
                   <th>Rewards</th>
-                  <th class="right">Portfolio</th>
+                  <th class="right">
+                    Portfolio<NewBadge
+                      feature="bond-portfolio"
+                      tip="New: open a provider's bond portfolio with churn rewards, payouts and APR"
+                    />
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -469,6 +474,7 @@
               class="clickable np-link"
             >
               Operator's bond portfolio
+              <NewBadge feature="bond-portfolio" />
               <ArrowRight class="np-link__icon" />
             </nuxt-link>
           </div>
