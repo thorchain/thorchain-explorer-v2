@@ -977,6 +977,7 @@ import searchIcon from '~/assets/images/search.svg?inline'
 import downloadIcon from '~/assets/images/file-download.svg?inline'
 import infoIcon from '~/assets/images/info.svg?inline'
 import clockIcon from '~/assets/images/clock.svg?inline'
+import { markFeatureSeen } from '~/utils/newFeatures'
 
 use([SVGRenderer, BarChart, LineChart, GridComponent, TooltipComponent])
 
@@ -1546,6 +1547,7 @@ export default {
     },
   },
   mounted() {
+    markFeatureSeen('bond-portfolio')
     this.fetchChurns()
     this.onResize()
     window.addEventListener('resize', this.onResize)
