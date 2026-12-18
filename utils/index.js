@@ -1309,6 +1309,9 @@ export function getExplorerAddressUrl(chain, query, type) {
       return isAddress
         ? `https://solscan.io/address/${query}`
         : `https://solscan.io/tx/${query}`
+    case 'XMR':
+      // Monero addresses are private: explorers can only look up transactions.
+      return isAddress ? undefined : `https://xmrchain.net/tx/${query}`
     default:
       break
   }

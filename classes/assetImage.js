@@ -232,6 +232,10 @@ export const AssetImage = (assetStr) => {
           'https://raw.githubusercontent.com/trustwallet/assets/master/blockchains/zcash/info/logo.png'
         break
 
+      case 'XMR':
+        iconPath = require('~/assets/images/assets/xmr.svg')
+        break
+
       default:
         break
     }
