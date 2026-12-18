@@ -177,6 +177,7 @@ const CHAIN_NAMES = {
   THOR: 'THORChain',
   TRON: 'TRON',
   XRP: 'XRP Ledger',
+  XMR: 'Monero',
 }
 
 export default {

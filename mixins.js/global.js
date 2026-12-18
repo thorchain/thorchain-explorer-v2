@@ -102,6 +102,7 @@ export default {
           TRON: 'Tron',
           XRP: 'XRP',
           ZEC: 'Zcash',
+          XMR: 'Monero',
         }[chain] || chain
       )
     },
@@ -174,6 +175,8 @@ export default {
           return '#23292F'
         case 'ZEC.ZEC':
           return '#F4B728'
+        case 'XMR.XMR':
+          return '#FF6600'
         case 'TRON.TRX':
           return '#E11221'
         default:
@@ -205,6 +208,8 @@ export default {
           return '#23292F'
         case 'ZEC':
           return '#F4B728'
+        case 'XMR':
+          return '#FF6600'
         case 'TRON':
           return '#E11221'
         case 'SOL':
@@ -901,6 +906,8 @@ export default {
           return '#23292F'
         case 'ZEC':
           return '#F4B728'
+        case 'XMR':
+          return '#FF6600'
         case 'TRX':
           return '#E11221'
         default:

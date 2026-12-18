@@ -711,6 +711,7 @@ export default {
         BSC: 'Binance Smart Chain',
         DOGE: 'Dogecoin',
         SOL: 'Solana',
+        XMR: 'Monero',
         AVAX: 'Avalanche',
         GAIA: 'Cosmos',
         THOR: asset.ticker === 'RUNE' ? 'RUNE' : asset.ticker,
