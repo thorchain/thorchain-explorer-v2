@@ -151,6 +151,7 @@ import {
   PRE_GUARD_BUILDERS as CONTRACT_PRE_GUARD_BUILDERS,
   SINGLE_ACTION_BUILDERS as CONTRACT_SINGLE_ACTION_BUILDERS,
   buildCalcAggregateOverview,
+  buildMultiMessageOverview,
 } from './state/contract/index.js'
 import FailedHero from './components/hero/FailedHero.vue'
 import SendHero from './components/hero/SendHero.vue'
@@ -2981,8 +2982,12 @@ export default {
       }
 
       // Generic CALC aggregate fallback — reads ctx.rawActions directly and
-      // has its own internal guard, always runs last.
-      return buildCalcAggregateOverview(ctx)
+      // has its own internal guard.
+      const calc = buildCalcAggregateOverview(ctx)
+      if (calc) return calc
+
+      // Any other multi-message tx: list the messages.
+      return buildMultiMessageOverview(ctx)
     },
   },
   watch: {
@@ -3561,6 +3566,7 @@ export default {
       if (type === 'Scale Order') return 'gold'
       if (type === 'Limit Order') return 'gold'
       if (type === 'Execute Proposal') return 'blue'
+      if (type === 'Contract Batch') return 'purple'
       if (type === 'Market Order') return 'blue'
       if (type === 'CALC Strategy') return 'purple'
       if (type === 'Cancel Strategy') return 'red'

@@ -16,6 +16,8 @@ import { buildCclRangeTransferOverview } from './cclRangeTransfer.js'
 import { buildGhostVaultOverview } from './ghostVault.js'
 import { buildCalcSchedulerBatchExecuteOverview } from './calcSchedulerBatchExecute.js'
 import { buildCalcAggregateOverview } from './calcAggregateFallback.js'
+import { buildFinRouteOverview } from './finRoute.js'
+import { buildMultiMessageOverview } from './multiMessage.js'
 
 // Registry for contractOverview (pages/tx/_txhash.vue), replacing what was
 // previously a single ~3200-line computed with 15 sequential if/else-if
@@ -47,6 +49,12 @@ export const PRE_GUARD_BUILDERS = [
   // raises for the FIN book's virtualisation fill — which the mixed-action
   // guard below would otherwise bail on.
   buildLiquidyMarketSwapOverview,
+  // Several FIN market swaps signed together (a route such as
+  // USDC -> TCY -> RUNE -> BTC). Pre-guard for the same reasons as Liquidy:
+  // there is no ctx.singleAction, and a nested rujira-thorchain-swap fill
+  // shows up as a top-level `swap` the guard would bail on. It checks
+  // itself that every non-contract action is such an internal fill.
+  buildFinRouteOverview,
 ]
 
 export const SINGLE_ACTION_BUILDERS = [
@@ -66,4 +74,6 @@ export const SINGLE_ACTION_BUILDERS = [
   buildCalcSchedulerBatchExecuteOverview,
 ]
 
-export { buildCalcAggregateOverview }
+// Last resort for a multi-message tx nothing above recognised: lists each
+// message instead of leaving the page without a contract view.
+export { buildCalcAggregateOverview, buildMultiMessageOverview }

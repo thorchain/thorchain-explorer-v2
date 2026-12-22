@@ -510,13 +510,12 @@
           </div>
           <div class="events-modal-body">
             <div
-              v-if="overview.rawMsg && !eventsSearchQuery"
+              v-for="(m, i) in filteredContractMsgs"
+              :key="`msg-${i}`"
               class="events-msg-block"
             >
-              <div class="events-event-type">msg</div>
-              <pre class="events-msg-json">{{
-                JSON.stringify(overview.rawMsg, null, 2)
-              }}</pre>
+              <div class="events-event-type">{{ m.label }}</div>
+              <pre class="events-msg-json">{{ m.json }}</pre>
             </div>
 
             <div
@@ -534,7 +533,12 @@
                 <span class="events-attr-val">{{ attr.value }}</span>
               </div>
             </div>
-            <div v-if="!filteredContractEvents.length" class="events-empty">
+            <div
+              v-if="
+                !filteredContractEvents.length && !filteredContractMsgs.length
+              "
+              class="events-empty"
+            >
               No events match "{{ eventsSearchQuery }}"
             </div>
           </div>
@@ -565,7 +569,11 @@ import AddIcon from '~/assets/images/add.svg?inline'
 import ExternalIcon from '~/assets/images/external.svg?inline'
 import CrossIcon from '~/assets/images/cross.svg?inline'
 import ListIcon from '~/assets/images/highlight-list.svg?inline'
-import { assetFromString, getExplorerAddressUrl, explorerLinkAttrs } from '~/utils'
+import {
+  assetFromString,
+  getExplorerAddressUrl,
+  explorerLinkAttrs,
+} from '~/utils'
 import copyMemo from '~/mixins.js/copyMemo'
 
 // Renders the merged `swapOverview`/`contractOverview` computed from
@@ -706,6 +714,26 @@ export default {
         })
       })
       return items
+    },
+    // Every message of the tx: rawMsgs for multi-message builders, else the
+    // single rawMsg. Kept visible while filtering when the JSON matches, so
+    // the search covers message fields too.
+    filteredContractMsgs() {
+      const o = this.overview || {}
+      const msgs = o.rawMsgs?.length
+        ? o.rawMsgs
+        : o.rawMsg
+          ? [{ label: 'msg', msg: o.rawMsg }]
+          : []
+      const q = (this.eventsSearchQuery || '').toLowerCase().trim()
+      return msgs
+        .map((m) => ({ label: m.label, json: JSON.stringify(m.msg, null, 2) }))
+        .filter(
+          (m) =>
+            !q ||
+            m.label.toLowerCase().includes(q) ||
+            m.json.toLowerCase().includes(q)
+        )
     },
     filteredContractEvents() {
       const events = this.overview?.rawEvents || []
