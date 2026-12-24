@@ -6,6 +6,7 @@
       {{ linkText }} →
     </nuxt-link>
     <button
+      v-if="!pinned"
       class="nf-banner__close"
       type="button"
       aria-label="Dismiss"
@@ -17,11 +18,15 @@
 </template>
 
 <script>
-import { isFeatureNew, markFeatureSeen } from '~/utils/newFeatures'
+import {
+  isFeatureNew,
+  isFeaturePinned,
+  markFeatureSeen,
+} from '~/utils/newFeatures'
 
 // Dismissible announcement for a feature listed in utils/newFeatures.js.
 // Dismissing it (or following the link) marks the feature seen, which also
-// hides its <NewBadge>s.
+// hides its <NewBadge>s. A pinned feature's banner can't be dismissed.
 export default {
   props: {
     feature: { type: String, required: true },
@@ -34,6 +39,9 @@ export default {
   computed: {
     show() {
       return this.mounted && isFeatureNew(this.feature)
+    },
+    pinned() {
+      return isFeaturePinned(this.feature)
     },
   },
   mounted() {
