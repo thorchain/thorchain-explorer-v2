@@ -11,6 +11,8 @@ Vue.use(FloatingVue, {
       triggers: ['click', 'hover', 'touch', 'pointer'],
       distance: 8,
       autoHide: true,
+      // Taking focus would blur, and so close, a menu the tooltip sits in
+      noAutoFocus: true,
     },
     menu: {
       placement: 'top',
