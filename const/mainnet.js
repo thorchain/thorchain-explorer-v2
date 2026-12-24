@@ -210,4 +210,7 @@ export const dynamicLinks = {
   nodeLink: {
     basePath: '/node/',
   },
+  bondLink: {
+    basePath: '/bond/',
+  },
 }

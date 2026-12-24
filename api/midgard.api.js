@@ -97,7 +97,7 @@ export function getPoolDepth(
 ) {
   return $axiosInstace.get(
     `history/depths/${poolName}?interval=${interval}&count=${count}` +
-    (from ? `&from=${from}` : '')
+      (from ? `&from=${from}` : '')
   )
 }
 
@@ -129,6 +129,20 @@ export function earningsHistory() {
 export function earnings(interval, count) {
   return $axiosInstace.get(
     `history/earnings?interval=${interval}&count=${count}`
+  )
+}
+
+// every network churn ({ height, date }), newest first
+export function getNetworkChurns() {
+  return withCache('networkChurns', () => $axiosInstace.get('churns'), 600_000)
+}
+
+// daily RUNE USD price, used to value past churns at their own date
+export function getRuneHistory(count = 92) {
+  return withCache(
+    `runeHistory:${count}`,
+    () => $axiosInstace.get(`history/rune?interval=day&count=${count}`),
+    600_000
   )
 }
 

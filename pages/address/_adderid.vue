@@ -86,7 +86,18 @@
               :options="presetOptions"
               :option="activePresetOption"
               @update:option="activeMode = $event.value"
-            />
+            >
+              <template #option="{ option }">
+                <span>
+                  {{ option.label }}
+                  <span
+                    v-if="option.value === 'bond' && isBondFeatureNew"
+                    aria-hidden="true"
+                    >🔥</span
+                  >
+                </span>
+              </template>
+            </Select>
             <div class="preset-rail">
               <button
                 class="preset-pill"
@@ -108,6 +119,10 @@
                 @click="activeMode = 'bond'"
               >
                 Bond
+                <span v-if="bondNodeCount" class="preset-pill__count">{{
+                  bondNodeCount
+                }}</span>
+                <span v-if="isBondFeatureNew" aria-hidden="true">🔥</span>
               </button>
               <button
                 class="preset-pill"
@@ -125,6 +140,14 @@
               </button>
             </div>
             <div class="toolbar-controls">
+              <nuxt-link
+                v-if="activeMode === 'bond' && bondNodes.length"
+                class="csv-export-button bond-portfolio-link"
+                :to="`/bond/${address}`"
+              >
+                <span>Bond portfolio</span>
+                <NewBadge feature="bond-portfolio" />
+              </nuxt-link>
               <button
                 v-if="activeMode === 'transactions'"
                 v-tooltip="koinlyCsvTooltip"
@@ -308,6 +331,7 @@ import alertIcon from '~/assets/images/alert.svg?inline'
 import downloadIcon from '~/assets/images/file-download.svg?inline'
 import crossIcon from '~/assets/images/cross.svg?inline'
 import { getRujiraContractLabel } from '~/utils/rujiraContracts'
+import { isFeatureNew } from '~/utils/newFeatures'
 import SelectFilter from '~/components/selectFilter.vue'
 
 // `slug` is what shows in the URL as ?tab=<slug>; transactions is the default and has no tab param.
@@ -407,6 +431,9 @@ export default {
         PRESET_OPTIONS.find((o) => o.value === this.activeMode) ??
         PRESET_OPTIONS[0]
       )
+    },
+    isBondFeatureNew() {
+      return isFeatureNew('bond-portfolio')
     },
     isScamAddress() {
       return checkScamAddress(this.address)
@@ -532,6 +559,25 @@ export default {
     }),
     nodeAddress() {
       return this.nodes?.some((node) => node.node_address === this.address)
+    },
+    // nodes listing this address, also without a bond: it may have past
+    // earnings to show on the bond portfolio page
+    bondNodes() {
+      return (this.nodes ?? [])
+        .map((n) => ({
+          provider: n.bond_providers?.providers?.find(
+            (p) => p.bond_address === this.address
+          ),
+          isOperator: n.node_operator_address === this.address,
+          totalBond: +n.total_bond,
+        }))
+        .filter((n) => n.provider || n.isOperator)
+    },
+    // the ones the Bond tab lists (`current` in utils/bondChurns.js)
+    bondNodeCount() {
+      return this.bondNodes.filter(
+        (n) => +n.provider?.bond > 0 || (n.isOperator && n.totalBond > 0)
+      ).length
     },
   },
   watch: {
@@ -1591,6 +1637,19 @@ export default {
     border-color: color-mix(in srgb, var(--green) 60%, transparent);
     color: var(--green);
   }
+
+  &__count {
+    border-radius: $radius-sm;
+    background: color-mix(in srgb, var(--green) 18%, transparent);
+    color: var(--green);
+    font-size: 0.7rem;
+    margin-left: $space-4;
+    padding: 1px $space-5;
+  }
+}
+
+.bond-portfolio-link {
+  text-decoration: none;
 }
 
 .action-components {

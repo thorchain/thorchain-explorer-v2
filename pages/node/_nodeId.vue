@@ -1,5 +1,5 @@
 <template>
-  <Page>
+  <Page class="node-page">
     <div v-if="maintenanceStatus" class="maintenance-banner">
       <div class="maintenance-content">
         <Warning class="maintenance-icon"></Warning>
@@ -22,331 +22,510 @@
       </div>
     </div>
 
-    <div class="node-container">
-      <div class="node-header">
-        Node:
-        <span class="node-id">{{ nodeId }}</span>
-      </div>
-      <div v-if="!loading" class="node-info">
-        <div class="node-icon">
-          <VFlag
-            v-if="node && node.location && node.location.code"
-            v-tooltip="
-              node && node.location
-                ? `${node.location.code}, ${node.location.city || 'Unknown City'}`
-                : ''
-            "
-            :flag="node.location.code"
-          />
-        </div>
-      </div>
-      <div v-if="!loading" class="node-info">
-        <div class="node-icon">
-          <cloud-image v-if="node && node.isp" :name="[node.isp, node.org]" />
-        </div>
-      </div>
-      <div class="node-info">
-        <copy :str-copy="nodeId" />
-      </div>
-      <nuxt-link
-        v-tooltip="'Show this node in the nodes table'"
-        :to="{ path: '/nodes', query: { search: nodeId } }"
-        class="node-table-link"
-      >
-        <TableIcon class="node-table-link__icon" />
-        <span>View in table</span>
-      </nuxt-link>
+    <div class="np-crumbs">
+      <nuxt-link to="/nodes" class="clickable">Nodes</nuxt-link>
+      <span class="dim">/</span>
+      <span class="mono">{{ short(nodeId, 6) }}</span>
     </div>
 
-    <div class="node-overview">
-      <!-- Node Status and Key Metrics -->
-      <card title="Node Metrics">
-        <info-card :options="nodeMetrics" :inner="true">
-          <template #status="{ item }">
-            <div
-              v-if="item.value"
-              v-tooltip="
-                node && node.preflight_status && node.preflight_status.reason
-              "
-              :class="[
-                'mini-bubble hoverable',
-                {
-                  yellow: item.value == 'Standby',
-                  danger: item.value == 'Disabled',
-                  white: item.value == 'Whitelisted',
-                },
-              ]"
-            >
-              <span>{{ item.value }}</span>
-            </div>
-          </template>
-          <template #age="{ item }">
-            <span
-              v-if="item.value && node && node.age"
-              v-tooltip="node.age.info"
-              style="cursor: pointer"
-            >
-              {{ $options.filters.number(item.value, '0,0.00') }}
-            </span>
-            <span v-else>-</span>
-          </template>
-          <template #vault="{ item }">
-            <div
-              v-if="item.value"
-              style="display: flex; align-items: center; gap: 0.5rem"
-            >
-              <Address :address="item.value"></Address>
-            </div>
-            <div v-else class="metric-value">-</div>
-          </template>
-          <template #vaultHash="{ item }">
-            <div v-if="item.value" class="vault-wrapper">
-              <color-hash v-tooltip="item.value" :name="item.value" />
-              <Address :address="item.value"></Address>
-            </div>
-            <span v-else>-</span>
-          </template>
-        </info-card>
-      </card>
-
-      <!-- Provider Information -->
-      <card title="Provider">
-        <info-card :options="providerInfo" :inner="true">
-          <template #operator="{ item }">
-            <div
-              v-if="item.value"
-              style="display: flex; align-items: center; gap: 0.5rem"
-            >
-              <Address :address="item.value"></Address>
-            </div>
-            <span v-else>-</span>
-          </template>
-        </info-card>
-      </card>
-
-      <!-- Chain Information Section -->
-      <template v-if="node && (chainLags.length > 0 || hasHealthData)">
-        <card title="Chain Information" :is-loading="loading">
-          <div class="chain-status-row">
-            <!-- Chain Lags -->
-            <div
-              v-for="chain in chainLags"
-              :key="chain.name"
-              class="chain-status-item"
-            >
-              <div class="chain-header">
-                <img
-                  class="chain-icon"
-                  :src="assetImage(`${chain.name}.${chain.name}`)"
+    <!-- Hero -->
+    <div class="np-card np-hero">
+      <div class="np-hero__top">
+        <div class="np-id">
+          <div class="np-avatar"><NodeIcon /></div>
+          <div class="np-id__text">
+            <div class="np-id__row">
+              <span class="np-id__name mono">{{ short(nodeId, 9) }}</span>
+              <span
+                v-if="node && node.status"
+                v-tooltip="
+                  node.preflight_status && node.preflight_status.reason
+                "
+                :class="['status-badge', statusClass]"
+              >
+                <span class="dot" /> {{ node.status }}
+              </span>
+              <span v-if="node && node.version" class="np-tag mono">
+                v{{ node.version }}
+              </span>
+              <span
+                v-if="node && node.location && node.location.code"
+                v-tooltip="
+                  `${node.location.code}, ${node.location.city || 'Unknown City'}`
+                "
+                class="np-tag"
+              >
+                <VFlag :flag="node.location.code" class="np-tag__flag" />
+                {{ node.country || node.location.code }}
+              </span>
+              <span v-if="node && node.isp" class="np-tag">
+                <cloud-image
+                  :name="[node.isp, node.org || '']"
+                  class="np-tag__cloud"
                 />
-                {{ chain.name }}
-              </div>
-              <div class="chain-status-value mono">
-                <span v-if="parseInt(chain.lag) == 0" class="version chain-ok"
-                  >OK</span
-                >
-                <span
-                  v-else-if="
-                    chain.lag === '' ||
-                    chain.lag === null ||
-                    chain.lag === undefined
-                  "
-                  >-</span
-                >
-                <span
-                  v-else-if="0 < chain.lag && chain.lag < 10000"
-                  class="number chain-warning"
-                >
-                  -{{ $options.filters.number(chain.lag, '0a') }}
-                </span>
-                <DangerIcon
-                  v-else-if="0 > chain.lag && chain.lag > -10000"
-                  v-tooltip="'Disabled'"
-                  class="table-icon chain-error"
-                  style="color: #ef5350"
-                />
-                <DangerIcon
-                  v-else-if="chain.lag > 10000"
-                  v-tooltip="`${chain.lag}`"
-                  class="table-icon"
-                  style="fill: #ffc107"
-                />
-                <DangerIcon
-                  v-else
-                  v-tooltip="`${chain.lag}`"
-                  class="table-icon chain-error"
-                  style="fill: #ef5350"
-                />
-              </div>
+                <span class="dim">Hosted on</span> {{ hostName }}
+              </span>
             </div>
-
-            <!-- Missing Blocks -->
-            <div
-              v-if="
-                node.missing_blocks !== null &&
-                node.missing_blocks !== undefined
-              "
-              class="chain-status-item"
-            >
-              <div class="chain-header">
-                <missingblock class="chain-icon missing" />
-                Missing
-              </div>
-              <div class="chain-status-value mono">
-                <span v-if="node.missing_blocks === 0" class="version health-ok"
-                  >OK</span
-                >
-                <span
-                  v-else-if="
-                    node.missing_blocks !== null &&
-                    node.missing_blocks !== undefined
-                  "
-                  class="number health-error"
-                >
-                  {{ $options.filters.number(-node.missing_blocks, '0,0') }}
-                </span>
-                <span v-else>-</span>
-              </div>
-            </div>
-
-            <!-- RPC Health -->
-            <div
-              v-if="node.rpcHealth !== null && node.rpcHealth !== undefined"
-              class="chain-status-item"
-            >
-              <div class="chain-header">RPC</div>
-              <div class="chain-status-value mono">
-                <template v-if="getHealthText(node.rpcHealth) !== '-'">
-                  <a
-                    v-tooltip="getHealthTooltip(node.rpcHealth)"
-                    :class="[
-                      'clickable',
-                      'hoverable',
-                      'version',
-                      { 'bad-link': getHealthText(node.rpcHealth) === 'BAD' },
-                    ]"
-                    :href="getRPCUrl()"
-                    target="_blank"
-                    style="text-decoration: none"
-                    :style="getHealthStyle(node.rpcHealth)"
-                  >
-                    {{ getHealthText(node.rpcHealth) }}
-                  </a>
-                </template>
-                <template v-else>-</template>
-              </div>
-            </div>
-
-            <!-- BFR Health -->
-            <div
-              v-if="
-                node.bifrostHealth !== null && node.bifrostHealth !== undefined
-              "
-              class="chain-status-item"
-            >
-              <div class="chain-header">BFR</div>
-              <div class="chain-status-value mono">
-                <template v-if="getHealthText(node.bifrostHealth) !== '-'">
-                  <a
-                    v-tooltip="getHealthTooltip(node.bifrostHealth)"
-                    :class="[
-                      'clickable',
-                      'hoverable',
-                      'version',
-                      {
-                        'bad-link': getHealthText(node.bifrostHealth) === 'BAD',
-                      },
-                    ]"
-                    :href="getBFRUrl()"
-                    target="_blank"
-                    style="text-decoration: none"
-                    :style="getHealthStyle(node.bifrostHealth)"
-                  >
-                    {{ getHealthText(node.bifrostHealth) }}
-                  </a>
-                </template>
-                <template v-else>-</template>
-              </div>
+            <div class="np-id__addr mono dim">
+              <span>{{ nodeId }}</span>
+              <copy :str-copy="nodeId" size="small" />
             </div>
           </div>
-        </card>
-      </template>
-    </div>
-
-    <div v-if="filteredVotes.length > 0" style="margin-top: 1rem">
-      <Header title="Last 30 Days vote"></Header>
-      <div class="votes-container">
-        <card
-          v-for="(vote, index) in filteredVotes"
-          :key="index"
-          class="vote-card"
-          :title="vote.value"
-        >
-          <div class="vote-details">
-            <div class="vote-row">
-              <small class="vote-label">Key:</small>
-              <span class="mono vote-value">{{ vote.key }}</span>
-            </div>
-            <div class="vote-row">
-              <small class="vote-label">Date:</small>
-              <span class="mono vote-value">{{
-                formatVoteDate(vote.date)
-              }}</span>
-            </div>
-          </div>
-        </card>
-      </div>
-    </div>
-
-    <div class="cards-node">
-      <card title="Providers" style="margin-top: 1rem" :is-loading="loading">
-        <pie-chart :pie-data="pieData" :formatter="formatter" />
-        <cards-header :table-general-stats="generalStatsDetails" />
-
-        <vue-good-table
-          :columns="columns"
-          :rows="providersTableData"
-          style-class="vgt-table net-table"
-        >
-          <template #table-row="{ column, row }">
-            <span v-if="column.field === 'bond_address'">
-              <Address :address="row.bond_address" />
-            </span>
-            <span v-else-if="column.field === 'bond'">
-              {{ $options.filters.number(row.bond / 1e8, '0,0.00') }} RUNE
-            </span>
-            <span v-else-if="column.field === 'bondPercentage'">
-              {{ row.bondPercentage | percent(2) }}
-            </span>
-            <span v-else>
-              {{ row[column.field] }}
-            </span>
-          </template>
-        </vue-good-table>
-      </card>
-      <card
-        v-if="
-          node && node.signer_membership && node.signer_membership.length > 0
-        "
-        title="Signer Membership"
-        :is-loading="loading"
-        style="margin-top: 1rem"
-        :body-class="'fixed-height'"
-      >
-        <div class="providers-container">
-          <div
-            v-for="p in node.signer_membership"
-            :key="p.signer_membership"
-            class="providers"
+        </div>
+        <div class="np-hero__actions">
+          <nuxt-link
+            v-if="node && node.node_operator_address"
+            :to="`/address/${node.node_operator_address}`"
+            class="np-operator-chip"
           >
-            <div>
-              <span class="mono">
-                {{ formatAddress(p) }}
+            <span class="dim">Operator</span>
+            <span class="mono">{{ short(node.node_operator_address, 6) }}</span>
+          </nuxt-link>
+          <nuxt-link
+            v-tooltip="'Show this node in the nodes table'"
+            :to="{ path: '/nodes', query: { search: nodeId } }"
+            class="np-btn"
+          >
+            <TableIcon class="np-btn__icon" />
+            <span>View in table</span>
+          </nuxt-link>
+        </div>
+      </div>
+
+      <div v-if="loading" class="np-loading">
+        <BounceLoader color="var(--font-color)" size="2.5rem" />
+      </div>
+      <div v-else-if="node" class="np-stats">
+        <div class="np-stat">
+          <div class="np-stat__label">Total bond</div>
+          <div class="np-stat__value mono">
+            {{ totalBond | number('0,0') }}
+          </div>
+          <div class="np-stat__sub">
+            RUNE<template v-if="runePrice">
+              · ≈ {{ usd(totalBond * runePrice) }}
+            </template>
+          </div>
+        </div>
+        <div class="np-stat">
+          <div class="np-stat__label">APR</div>
+          <div class="np-stat__value mono pos">
+            {{ node.apy != null ? ratePct(node.apy) : '-' }}
+          </div>
+          <div class="np-stat__sub">for bond providers</div>
+        </div>
+        <div class="np-stat">
+          <div class="np-stat__label">Current reward</div>
+          <div class="np-stat__value mono">
+            {{ currentReward | number('0,0') }}
+          </div>
+          <div class="np-stat__sub">
+            RUNE<template v-if="runePrice">
+              · ≈ {{ usd(currentReward * runePrice) }}
+            </template>
+            this churn
+          </div>
+        </div>
+        <div class="np-stat">
+          <div class="np-stat__label">Operator fee</div>
+          <div class="np-stat__value mono">
+            {{ operatorFee != null ? ratePct(operatorFee) : '-' }}
+          </div>
+          <div class="np-stat__sub">of provider rewards</div>
+        </div>
+        <div class="np-stat">
+          <div class="np-stat__label">Slash points</div>
+          <div class="np-stat__value mono">
+            {{ node.slash_points != null ? node.slash_points : '-' }}
+          </div>
+          <div class="np-stat__sub">this churn</div>
+        </div>
+        <div class="np-stat">
+          <div class="np-stat__label">Age</div>
+          <div
+            v-tooltip="node.age && node.age.info"
+            class="np-stat__value mono"
+          >
+            {{
+              node.age
+                ? $options.filters.number(node.age.number, '0,0.00')
+                : '-'
+            }}
+          </div>
+          <div class="np-stat__sub">days</div>
+        </div>
+        <div class="np-stat">
+          <div class="np-stat__label">Providers</div>
+          <div class="np-stat__value mono">
+            {{ bondedProviders.length }}
+            <span class="np-stat__of">/ {{ providers.length }}</span>
+          </div>
+          <div class="np-stat__sub">bonded / whitelisted</div>
+        </div>
+      </div>
+    </div>
+
+    <div v-if="!loading && node" class="np-grid">
+      <div class="np-main">
+        <!-- Bond composition -->
+        <div v-if="composition.length" class="np-card">
+          <div class="np-card__head">
+            <div class="np-card__title">Bond composition</div>
+            <div class="dim small">
+              Top 5 providers hold
+              <b class="strong mono">{{ ratePct(top5Share, 1) }}</b>
+            </div>
+          </div>
+          <div class="np-pad">
+            <div class="comp-bar">
+              <div
+                v-for="seg in composition"
+                :key="seg.key"
+                v-tooltip="
+                  `${seg.label}: ${runeAmt(seg.bond * 1e8)} RUNE (${ratePct(seg.share, 1)})`
+                "
+                class="comp-bar__seg"
+                :style="{
+                  width: `${seg.share * 100}%`,
+                  background: seg.color,
+                }"
+              />
+            </div>
+            <div class="comp-legend mono">
+              <span v-for="seg in composition" :key="seg.key">
+                <span class="sq" :style="{ background: seg.color }" />
+                <span class="dim">{{ seg.label }}</span>
+                <b>{{ sharePct(seg.share) }}</b>
               </span>
             </div>
           </div>
         </div>
-      </card>
+
+        <!-- Bond providers -->
+        <div class="np-card">
+          <div class="np-card__head">
+            <div class="np-card__title">Bond providers</div>
+            <div class="np-head-actions">
+              <div class="np-tabs">
+                <button
+                  v-for="t in providerTabs"
+                  :key="t.value"
+                  :class="{ active: providerTab === t.value }"
+                  @click="setProviderTab(t.value)"
+                >
+                  {{ t.label }} <span>{{ t.count }}</span>
+                </button>
+              </div>
+              <label class="np-search">
+                <SearchIcon class="np-search__icon" />
+                <input
+                  v-model.trim="providerSearch"
+                  type="text"
+                  placeholder="Search address"
+                  aria-label="Search bond provider address"
+                />
+              </label>
+            </div>
+          </div>
+          <div class="np-table-wrap">
+            <table class="np-table">
+              <thead>
+                <tr>
+                  <th class="num">#</th>
+                  <th>Provider</th>
+                  <th class="right">Bond (RUNE)</th>
+                  <th>Share</th>
+                  <th>Rewards</th>
+                  <th class="right">
+                    Portfolio<NewBadge
+                      feature="bond-portfolio"
+                      tip="New: open a provider's bond portfolio with churn rewards, payouts and APR"
+                    />
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in visibleProviders" :key="row.bond_address">
+                  <td class="num dim mono">{{ row.rank || '-' }}</td>
+                  <td>
+                    <div class="provider-cell">
+                      <span class="sq" :style="{ background: row.color }" />
+                      <nuxt-link
+                        v-tooltip="row.bond_address"
+                        :to="`/address/${row.bond_address}`"
+                        class="mono clickable"
+                      >
+                        {{ short(row.bond_address, 6) }}
+                      </nuxt-link>
+                      <span v-if="row.isOperator" class="op-badge"
+                        >Operator</span
+                      >
+                    </div>
+                  </td>
+                  <td class="right mono strong">
+                    {{ runeAmt(row.bond) }}
+                  </td>
+                  <td>
+                    <div class="share-cell">
+                      <div class="share-bar">
+                        <div
+                          :style="{
+                            width: `${maxShare ? (row.share / maxShare) * 100 : 0}%`,
+                            background: row.color,
+                          }"
+                        />
+                      </div>
+                      <span class="mono">{{ sharePct(row.share) }}</span>
+                    </div>
+                  </td>
+                  <td>
+                    <span
+                      v-tooltip="row.rewards.tooltip"
+                      :class="['rw-badge', row.rewards.kind]"
+                      >{{ row.rewards.label }}</span
+                    >
+                  </td>
+                  <td class="right">
+                    <nuxt-link
+                      v-tooltip="
+                        'Bond portfolio: churn rewards, payouts and APR'
+                      "
+                      :to="`/bond/${row.bond_address}`"
+                      class="np-btn np-btn--sm"
+                    >
+                      <ChartIcon class="np-btn__icon" /> View
+                    </nuxt-link>
+                  </td>
+                </tr>
+                <tr v-if="!filteredProviders.length">
+                  <td colspan="6" class="empty">No providers</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-if="filteredProviders.length" class="np-card__foot">
+            <span class="dim small">
+              Showing {{ visibleProviders.length }} of
+              {{ filteredProviders.length }}
+            </span>
+            <button
+              v-if="filteredProviders.length > providerLimit"
+              class="np-btn"
+              @click="showAllProviders = !showAllProviders"
+            >
+              {{
+                showAllProviders
+                  ? 'Show less'
+                  : `Show all ${filteredProviders.length}`
+              }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Votes -->
+        <div v-if="filteredVotes.length > 0" class="np-card">
+          <div class="np-card__head">
+            <div class="np-card__title">Last 30 days votes</div>
+          </div>
+          <div class="np-votes">
+            <div
+              v-for="(vote, index) in filteredVotes"
+              :key="index"
+              class="np-vote"
+            >
+              <div class="strong">{{ vote.value }}</div>
+              <div class="small">
+                <span class="dim">Key</span>
+                <span class="mono">{{ vote.key }}</span>
+              </div>
+              <div class="small">
+                <span class="dim">Date</span>
+                <span class="mono">{{ formatVoteDate(vote.date) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="np-side">
+        <!-- Chain sync -->
+        <div v-if="chainLags.length || hasHealthData" class="np-card">
+          <div class="np-card__head np-card__head--line">
+            <div class="np-card__title">Chain sync</div>
+            <span
+              v-if="chainLags.length"
+              :class="['sync-pill', { ok: !behindCount }]"
+            >
+              {{
+                behindCount
+                  ? `${behindCount} of ${chainLags.length} behind`
+                  : 'All synced'
+              }}
+            </span>
+          </div>
+          <div class="sync-list">
+            <div v-for="c in sortedChainLags" :key="c.name" class="sync-row">
+              <span class="sync-row__name mono">{{ c.name }}</span>
+              <div class="sync-row__bar">
+                <div :class="c.level" :style="{ width: `${c.barPct}%` }"></div>
+              </div>
+              <span
+                v-tooltip="c.tooltip"
+                :class="['sync-row__val mono', c.level]"
+                >{{ c.text }}</span
+              >
+            </div>
+          </div>
+          <div v-if="hasHealthData" class="sync-checks">
+            <span class="dim">Checks</span>
+            <span
+              v-if="node.missing_blocks != null"
+              v-tooltip="
+                node.missing_blocks
+                  ? `${$options.filters.number(node.missing_blocks, '0,0')} missing blocks`
+                  : 'No missing blocks'
+              "
+              :class="['check-badge', { bad: node.missing_blocks > 0 }]"
+            >
+              Missing
+              {{
+                node.missing_blocks > 0
+                  ? $options.filters.number(-node.missing_blocks, '0,0')
+                  : 'OK'
+              }}
+            </span>
+            <a
+              v-if="getHealthText(node.rpcHealth) !== '-'"
+              v-tooltip="getHealthTooltip(node.rpcHealth) || 'Open RPC health'"
+              :href="getRPCUrl()"
+              target="_blank"
+              rel="noopener"
+              :class="[
+                'check-badge',
+                { bad: getHealthText(node.rpcHealth) === 'BAD' },
+              ]"
+            >
+              RPC {{ getHealthText(node.rpcHealth) }}
+            </a>
+            <a
+              v-if="getHealthText(node.bifrostHealth) !== '-'"
+              v-tooltip="
+                getHealthTooltip(node.bifrostHealth) || 'Open Bifrost p2p id'
+              "
+              :href="getBFRUrl()"
+              target="_blank"
+              rel="noopener"
+              :class="[
+                'check-badge',
+                { bad: getHealthText(node.bifrostHealth) === 'BAD' },
+              ]"
+            >
+              BFR {{ getHealthText(node.bifrostHealth) }}
+            </a>
+          </div>
+        </div>
+
+        <!-- Operator -->
+        <div v-if="node.node_operator_address" class="np-card">
+          <div class="np-card__head np-card__head--line">
+            <div class="np-card__title">Operator</div>
+            <nuxt-link
+              v-tooltip="node.node_operator_address"
+              :to="`/address/${node.node_operator_address}`"
+              class="mono clickable small"
+            >
+              {{ short(node.node_operator_address, 6) }}
+            </nuxt-link>
+          </div>
+          <div class="kv-list">
+            <div class="kv">
+              <span>Own bond</span>
+              <span class="mono strong">
+                {{ runeAmt(operatorRow ? operatorRow.bond : 0) }}
+                <span class="dim">RUNE</span>
+              </span>
+            </div>
+            <div class="kv">
+              <span>Share of node</span>
+              <span class="mono strong">{{
+                sharePct(operatorRow ? operatorRow.share : 0, 2)
+              }}</span>
+            </div>
+            <div class="kv">
+              <span>Fee charged</span>
+              <span class="mono strong">{{
+                operatorFee != null ? ratePct(operatorFee) : '-'
+              }}</span>
+            </div>
+            <div class="kv">
+              <span>Rewards</span>
+              <span
+                v-if="operatorRow"
+                v-tooltip="
+                  `${operatorRow.rewards.tooltip}. The operator fee is always paid to the operator's wallet.`
+                "
+                :class="['rw-badge', operatorRow.rewards.kind]"
+                >{{ operatorRow.rewards.label }}</span
+              >
+              <span v-else class="dim">-</span>
+            </div>
+            <nuxt-link
+              :to="`/bond/${node.node_operator_address}`"
+              class="clickable np-link"
+            >
+              Operator's bond portfolio
+              <NewBadge feature="bond-portfolio" />
+              <ArrowRight class="np-link__icon" />
+            </nuxt-link>
+          </div>
+        </div>
+
+        <!-- Vault -->
+        <div
+          v-if="vaultAddress || (node.signer_membership || []).length"
+          class="np-card"
+        >
+          <div class="np-card__head np-card__head--line">
+            <div class="np-card__title">Vault</div>
+            <span v-if="vaultAddress" class="vault-id">
+              <color-hash :name="vaultAddress" />
+              <span v-tooltip="vaultAddress" class="mono primary small">{{
+                short(vaultAddress, 6)
+              }}</span>
+              <copy :str-copy="vaultAddress" size="small" />
+            </span>
+          </div>
+          <div v-if="(node.signer_membership || []).length" class="np-pad-top">
+            <div class="kv">
+              <span>Signer membership</span>
+              <span class="mono strong"
+                >{{ node.signer_membership.length }}
+                <span class="dim">keys</span></span
+              >
+            </div>
+            <div class="key-grid">
+              <span
+                v-for="k in visibleSigners"
+                :key="k"
+                v-tooltip="k"
+                class="key-chip mono"
+                >…{{ k.slice(-6) }}</span
+              >
+            </div>
+            <button
+              v-if="node.signer_membership.length > signerLimit"
+              class="np-btn"
+              @click="showAllSigners = !showAllSigners"
+            >
+              {{
+                showAllSigners
+                  ? 'Show less'
+                  : `Show all ${node.signer_membership.length}`
+              }}
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   </Page>
 </template>
@@ -354,23 +533,43 @@
 <script>
 import moment from 'moment'
 import { mapGetters } from 'vuex'
-import Address from '~/components/transactions/Address.vue'
-import missingblock from '~/assets/images/missingblock.svg?inline'
-import DangerIcon from '~/assets/images/danger.svg?inline'
+import BounceLoader from 'vue-spinner/src/BounceLoader.vue'
 import VFlag from '~/components/VFlag.vue'
 import CloudImage from '~/components/CloudImage.vue'
 import Warning from '~/assets/images/warning.svg?inline'
 import TableIcon from '~/assets/images/highlight-list.svg?inline'
+import ChartIcon from '~/assets/images/chart.svg?inline'
+import NodeIcon from '~/assets/images/node.svg?inline'
+import SearchIcon from '~/assets/images/search.svg?inline'
+import ArrowRight from '~/assets/images/arrow-small-right.svg?inline'
+import { providerYield } from '~/utils/bondChurns'
+
+// colours for the largest providers; the rest share OTHERS_COLOR
+const PROVIDER_COLORS = [
+  '#2cbe8c',
+  '#5b9cf6',
+  '#a78bfa',
+  '#f472b6',
+  '#fbbf24',
+  '#22d3ee',
+  '#fb923c',
+  '#94a3b8',
+]
+const OTHERS_COLOR = '#3a4750'
+const PROVIDER_LIMIT = 12
+const SIGNER_LIMIT = 9
 
 export default {
   components: {
-    Address,
-    missingblock,
-    DangerIcon,
+    BounceLoader,
     VFlag,
     CloudImage,
     Warning,
     TableIcon,
+    ChartIcon,
+    NodeIcon,
+    SearchIcon,
+    ArrowRight,
   },
   asyncData({ params }) {
     return { nodeId: params.nodeId }
@@ -381,143 +580,159 @@ export default {
       asgardVault: null,
       votes: [],
       loading: true,
-      isTestingMaintenance: false,
-      pieData: [],
-      columns: [
-        {
-          label: 'Address',
-          field: 'bond_address',
-          sortable: true,
-          formatFn: (v) => this.addressFormatV2(v),
-          tdClass: 'mono',
-        },
-        {
-          label: 'Bond (RUNE)',
-          field: 'bond',
-          sortable: true,
-          type: 'number',
-          formatFn: (value) =>
-            this.$options.filters.number(value / 1e8, '0,0.00'),
-          tdClass: 'mono',
-        },
-        {
-          label: 'Percentage',
-          field: 'bondPercentage',
-          sortable: true,
-          type: 'number',
-          tdClass: 'mono',
-        },
-      ],
-      generalStatsDetails: [
-        {
-          name: 'Total Bond',
-        },
-        {
-          name: 'Providers Count',
-        },
-      ],
+      providerTab: 'bonded',
+      providerSearch: '',
+      showAllProviders: false,
+      providerLimit: PROVIDER_LIMIT,
+      showAllSigners: false,
+      signerLimit: SIGNER_LIMIT,
     }
   },
   head: {
     title: 'THORChain Network Explorer | Node',
   },
   computed: {
-    ...mapGetters(['getChainsHeight']),
-    nodeMetrics() {
+    ...mapGetters({
+      getChainsHeight: 'getChainsHeight',
+      runePrice: 'getRunePrice',
+    }),
+    totalBond() {
+      return this.node ? Number(this.node.total_bond || 0) / 1e8 : 0
+    },
+    currentReward() {
+      return this.node ? Number(this.node.current_award || 0) / 1e8 : 0
+    },
+    operatorFee() {
+      const fee = this.node?.bond_providers?.node_operator_fee
+      return fee == null ? null : Number(fee) / 1e4
+    },
+    statusClass() {
+      const s = this.node?.status
+      return {
+        active: s === 'Active',
+        standby: s === 'Standby' || s === 'Ready',
+        disabled: s === 'Disabled',
+        whitelisted: s === 'Whitelisted',
+      }
+    },
+    hostName() {
+      const isp = this.node?.isp || ''
+      const short = isp
+        .replace(
+          /[,.]?\s*\b(online|gmbh|llc|inc|ltd|limited|corporation|corp|co|b\.?v|ag|sas|s\.?a|ou|oü)\b\.?/gi,
+          ''
+        )
+        .trim()
+      return short || isp
+    },
+    vaultAddress() {
+      return (
+        this.asgardVault?.addresses?.find((a) => a.chain === 'THOR')?.address ||
+        this.node?.vaultMembership ||
+        this.node?.pub_key_set?.secp256k1 ||
+        null
+      )
+    },
+    // every whitelisted provider, largest bond first, with display fields
+    providers() {
+      const list = this.node?.bond_providers?.providers || []
+      const totalBond =
+        Number(this.node?.total_bond) ||
+        list.reduce((sum, p) => sum + Number(p.bond), 0)
+      const operator = this.node?.node_operator_address
+
+      return [...list]
+        .map((p) => ({ ...p, bond: Number(p.bond) || 0 }))
+        .sort((a, b) => b.bond - a.bond)
+        .map((p, i) => {
+          const bonded = p.bond > 0
+          return {
+            ...p,
+            rank: bonded ? i + 1 : null,
+            share: totalBond && bonded ? p.bond / totalBond : 0,
+            color: bonded ? PROVIDER_COLORS[i] || OTHERS_COLOR : OTHERS_COLOR,
+            isOperator: p.bond_address === operator,
+            yield: providerYield(p),
+            rewards: this.rewardsLabel(p, bonded),
+          }
+        })
+    },
+    bondedProviders() {
+      return this.providers.filter((p) => p.bond > 0)
+    },
+    paidOutProviders() {
+      return this.providers.filter((p) => p.yield.rate > 0)
+    },
+    operatorRow() {
+      return this.providers.find((p) => p.isOperator) || null
+    },
+    maxShare() {
+      return Math.max(0, ...this.providers.map((p) => p.share))
+    },
+    top5Share() {
+      return this.bondedProviders
+        .slice(0, 5)
+        .reduce((sum, p) => sum + p.share, 0)
+    },
+    composition() {
+      const bonded = this.bondedProviders
+      const top = bonded.slice(0, PROVIDER_COLORS.length).map((p) => ({
+        key: p.bond_address,
+        label: `…${p.bond_address.slice(-6)}`,
+        bond: p.bond / 1e8,
+        share: p.share,
+        color: p.color,
+      }))
+      const rest = bonded.slice(PROVIDER_COLORS.length)
+      if (rest.length) {
+        top.push({
+          key: 'others',
+          label: `Others · ${rest.length}`,
+          bond: rest.reduce((s, p) => s + p.bond / 1e8, 0),
+          share: rest.reduce((s, p) => s + p.share, 0),
+          color: OTHERS_COLOR,
+        })
+      }
+      return top
+    },
+    providerTabs() {
       return [
         {
-          title: '',
-          rowStart: 1,
-          colSpan: 1,
-          items: [
-            {
-              name: 'Version',
-              value: this.node ? this.node.version : null,
-            },
-            {
-              name: 'Age',
-              value: this.node && this.node.age ? this.node.age.number : null,
-              valueSlot: 'age',
-            },
-            {
-              name: 'Status',
-              value: this.node ? this.node.status : null,
-              valueSlot: 'status',
-            },
-            {
-              name: 'Total Bond',
-              value: this.node ? this.node.total_bond / 10 ** 8 : 0,
-              filter: (v) => this.formatRune(v, '0,0.00a'),
-              usdValue: true,
-            },
-            {
-              name: 'Current Reward',
-              value: this.node ? this.node.current_award / 10 ** 8 : 0,
-              filter: (v) => this.formatRune(v, '0,0.00a'),
-              usdValue: true,
-            },
-            {
-              name: 'Slash Points',
-              value: this.node ? this.node.slash_points : null,
-            },
-            {
-              name: 'Vault',
-              value: (() => {
-                let vaultAddress = this.asgardVault?.addresses?.find(
-                  (a) => a.chain === 'THOR'
-                )?.address
-                if (!vaultAddress && this.node?.vaultMembership) {
-                  vaultAddress = this.node.vaultMembership
-                }
-                if (!vaultAddress && this.node?.pub_key_set?.secp256k1) {
-                  vaultAddress = this.node.pub_key_set.secp256k1
-                }
-                return vaultAddress
-              })(),
-              valueSlot: 'vaultHash',
-            },
-          ],
+          value: 'bonded',
+          label: 'Bonded',
+          count: this.bondedProviders.length,
         },
+        {
+          value: 'paid',
+          label: 'Paid out',
+          count: this.paidOutProviders.length,
+        },
+        { value: 'all', label: 'All', count: this.providers.length },
       ]
     },
-    providerInfo() {
-      return [
-        {
-          title: '',
-          rowStart: 1,
-          colSpan: 1,
-          items: [
-            {
-              name: 'Fee',
-              value:
-                this.node && this.node.bond_providers
-                  ? this.node.bond_providers.node_operator_fee / 1e4
-                  : null,
-              filter: (v) => `${this.$options.filters.percent(v, 2)}`,
-              type: 'percentage',
-            },
-            {
-              name: 'Operator',
-              value: this.node ? this.node.node_operator_address : null,
-              valueSlot: 'operator',
-            },
-            {
-              name: 'APR',
-              value: this.node ? this.node.apy : null,
-              filter: (v) => `${this.$options.filters.percent(v, 2)}`,
-            },
-          ],
-        },
-      ]
+    filteredProviders() {
+      const list =
+        this.providerTab === 'bonded'
+          ? this.bondedProviders
+          : this.providerTab === 'paid'
+            ? this.paidOutProviders
+            : this.providers
+      const q = this.providerSearch.toLowerCase()
+      return q
+        ? list.filter((p) => p.bond_address.toLowerCase().includes(q))
+        : list
+    },
+    visibleProviders() {
+      return this.showAllProviders
+        ? this.filteredProviders
+        : this.filteredProviders.slice(0, PROVIDER_LIMIT)
+    },
+    visibleSigners() {
+      const list = this.node?.signer_membership || []
+      return this.showAllSigners ? list : list.slice(0, SIGNER_LIMIT)
     },
     filteredVotes() {
-      if (
-        !this.votes ||
-        !this.votes.length ||
-        !this.node ||
-        !this.node.node_address
-      )
-        return []
+      if (!this.votes?.length || !this.node?.node_address) return []
 
       const nodeAddress = this.node.node_address
       const matchedVotes = []
@@ -535,33 +750,6 @@ export default {
 
       return matchedVotes
     },
-    providersTableData() {
-      if (
-        !this.node ||
-        !this.node.bond_providers ||
-        !this.node.bond_providers.providers ||
-        !this.node.bond_providers.providers.length
-      )
-        return []
-
-      const totalBond =
-        this.node.total_bond ??
-        this.node.bond_providers.providers.reduce((sum, p) => sum + p.bond, 0)
-
-      return this.node.bond_providers.providers.map((p) => ({
-        ...p,
-        bondPercentage: p.bond / totalBond,
-      }))
-    },
-    providersStats() {
-      const providers = this.providersTableData
-      const count = providers.length
-      const totalBond = providers.reduce((sum, p) => sum + p.bond, 0)
-      return {
-        count,
-        totalBond,
-      }
-    },
     chainLags() {
       if (!this.node || (!this.node.scanner && !this.node.behind)) return []
 
@@ -571,32 +759,65 @@ export default {
           (chain) => chain !== 'THOR'
         )
       } else if (this.node.behind) {
-        chains = Object.keys(this.node.behind)
+        chains = Object.keys(this.node.behind).filter((c) => c !== 'THOR')
       }
 
-      return chains.sort().map((chain) => ({
-        name: chain,
-        lag:
+      return chains.map((chain) => {
+        const lag =
           this.node.behind && this.node.behind[chain] !== undefined
             ? this.node.behind[chain]
-            : this.node.scanner &&
-                this.node.scanner[chain] &&
-                this.node.scanner[chain].height_lag !== undefined
-              ? this.node.scanner[chain].height_lag
-              : null,
-      }))
+            : (this.node.scanner?.[chain]?.height_lag ?? null)
+        const healthy = this.node.healthy?.[chain]
+        return { name: chain, lag, healthy }
+      })
+    },
+    behindCount() {
+      return this.chainLags.filter((c) => Number(c.lag) > 0).length
+    },
+    // most behind first; bars are relative to the chain furthest behind
+    sortedChainLags() {
+      const lagOf = (c) => (Number(c.lag) > 0 ? Number(c.lag) : 0)
+      const max = Math.max(0, ...this.chainLags.map(lagOf))
+      return [...this.chainLags]
+        .sort((a, b) => lagOf(b) - lagOf(a) || a.name.localeCompare(b.name))
+        .map((c) => {
+          const lag = c.lag === '' || c.lag == null ? null : Number(c.lag)
+          let text = 'OK'
+          let level = 'ok'
+          let tooltip = ''
+          if (lag == null || Number.isNaN(lag)) {
+            text = '-'
+            level = 'none'
+          } else if (lag < 0) {
+            text = 'Disabled'
+            level = 'bad'
+          } else if (lag > 0) {
+            text = `-${this.$options.filters.number(lag, lag >= 10000 ? '0.0a' : '0,0')} ${lag === 1 ? 'block' : 'blocks'}`
+            level =
+              c.healthy === false || lag >= 200
+                ? 'bad'
+                : lag >= 20
+                  ? 'warn'
+                  : 'minor'
+            tooltip = `${this.$options.filters.number(lag, '0,0')} blocks behind${c.healthy === false ? ' · unhealthy' : ''}`
+          }
+          return {
+            ...c,
+            text,
+            level,
+            tooltip,
+            // keep a sliver visible for small lags
+            barPct: lag > 0 && max ? Math.max(2, (lag / max) * 100) : 0,
+          }
+        })
     },
     hasHealthData() {
+      const n = this.node
       return (
-        (this.node &&
-          this.node.missing_blocks !== null &&
-          this.node.missing_blocks !== undefined) ||
-        (this.node &&
-          this.node.rpcHealth !== null &&
-          this.node.rpcHealth !== undefined) ||
-        (this.node &&
-          this.node.bifrostHealth !== null &&
-          this.node.bifrostHealth !== undefined)
+        !!n &&
+        (n.missing_blocks != null ||
+          n.rpcHealth != null ||
+          n.bifrostHealth != null)
       )
     },
     isJailed() {
@@ -630,12 +851,7 @@ export default {
       return `Reason: ${reason}`
     },
     isRequestedToLeave() {
-      if (!this.node) {
-        return false
-      }
-
-      const result = this.node.requested_to_leave === true
-      return result
+      return !!this.node && this.node.requested_to_leave === true
     },
     maintenanceStatus() {
       return this.node && this.node.maintenance
@@ -662,20 +878,7 @@ export default {
             console.warn('Unexpected API response structure, using fallback')
             throw new Error('Invalid response structure')
           }
-
-          if (
-            this.node &&
-            (this.node.countryCode || this.node.regionName || this.node.city)
-          ) {
-            this.node.location = {
-              code: this.node.countryCode,
-              region: this.node.regionName,
-              city: this.node.city,
-            }
-          }
-
-          this.createProvidersPieData()
-          this.updateStatsDetails()
+          this.setLocation()
         } else {
           throw new Error('Empty or invalid response')
         }
@@ -683,27 +886,16 @@ export default {
       .catch((error) => {
         console.error('New API failed, falling back to old APIs:', error)
 
-        Promise.all([
+        return Promise.all([
           this.$api.getNode(this.nodeId),
           this.$api.getAsgard(),
           this.$api.getVotes(),
         ])
           .then(([nodeRes, asgardRes, votesRes]) => {
             this.node = nodeRes.data
-            if (
-              this.node &&
-              (this.node.countryCode || this.node.regionName || this.node.city)
-            ) {
-              this.node.location = {
-                code: this.node.countryCode,
-                region: this.node.regionName,
-                city: this.node.city,
-              }
-            }
+            this.setLocation()
             this.votes = votesRes.data
             this.findAsgardVault(asgardRes.data)
-            this.createProvidersPieData()
-            this.updateStatsDetails()
           })
           .catch((fallbackError) => {
             console.error('Fallback APIs also failed:', fallbackError)
@@ -714,6 +906,16 @@ export default {
       })
   },
   methods: {
+    setLocation() {
+      const n = this.node
+      if (n && (n.countryCode || n.regionName || n.city)) {
+        this.$set(n, 'location', {
+          code: n.countryCode,
+          region: n.regionName,
+          city: n.city,
+        })
+      }
+    },
     findAsgardVault(asgardList) {
       if (!this.node || !this.node.signer_membership) {
         return
@@ -729,75 +931,64 @@ export default {
         }
       }
     },
-    updateStatsDetails() {
-      this.generalStatsDetails = [
-        {
-          name: 'Total Bond',
-          value: `${this.$options.filters.number(this.node.total_bond / 1e8, '0.00a')} ${this.runeCur()}`,
-        },
-        {
-          name: 'Providers Count',
-          value: `${this.$options.filters.number(this.providersStats.count, '0.00a')}`,
-        },
-      ]
+    setProviderTab(tab) {
+      this.providerTab = tab
+      this.showAllProviders = false
+    },
+    // what happens to a provider's churn reward (bond yield, BONDYIELD memo)
+    rewardsLabel(provider, bonded) {
+      if (!bonded) {
+        return {
+          kind: 'idle',
+          label: 'Not bonded',
+          tooltip: 'Whitelisted, no bond',
+        }
+      }
+      const y = providerYield(provider)
+      if (!(y.rate > 0)) {
+        return {
+          kind: 'compound',
+          label: 'Compounding',
+          tooltip: 'Churn rewards are rebonded',
+        }
+      }
+      const pct = `${+(y.rate * 100).toFixed(2)}%`
+      const where = y.toOther ? ` to ${y.target}` : " to the provider's wallet"
+      return {
+        kind: 'wallet',
+        label: `${pct} to ${y.toOther ? (y.targetIsName ? y.target : this.short(y.target, 6, 4)) : 'wallet'}`,
+        tooltip:
+          y.rate >= 1
+            ? `Every churn reward is paid out${where}`
+            : `${pct} of each churn reward is paid out${where}, the rest is rebonded`,
+      }
+    },
+    // thor1nyq6…gejnlg
+    short(addr, head = 6, tail = 6) {
+      if (!addr || addr.length <= head + tail + 1) return addr
+      return `${addr.slice(0, head)}…${addr.slice(-tail)}`
+    },
+    sharePct(v, digits = 1) {
+      const min = 10 ** -(digits + 2)
+      return v > 0 && v < min
+        ? `<${(min * 100).toFixed(digits)}%`
+        : this.ratePct(v, digits)
+    },
+    // bond in 1e8 units; the number filter gives NaN below 1e-6
+    runeAmt(e8) {
+      return (Number(e8) / 1e8 || 0).toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+    },
+    usd(v) {
+      return `$${this.$options.filters.number(v, v < 1000 ? '0,0' : '0.0a').toUpperCase()}`
+    },
+    ratePct(v, digits = 2) {
+      return `${(Number(v || 0) * 100).toFixed(digits)}%`
     },
     formatVoteDate(date) {
       return moment(date).format('MM/DD/YYYY HH:mm:ss')
-    },
-    createProvidersPieData() {
-      if (
-        !this.node ||
-        !this.node.bond_providers ||
-        !this.node.bond_providers.providers ||
-        !this.node.bond_providers.providers.length
-      )
-        return
-
-      const sorted = [...this.node.bond_providers.providers].sort(
-        (a, b) => b.bond - a.bond
-      )
-
-      const topProviders = sorted.slice(0, 10).map((p) => ({
-        name: this.addressFormatV2(p.bond_address),
-        value: p.bond / 1e8,
-      }))
-
-      const others = sorted.slice(10)
-      const othersValue = others.reduce((sum, p) => sum + p.bond / 1e8, 0)
-
-      this.pieData = [
-        ...topProviders,
-        ...(othersValue > 0
-          ? [
-              {
-                name: 'Others',
-                value: othersValue,
-              },
-            ]
-          : []),
-      ]
-    },
-    formatter(param) {
-      const total = this.pieData.reduce((sum, item) => sum + item.value, 0)
-      const percent = this.$options.filters.percent(param.value / total, 2)
-      const formattedRune = this.$options.filters.number(param.value, '0,0.00')
-
-      return `
-    <div class="tooltip-header">
-      <div class="data-color" style="background-color: ${param.color}"></div>
-      ${param.name.length > 30 ? this.addressFormatV2(param.name) : param.name}
-    </div>
-    <div class="tooltip-body">
-      <span>
-        <span>Bond:</span>
-        <b>${formattedRune} RUNE</b>
-      </span>
-      <span>
-        <span>Percentage:</span>
-        <b>${percent}</b>
-      </span>
-    </div>
-  `
     },
     getHealthText(health) {
       if (health === true) return 'OK'
@@ -817,9 +1008,6 @@ export default {
       }
       return ''
     },
-    getHealthStyle(health) {
-      return {}
-    },
     getRPCUrl() {
       if (!this.node || !this.node.ip_address) return null
       return `http://${this.node.ip_address}:27147/health?`
@@ -833,65 +1021,747 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-.node-container {
+// Tints of the text colour, not --active-bg-color: that one equals
+// --border-color in the dark and light themes, so borders and bar tracks
+// vanish on top of it.
+$row-hover-bg: color-mix(in srgb, var(--sec-font-color) 4%, transparent);
+$track-bg: color-mix(in srgb, var(--sec-font-color) 12%, transparent);
+$chip-bg: color-mix(in srgb, var(--sec-font-color) 9%, transparent);
+
+.node-page {
+  gap: $space-16 !important;
+}
+
+.mono {
+  font-variant-numeric: tabular-nums;
+}
+.dim {
+  color: var(--font-color);
+}
+.small {
+  font-size: 0.8rem;
+}
+.strong {
+  color: var(--sec-font-color);
+  font-weight: 600;
+}
+.pos {
+  color: var(--primary-color) !important;
+}
+.primary {
+  color: var(--primary-color);
+}
+.dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.sq {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+.empty {
+  text-align: center;
+  color: var(--font-color);
+  padding: $space-24 !important;
+}
+
+.np-crumbs {
   display: flex;
-  flex-direction: row;
-  align-items: center;
   gap: $space-8;
-  flex-wrap: wrap;
+  font-size: 0.875rem;
+  color: var(--sec-font-color);
+  margin: $space-0 $space-8;
+}
 
-  .node-info {
+// cards
+.np-card {
+  border: 1px solid var(--border-color);
+  border-radius: $radius-lg;
+  background-color: var(--card-bg-color);
+  margin: $space-0 $space-8;
+  overflow: hidden;
+  min-width: 0;
+
+  &__head {
     display: flex;
-    flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
-    background-color: var(--card-bg-color);
-    color: var(--sec-font-color);
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    padding: $space-10;
-    max-width: 46px;
-    justify-content: center;
+    justify-content: space-between;
+    gap: $space-12;
+    padding: $space-16 $space-20;
 
-    .node-icon {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      height: 1rem;
+    &--line {
+      border-bottom: 1px solid var(--border-color);
     }
   }
-
-  .node-table-link {
+  &__title {
+    font-weight: 600;
+    font-size: 1.05rem;
+    color: var(--sec-font-color);
+  }
+  &__foot {
     display: flex;
     align-items: center;
-    gap: $space-8;
-    background-color: var(--card-bg-color);
-    color: var(--sec-font-color);
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    padding: $space-10 $space-12;
-    font-size: 0.875rem;
-    line-height: 1rem;
-    text-decoration: none;
-    white-space: nowrap;
-
-    &:hover {
-      color: var(--primary-color);
-      border-color: var(--primary-color);
-    }
-
-    &__icon {
-      width: 1rem;
-      height: 1rem;
-      fill: currentColor;
-    }
+    justify-content: space-between;
+    gap: $space-12;
+    padding: $space-12 $space-20;
+    border-top: 1px solid var(--border-color);
+  }
+}
+.np-pad {
+  padding: $space-0 $space-20 $space-16;
+}
+.np-pad-top {
+  padding: $space-16 $space-20;
+  display: flex;
+  flex-direction: column;
+  gap: $space-12;
+  align-items: flex-start;
+  .kv {
+    width: 100%;
   }
 }
 
+.np-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-8;
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-md;
+  color: var(--sec-font-color);
+  padding: $space-10 $space-14;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+  }
+  &--sm {
+    padding: $space-6 $space-10;
+    font-weight: 500;
+  }
+  &__icon {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+  }
+}
+
+// hero
+.np-hero {
+  padding: $space-20;
+
+  &__top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: $space-16;
+    margin-bottom: $space-20;
+  }
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $space-8;
+    align-items: stretch;
+  }
+}
+.np-id {
+  display: flex;
+  align-items: center;
+  gap: $space-14;
+  min-width: 0;
+
+  &__text {
+    min-width: 0;
+  }
+  &__row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: $space-8;
+  }
+  &__name {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--sec-font-color);
+  }
+  &__addr {
+    display: flex;
+    align-items: center;
+    gap: $space-8;
+    font-size: 0.8rem;
+    margin-top: $space-8;
+    min-width: 0;
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+.np-avatar {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: $radius-md;
+  border: 1px solid color-mix(in srgb, var(--primary-color) 50%, transparent);
+  background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+
+  svg {
+    width: 22px;
+    height: 22px;
+    fill: var(--primary-color);
+  }
+}
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-6;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: $space-2 $space-8;
+  border-radius: 999px;
+  color: var(--font-color);
+  background: $chip-bg;
+  cursor: default;
+
+  &.active {
+    color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+  }
+  &.standby {
+    color: var(--warning-color);
+    background: color-mix(in srgb, var(--warning-color) 14%, transparent);
+  }
+  &.disabled {
+    color: var(--red);
+    background: color-mix(in srgb, var(--red) 14%, transparent);
+  }
+  &.whitelisted {
+    color: var(--sec-font-color);
+  }
+}
+.np-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-6;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-md;
+  padding: $space-2 $space-8;
+  font-size: 0.8rem;
+  color: var(--sec-font-color);
+  white-space: nowrap;
+
+  &__flag ::v-deep img {
+    width: 16px;
+    height: auto;
+    display: block;
+  }
+  &__cloud ::v-deep {
+    .asset-icon,
+    .asset-image {
+      width: 14px;
+      height: 14px;
+    }
+  }
+}
+.np-operator-chip {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-md;
+  padding: $space-6 $space-12;
+  font-size: 0.75rem;
+  text-decoration: none;
+
+  .mono {
+    color: var(--primary-color);
+    font-size: 0.85rem;
+  }
+  &:hover {
+    border-color: var(--primary-color);
+  }
+}
+.np-loading {
+  display: grid;
+  place-items: center;
+  padding: $space-24;
+}
+
+.np-stats {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border: 1px solid var(--border-color);
+  border-radius: $radius-md;
+
+  @media (max-width: 1200px) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  @media (max-width: 600px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.np-stat {
+  padding: $space-14 $space-16;
+  border-right: 1px solid var(--border-color);
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: -1px;
+  min-width: 0;
+
+  &:last-child {
+    border-right: none;
+  }
+  &__label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--font-color);
+  }
+  &__value {
+    font-size: 1.3rem;
+    font-weight: 600;
+    color: var(--sec-font-color);
+    margin: $space-8 $space-0 $space-4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    @media (max-width: 639px) {
+      font-size: clamp(0.9rem, 4vw, 1.2rem);
+    }
+  }
+  &__of {
+    font-size: 0.85rem;
+    color: var(--font-color);
+  }
+  &__sub {
+    font-size: 0.78rem;
+    color: var(--font-color);
+  }
+}
+
+// layout
+.np-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: $space-16;
+
+  @media (min-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr) 360px;
+    align-items: start;
+  }
+}
+.np-main,
+.np-side {
+  display: flex;
+  flex-direction: column;
+  gap: $space-16;
+  min-width: 0;
+}
+
+// bond composition
+.comp-bar {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: $track-bg;
+
+  &__seg {
+    min-width: 2px;
+    height: 100%;
+    &:hover {
+      filter: brightness(1.2);
+    }
+  }
+}
+.comp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-8 $space-16;
+  margin-top: $space-12;
+  font-size: 0.78rem;
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: $space-6;
+  }
+  b {
+    color: var(--sec-font-color);
+  }
+}
+
+// providers
+.np-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-8;
+  align-items: center;
+}
+.np-tabs {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-md;
+
+  button {
+    appearance: none;
+    border: 0;
+    border-radius: $radius-sm;
+    padding: $space-6 $space-10;
+    background: transparent;
+    color: var(--sec-font-color);
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    span {
+      color: var(--font-color);
+      font-weight: 500;
+    }
+    &.active {
+      background: $chip-bg;
+    }
+    &:focus-visible {
+      outline: 2px solid var(--primary-color);
+    }
+  }
+}
+.np-search {
+  display: flex;
+  align-items: center;
+  gap: $space-8;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-md;
+  padding: $space-8 $space-12;
+  min-width: 200px;
+
+  &__icon {
+    width: 13px;
+    height: 13px;
+    fill: var(--font-color);
+    flex-shrink: 0;
+  }
+  input {
+    background: transparent;
+    border: 0;
+    outline: none;
+    padding: 0;
+    margin: 0;
+    height: auto;
+    min-height: 0;
+    box-shadow: none;
+    color: var(--sec-font-color);
+    font: inherit;
+    font-size: 0.85rem;
+    width: 100%;
+  }
+  &:focus-within {
+    border-color: var(--primary-color);
+  }
+}
+.np-table-wrap {
+  overflow-x: auto;
+}
+.np-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+
+  th {
+    text-align: left;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--font-color);
+    padding: $space-10 $space-12;
+    border-top: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
+    white-space: nowrap;
+  }
+  td {
+    padding: $space-8 $space-12;
+    border-bottom: 1px solid var(--border-color);
+    white-space: nowrap;
+    color: var(--sec-font-color);
+  }
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+  tbody tr:hover td {
+    background: $row-hover-bg;
+  }
+  .num {
+    text-align: center;
+    width: 3rem;
+  }
+  .right {
+    text-align: right;
+  }
+  th:first-child,
+  td:first-child {
+    padding-left: $space-20;
+  }
+  th:last-child,
+  td:last-child {
+    padding-right: $space-20;
+  }
+}
+.provider-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-8;
+
+  a {
+    color: var(--primary-color);
+    text-decoration: none;
+  }
+}
+.op-badge {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 1px $space-6;
+  border-radius: $radius-sm;
+  color: var(--primary-color);
+  background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+}
+.share-cell {
+  display: flex;
+  align-items: center;
+  gap: $space-8;
+  font-size: 0.8rem;
+}
+.share-bar {
+  width: 90px;
+  height: 4px;
+  border-radius: 999px;
+  background: $track-bg;
+  overflow: hidden;
+  div {
+    height: 100%;
+    border-radius: 999px;
+  }
+}
+.rw-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px $space-8;
+  border-radius: $radius-sm;
+  cursor: default;
+
+  &.compound {
+    color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+  }
+  &.wallet {
+    color: #5b9cf6;
+    background: color-mix(in srgb, #5b9cf6 16%, transparent);
+  }
+  &.idle {
+    color: var(--font-color);
+    background: $chip-bg;
+  }
+}
+
+// chain sync
+.sync-pill {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 2px $space-8;
+  border-radius: 999px;
+  color: var(--warning-color);
+  background: color-mix(in srgb, var(--warning-color) 14%, transparent);
+
+  &.ok {
+    color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+  }
+}
+.sync-list {
+  padding: $space-4 $space-20;
+}
+.sync-row {
+  display: grid;
+  grid-template-columns: 3.5rem 1fr auto;
+  align-items: center;
+  gap: $space-12;
+  padding: $space-8 $space-0;
+  border-bottom: 1px solid var(--divider-color);
+  font-size: 0.8rem;
+
+  &:last-child {
+    border-bottom: none;
+  }
+  &__name {
+    font-weight: 700;
+    color: var(--sec-font-color);
+  }
+  &__bar {
+    height: 4px;
+    border-radius: 999px;
+    background: $track-bg;
+    overflow: hidden;
+    div {
+      height: 100%;
+      border-radius: 999px;
+      &.bad {
+        background: #f87171;
+      }
+      &.warn {
+        background: #fbbf24;
+      }
+      &.minor {
+        background: var(--font-color);
+      }
+    }
+  }
+  &__val {
+    text-align: right;
+    min-width: 5.5rem;
+    font-weight: 600;
+    &.ok {
+      color: var(--primary-color);
+    }
+    &.bad {
+      color: #f87171;
+    }
+    &.warn {
+      color: #fbbf24;
+    }
+    &.minor,
+    &.none {
+      color: var(--sec-font-color);
+    }
+  }
+}
+.sync-checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-6;
+  padding: $space-12 $space-20 $space-16;
+  border-top: 1px solid var(--border-color);
+  font-size: 0.8rem;
+}
+.check-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 2px $space-8;
+  border-radius: $radius-sm;
+  color: var(--primary-color);
+  background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+  text-decoration: none;
+
+  &.bad {
+    color: #f87171;
+    background: color-mix(in srgb, #f87171 14%, transparent);
+  }
+}
+a.check-badge:hover {
+  text-decoration: underline;
+}
+
+// operator / vault
+.kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: $space-12;
+  padding: $space-16 $space-20;
+}
+.kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: $space-12;
+  font-size: 0.9rem;
+  color: var(--sec-font-color);
+}
+.np-link {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-6;
+  font-size: 0.875rem;
+  margin-top: $space-4;
+  text-decoration: none;
+
+  &__icon {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+  }
+}
+.vault-id {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-6;
+}
+.key-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: $space-6;
+  width: 100%;
+}
+.key-chip {
+  text-align: center;
+  font-size: 0.75rem;
+  padding: $space-4;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-sm;
+  color: var(--font-color);
+  cursor: default;
+}
+
+// votes
+.np-votes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: $space-8;
+  padding: $space-0 $space-20 $space-16;
+}
+.np-vote {
+  display: flex;
+  flex-direction: column;
+  gap: $space-4;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-md;
+  padding: $space-10 $space-12;
+  word-break: break-all;
+
+  .small {
+    display: flex;
+    gap: $space-6;
+  }
+}
+
+// banners
 .maintenance-banner {
   background-color: rgba(246, 198, 122, 0.2);
   border: 2px solid #f9b343;
   border-radius: 0.5rem;
-  margin-bottom: $space-16;
+  margin: $space-0 $space-8;
   padding: 10px 15px;
 
   .maintenance-content {
@@ -904,294 +1774,11 @@ export default {
       width: 24px;
       height: 24px;
       fill: #f9a51e;
-      display: flex;
-      align-items: center;
       flex-shrink: 0;
     }
-
     .maintenance-text {
       font-weight: 600;
       font-size: 14px;
-    }
-  }
-}
-
-.node-overview {
-  display: flex;
-  flex-direction: row;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-
-  @include lg {
-    flex-wrap: nowrap;
-  }
-}
-
-.status-bubble {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0.5rem 1rem;
-  border-radius: $radius-lg;
-  font-weight: 600;
-  font-size: 0.875rem;
-  background-color: var(--primary-color);
-  color: white;
-
-  &.yellow {
-    background-color: #ffc107;
-    color: #000;
-  }
-
-  &.danger {
-    background-color: #dc3545;
-    color: white;
-  }
-
-  &.white {
-    background-color: #f8f9fa;
-    color: #000;
-    border: 1px solid var(--border-color);
-  }
-}
-
-.vault-address-inline {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.vault-wrapper {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-}
-
-.bond-info {
-  margin-bottom: 1rem;
-  font-size: 14px;
-  color: var(--sec-font-color);
-  display: flex;
-  justify-content: space-between;
-
-  b {
-    color: var(--font-color);
-    margin-right: 4px;
-  }
-}
-
-.votes-container {
-  display: flex;
-  flex-direction: row;
-  overflow: auto;
-  padding-bottom: 8px;
-  margin-bottom: 8px;
-  gap: 8px;
-  margin: 0 10px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-color) var(--bg-color);
-  min-width: 1rem;
-
-  .vote-card {
-    flex: 0 0 auto;
-    max-width: 18rem;
-    word-break: break-all;
-  }
-
-  .vote-details {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-
-    .vote-row {
-      display: flex;
-      align-items: flex-start;
-      align-items: center;
-    }
-
-    .vote-label {
-      color: var(--sec-font-color);
-      margin-right: 0.5rem;
-    }
-
-    .vote-value {
-      font-weight: bold;
-      color: var(--sec-font-color);
-    }
-  }
-}
-
-.node-header {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  background-color: var(--card-bg-color);
-  color: var(--sec-font-color);
-  border: 1px solid var(--border-color);
-  border-radius: $radius-lg;
-  padding: $space-10;
-}
-
-.node-id {
-  color: var(--primary-color);
-  padding-left: $space-8;
-  word-wrap: break-word;
-  word-break: break-all;
-  white-space: normal;
-}
-
-.cards-node {
-  display: flex;
-  width: 100%;
-  flex-direction: column;
-  gap: $space-10;
-}
-
-@include md {
-  .cards-node {
-    flex-direction: row;
-  }
-}
-
-.providers-container {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 10px;
-  align-items: center;
-
-  .providers {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-
-    b {
-      color: var(--sec-font-color);
-    }
-  }
-}
-
-.chain-status-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: center;
-  justify-content: flex-start;
-  padding: 0.5rem 0;
-  max-width: 50rem;
-
-  .chain-status-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    min-width: 60px;
-    gap: 0.25rem;
-
-    .chain-header {
-      font-size: 0.75rem;
-      font-weight: 600;
-      color: var(--sec-font-color);
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      line-height: 1;
-      display: flex;
-      align-items: center;
-      gap: 0.25rem;
-
-      .chain-icon {
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-
-        &.missing {
-          fill: var(--sec-font-color);
-        }
-      }
-    }
-
-    .chain-status-value {
-      font-size: 0.875rem;
-      font-weight: 600;
-      line-height: 1.2;
-      padding: 0.125rem 0.25rem;
-      border-radius: 3px;
-      min-height: 1.2rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-
-      .version {
-        color: #4caf50;
-        font-weight: 600;
-      }
-
-      .number {
-        color: #ff9800;
-        font-weight: 600;
-      }
-
-      .table-icon {
-        width: 16px;
-        height: 16px;
-      }
-
-      .clickable {
-        cursor: pointer;
-      }
-
-      .hoverable:hover {
-        text-decoration: underline !important;
-      }
-
-      .bad-link {
-        color: #f44336 !important;
-      }
-
-      &.chain-ok,
-      &.health-ok {
-        color: #4caf50;
-      }
-
-      &.chain-warning,
-      &.health-warning {
-        color: #ff9800;
-      }
-
-      &.chain-error,
-      &.health-error {
-        color: #f44336;
-      }
-
-      .status-link {
-        color: inherit;
-        text-decoration: none;
-        font-weight: inherit;
-
-        &:hover {
-          text-decoration: underline;
-        }
-
-        &.health-ok {
-          color: #4caf50;
-        }
-
-        &.health-warning {
-          color: #ff9800;
-        }
-
-        &.health-error {
-          color: #f44336;
-        }
-      }
-    }
-  }
-
-  @media (max-width: 768px) {
-    justify-content: center;
-
-    .chain-status-item {
-      min-width: 50px;
     }
   }
 }
@@ -1200,7 +1787,7 @@ export default {
   background: rgba(246, 122, 122, 0.2);
   border: 1px solid var(--red);
   border-radius: 0.5rem;
-  margin-bottom: $space-16;
+  margin: $space-0 $space-8;
   padding: 10px 15px;
 
   .jail-content {
@@ -1213,8 +1800,6 @@ export default {
       width: 24px;
       height: 24px;
       fill: var(--red);
-      display: flex;
-      align-items: center;
       flex-shrink: 0;
     }
 
@@ -1245,18 +1830,13 @@ export default {
       }
     }
   }
-
-  &:hover .jail-details {
-    background: rgba(197, 48, 48, 0.25);
-    transition: all 0.2s ease;
-  }
 }
 
 .leave-banner {
   background-color: rgba(122, 205, 246, 0.2);
   border: 2px solid var(--highlight);
   border-radius: 0.5rem;
-  margin-bottom: $space-16;
+  margin: $space-0 $space-8;
   padding: 10px 15px;
 
   .leave-content {
@@ -1269,11 +1849,8 @@ export default {
       width: 24px;
       height: 24px;
       fill: var(--highlight);
-      display: flex;
-      align-items: center;
       flex-shrink: 0;
     }
-
     .leave-text {
       font-weight: 600;
       font-size: 14px;

@@ -26,6 +26,8 @@ import {
   getStats,
   getPools,
   getDebugBlock,
+  getRuneHistory,
+  getNetworkChurns,
 } from './midgard.api'
 import {
   getRunePoolProviders,
@@ -151,6 +153,7 @@ import {
   getBlockHeight,
   getQuote,
   getChurn,
+  getBondChurns,
   getOutboundsDetail,
 } from './infra'
 import endpoints from './endpoints'
@@ -303,6 +306,9 @@ export default function ({ $axios }, inject) {
     getFlipTVL,
     getNetwork,
     getChurn,
+    getBondChurns,
+    getRuneHistory,
+    getNetworkChurns,
     getNode,
     getRunePrice,
     getDailySwap,

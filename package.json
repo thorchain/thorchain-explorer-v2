@@ -11,7 +11,8 @@
     "lint:js": "eslint --ext \".js,.vue\" --ignore-path .gitignore .",
     "lint": "eslint . --ext .vue,.js",
     "lint:fix": "eslint . --ext .vue,.js --fix",
-    "prettier": "prettier --write ."
+    "prettier": "prettier --write .",
+    "test": "node --test specs/*.test.mjs"
   },
   "dependencies": {
     "@dicebear/collection": "^9.2.2",

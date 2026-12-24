@@ -147,7 +147,7 @@
                 </template>
               </v-menu>
             </div>
-            <v-menu v-else>
+            <v-menu v-else popper-class="providers-popper">
               <div class="hoverable">
                 <nuxt-link class="clickable mono" target="_blank" :to="`/address/${props.row.operator}`"
                   :style="getHighlightStyle(props.row.address)">{{ props.row.operator.slice(-4) }}</nuxt-link>
@@ -158,9 +158,12 @@
               <template #popper>
                 <table class="provider-table">
                   <tr>
-                    <th style="text-align: left">Address</th>
+                    <th style="text-align: left">Address<NewBadge feature="bond-portfolio" tip="New: click the chart icon for an address's bond portfolio" /></th>
                     <th>Bond</th>
                     <th style="text-align: right">Share</th>
+                    <th v-if="hasYield(props.row.providers)" v-tooltip="yieldHelp" style="text-align: right">
+                      Bond Yield
+                    </th>
                   </tr>
                   <tr v-for="(p, i) in filterProviders(props.row.providers)" :key="i">
                     <td style="display: flex">
@@ -170,6 +173,10 @@
                         <external-icon class="asset-icon" />
                       </nuxt-link>
                       <copy :str-copy="p.bond_address" size="small" :hide-toast="true"></copy>
+                      <nuxt-link v-tooltip="'Bond portfolio'" class="bond-page-link" :to="`/bond/${p.bond_address}`"
+                        target="_blank" aria-label="Open bond portfolio">
+                        <chart-icon />
+                      </nuxt-link>
                     </td>
                     <td class="mono">
                       <RuneAsset height="0.7rem" :style="getHighlightStyle(props.row.address)" />
@@ -182,6 +189,13 @@
                         }}
                       </span>
                     </td>
+                    <td v-if="hasYield(props.row.providers)" class="mono" style="text-align: right">
+                      <span v-if="p.yield.rate > 0" v-tooltip="yieldTip(p)">
+                        {{ ratePct(p.yield.rate) }}
+                        <span v-if="p.yield.toOther" class="payout-to">→ {{ shortTarget(p.yield.target) }}</span>
+                      </span>
+                      <span v-else>-</span>
+                    </td>
                   </tr>
                 </table>
                 <hr />
@@ -189,6 +203,10 @@
                   <strong>Operator: </strong>
                   <span class="mono">{{ props.row.operator.slice(-4) }} -
                     {{ props.formattedRow['fee'] }}</span>
+                  <nuxt-link v-tooltip="'Bond portfolio'" class="bond-page-link" :to="`/bond/${props.row.operator}`"
+                    target="_blank" aria-label="Open operator bond portfolio">
+                    <chart-icon />
+                  </nuxt-link>
                 </div>
               </template>
             </v-menu>
@@ -341,9 +359,12 @@
         </div>
         <table class="modal-table">
           <tr>
-            <th style="text-align: left">Address</th>
+            <th style="text-align: left">Address<NewBadge feature="bond-portfolio" tip="New: click the chart icon for an address's bond portfolio" /></th>
             <th>Bond</th>
             <th style="text-align: right">Share</th>
+            <th v-if="hasYield(selectedRow.providers)" v-tooltip="yieldHelp" style="text-align: right">
+              Bond Yield
+            </th>
           </tr>
           <tr v-for="(p, i) in filterProviders(selectedRow.providers)" :key="i">
             <td style="display: flex">
@@ -352,6 +373,10 @@
                 <external-icon class="asset-icon" />
               </nuxt-link>
               <copy :str-copy="p.bond_address" size="small" :hide-toast="true"></copy>
+              <nuxt-link v-tooltip="'Bond portfolio'" class="bond-page-link" :to="`/bond/${p.bond_address}`"
+                target="_blank" aria-label="Open bond portfolio">
+                <chart-icon />
+              </nuxt-link>
             </td>
             <td class="mono">
               <RuneAsset height="0.7rem" :style="getHighlightStyle(selectedRow.address)" />
@@ -362,6 +387,13 @@
                 {{ (p.bond / 10 ** 8 / selectedRow.total_bond) | percent(2) }}
               </span>
             </td>
+            <td v-if="hasYield(selectedRow.providers)" class="mono" style="text-align: right">
+              <span v-if="p.yield.rate > 0" v-tooltip="yieldTip(p)">
+                {{ ratePct(p.yield.rate) }}
+                <span v-if="p.yield.toOther" class="payout-to">→ {{ shortTarget(p.yield.target) }}</span>
+              </span>
+              <span v-else>-</span>
+            </td>
           </tr>
         </table>
         <div class="footer-table">
@@ -371,6 +403,10 @@
               {{ selectedRow.operator.slice(-4) }}
             </nuxt-link>
             - {{ selectedRow.fee }}
+            <nuxt-link v-tooltip="'Bond portfolio'" class="bond-page-link" :to="`/bond/${selectedRow.operator}`"
+              target="_blank" aria-label="Open operator bond portfolio">
+              <chart-icon />
+            </nuxt-link>
           </span>
         </div>
       </div>
@@ -398,6 +434,8 @@ import HighlightList from '@/assets/images/highlight-list.svg?inline'
 import CrossIcon from '~/assets/images/cross.svg?inline'
 import NodeIcon from '~/assets/images/node.svg?inline'
 import missingblock from '~/assets/images/missingblock.svg?inline'
+import ChartIcon from '~/assets/images/chart.svg?inline'
+import { providerYield } from '~/utils/bondChurns'
 import stickyHeaderScrollSync from '~/mixins.js/stickyHeaderScrollSync'
 
 export default {
@@ -418,6 +456,7 @@ export default {
     VaultIcon,
     NodeIcon,
     missingblock,
+    ChartIcon,
   },
   mixins: [stickyHeaderScrollSync],
   props: [
@@ -431,6 +470,8 @@ export default {
   ],
   data() {
     return {
+      yieldHelp:
+        'Bond yield (BONDYIELD memo): share of the provider reward paid out at each churn instead of rebonded',
       favs: [],
       showModal: false,
       selectedRow: null,
@@ -619,12 +660,29 @@ export default {
       }
       return false
     },
+    // a provider on this node set a BONDYIELD payout rate
+    hasYield(arr) {
+      return (arr || []).some((p) => providerYield(p).rate > 0)
+    },
+    ratePct(v) {
+      return `${+(v * 100).toFixed(2)}%`
+    },
+    // THORNames as they are, addresses by their last characters
+    shortTarget(t) {
+      return t.length > 20 ? `…${t.slice(-4)}` : t
+    },
+    yieldTip(p) {
+      const to = p.yield.toOther
+        ? `${p.yield.targetIsName ? 'THORName ' : ''}${p.yield.target}`
+        : 'the provider wallet'
+      return `Bond yield: ${this.ratePct(p.yield.rate)} of each churn reward is paid to ${to}, the rest is rebonded`
+    },
     filterProviders(arr) {
       if (!arr) {
         return []
       }
       return orderBy(
-        arr?.map((a) => ({ ...a, bond: +a.bond })),
+        arr?.map((a) => ({ ...a, bond: +a.bond, yield: providerYield(a) })),
         ['bond'],
         ['desc']
       )
@@ -765,14 +823,20 @@ export default {
 }
 
 .provider-table {
-  td {
-    &:first-of-type {
-      padding-right: $space-16;
-    }
+  border-collapse: collapse;
 
-    &:last-of-type {
-      padding-left: $space-16;
+  th,
+  td {
+    white-space: nowrap;
+    padding: 0.2rem 0 0.2rem $space-16;
+
+    &:first-child {
+      padding-left: 0;
     }
+  }
+
+  th {
+    text-align: left;
   }
 }
 
@@ -781,6 +845,26 @@ export default {
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+
+.bond-page-link {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.3rem;
+
+  svg {
+    width: 0.8rem;
+    height: 0.8rem;
+    fill: var(--sec-font-color);
+  }
+
+  &:hover svg {
+    fill: var(--primary-color);
+  }
+}
+
+.payout-to {
+  opacity: 0.7;
 }
 
 .providers {
@@ -809,7 +893,8 @@ export default {
   border-radius: $radius-lg;
   text-align: left;
   color: var(--sec-font-color);
-  width: 300px;
+  min-width: 300px;
+  max-width: 95vw;
   max-height: 36rem;
   display: flex;
   flex-direction: column;
