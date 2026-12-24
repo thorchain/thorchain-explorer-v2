@@ -4,6 +4,9 @@
 // used it yet: opening the feature (or dismissing its banner) records it in
 // localStorage, and every badge and banner for it hides at once.
 //
+// `pinned: true` overrides both: the markers stay for everyone, with no dismiss
+// button, until the flag is removed.
+//
 // To launch a feature: add it here, put <NewBadge feature="<key>" /> next to
 // its entry points and call markFeatureSeen('<key>') where it is used.
 // Remove the entry (and the badges) once `until` has passed.
@@ -11,7 +14,7 @@
 import Vue from 'vue'
 
 export const NEW_FEATURES = {
-  'bond-portfolio': { until: '2027-02-01' },
+  'bond-portfolio': { until: '2027-02-01', pinned: true },
 }
 
 const STORAGE_KEY = 'seenFeatures'
@@ -37,8 +40,13 @@ export function isFeatureNew(key, now = Date.now()) {
   load()
   const feature = NEW_FEATURES[key]
   if (!state.ready || !feature) return false
+  if (feature.pinned) return true
   if (now >= new Date(`${feature.until}T00:00:00Z`).getTime()) return false
   return !state.seen[key]
+}
+
+export function isFeaturePinned(key) {
+  return !!NEW_FEATURES[key]?.pinned
 }
 
 export function markFeatureSeen(key) {

@@ -86,7 +86,18 @@
               :options="presetOptions"
               :option="activePresetOption"
               @update:option="activeMode = $event.value"
-            />
+            >
+              <template #option="{ option }">
+                <span>
+                  {{ option.label }}
+                  <span
+                    v-if="option.value === 'bond' && isBondFeatureNew"
+                    aria-hidden="true"
+                    >🔥</span
+                  >
+                </span>
+              </template>
+            </Select>
             <div class="preset-rail">
               <button
                 class="preset-pill"
@@ -111,6 +122,7 @@
                 <span v-if="bondNodeCount" class="preset-pill__count">{{
                   bondNodeCount
                 }}</span>
+                <span v-if="isBondFeatureNew" aria-hidden="true">🔥</span>
               </button>
               <button
                 class="preset-pill"
@@ -319,6 +331,7 @@ import alertIcon from '~/assets/images/alert.svg?inline'
 import downloadIcon from '~/assets/images/file-download.svg?inline'
 import crossIcon from '~/assets/images/cross.svg?inline'
 import { getRujiraContractLabel } from '~/utils/rujiraContracts'
+import { isFeatureNew } from '~/utils/newFeatures'
 import SelectFilter from '~/components/selectFilter.vue'
 
 // `slug` is what shows in the URL as ?tab=<slug>; transactions is the default and has no tab param.
@@ -418,6 +431,9 @@ export default {
         PRESET_OPTIONS.find((o) => o.value === this.activeMode) ??
         PRESET_OPTIONS[0]
       )
+    },
+    isBondFeatureNew() {
+      return isFeatureNew('bond-portfolio')
     },
     isScamAddress() {
       return checkScamAddress(this.address)

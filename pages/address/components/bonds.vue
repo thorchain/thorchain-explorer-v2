@@ -388,13 +388,22 @@ export default {
   gap: $space-12;
 }
 
+// Same side gutter as the cards below
+.nf-banner,
+.bond-stats {
+  margin: $space-0 $space-10;
+
+  @include lg {
+    margin: $space-0;
+  }
+}
+
 .bond-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   border: 1px solid var(--border-color);
   border-radius: $radius-lg;
   background-color: var(--card-bg-color);
-  margin: $space-0 $space-0;
 
   @media (max-width: 900px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
