@@ -791,7 +791,7 @@
             }}{{ pf.hasYield ? '' : ' · rewards compound into bond' }}
           </div>
         </div>
-        <div class="bp-head-actions">
+        <div class="bp-head-actions bp-head-actions--history">
           <label class="bp-search">
             <search-icon class="bp-search__icon" />
             <input
@@ -819,7 +819,7 @@
         </div>
       </div>
       <div class="bp-table-wrap">
-        <table class="bp-table">
+        <table class="bp-table bp-table--history">
           <thead>
             <tr>
               <th>Churn</th>
@@ -853,7 +853,7 @@
               :key="c.pending ? 'pending' : c.height"
               :class="{ 'pending-row': c.pending }"
             >
-              <td>
+              <td class="hist-churn">
                 <template v-if="c.pending">
                   <div class="pending strong">Pending</div>
                   <div class="dim small">
@@ -874,10 +874,11 @@
                 "
                 class="r mono"
                 :class="{ pending: c.pending }"
+                data-label="Duration"
               >
                 {{ c.pending ? churnRunning || '-' : duration(c.duration) }}
               </td>
-              <td class="r mono">
+              <td class="r mono" data-label="Bond">
                 <span v-tooltip="otherUnitTip(c.bond, c)" class="usd-hover"
                   ><RuneAsset
                     v-if="!isUsd"
@@ -886,7 +887,7 @@
                   />{{ amt(c.bond) }}</span
                 >
               </td>
-              <td class="r mono pos">
+              <td class="r mono pos" data-label="Reward">
                 <span v-tooltip="otherUnitTip(c.reward, c)" class="usd-hover"
                   ><RuneAsset
                     v-if="!isUsd"
@@ -895,7 +896,11 @@
                   />{{ signed(c.reward) }}</span
                 >
               </td>
-              <td v-if="hasOperatorFees" class="r mono fee">
+              <td
+                v-if="hasOperatorFees"
+                class="r mono fee"
+                data-label="Op. fee"
+              >
                 <span
                   v-tooltip="otherUnitTip(c.operatorFee, c)"
                   class="usd-hover"
@@ -906,7 +911,7 @@
                   />{{ signed(c.operatorFee) }}</span
                 >
               </td>
-              <td class="r mono pending">
+              <td class="r mono pending" data-label="Cost">
                 <span
                   v-if="c.cost >= 0.005"
                   v-tooltip="otherUnitTip(-c.cost, c)"
@@ -919,7 +924,7 @@
                 >
                 <template v-else>-</template>
               </td>
-              <td class="r mono">
+              <td class="r mono hist-net" data-label="Net">
                 <b
                   v-tooltip="otherUnitTip(c.net, c)"
                   class="usd-hover"
@@ -931,7 +936,11 @@
                   />{{ signed(c.net) }}</b
                 >
               </td>
-              <td v-if="pf.hasYield" class="r mono wallet">
+              <td
+                v-if="pf.hasYield"
+                class="r mono wallet"
+                data-label="To wallet"
+              >
                 <span
                   v-if="!c.pending && c.toWallet >= 0.005"
                   v-tooltip="otherUnitTip(c.toWallet, c)"
@@ -944,7 +953,7 @@
                 >
                 <span v-else class="dim">-</span>
               </td>
-              <td>
+              <td class="hist-status">
                 <span class="status" :class="`status--${c.status.kind}`">{{
                   statusLabel(c.status)
                 }}</span>
@@ -2970,6 +2979,107 @@ $wallet: #c084fc;
     width: 14px;
     height: 14px;
     fill: currentColor;
+  }
+}
+
+// phones: each churn becomes a card, since 7-9 columns can't fit
+@media (max-width: 639px) {
+  .bp-head-actions--history {
+    width: 100%;
+
+    .bp-search {
+      flex: 1 0 100%;
+      min-width: 0;
+      box-sizing: border-box;
+    }
+    .bp-sort {
+      position: relative;
+      flex: 1 1 0;
+      min-width: 0;
+      // no room beside the CSV button; keep the label for screen readers
+      > .dim {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      select {
+        flex: 1;
+        min-width: 0;
+      }
+    }
+  }
+
+  .bp-table--history {
+    &,
+    tbody {
+      display: block;
+    }
+    thead {
+      display: none;
+    }
+    tbody tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: $space-12 $space-16;
+      padding: $space-16 $space-20;
+      border-bottom: 1px solid var(--border-color);
+
+      &:last-child {
+        border-bottom: none;
+      }
+    }
+    td {
+      display: block;
+      min-width: 0;
+      padding: 0;
+      border-bottom: none;
+
+      &.r {
+        text-align: left;
+      }
+      &[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        margin-bottom: $space-2;
+        font-size: 0.72rem;
+        color: var(--font-color);
+      }
+    }
+    .empty {
+      grid-column: 1 / -1;
+      text-align: center;
+    }
+    // card header: churn on the left, what happened on the right
+    .hist-churn,
+    .hist-status {
+      order: -1;
+    }
+    .hist-status {
+      text-align: right;
+      white-space: normal;
+    }
+    // the result closes the card on its own line
+    .hist-net {
+      order: 1;
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      padding-top: $space-12;
+      border-top: 1px solid var(--border-color);
+
+      &[data-label]::before {
+        margin-bottom: 0;
+      }
+    }
+    .pending-row {
+      background: color-mix(in srgb, var(--warning-color) 5%, transparent);
+      td {
+        background: none;
+      }
+    }
   }
 }
 </style>
