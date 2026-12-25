@@ -42,9 +42,11 @@ export function getInfraEarnings(params) {
   )
 }
 
-// Per-node churn earnings (last 90 days + pending churn) for a bond provider / operator
-export function getBondChurns(address) {
+// Per-node churn earnings (+ pending churn) for a bond provider / operator.
+// The endpoint takes a period of 90d (its default), 180d or 365d.
+export function getBondChurns(address, period = '365d') {
   return $axiosInstace.get(
-    endpoints[process.env.NETWORK].SERVER_URL + `bonds/${address}/churns`
+    endpoints[process.env.NETWORK].SERVER_URL + `bonds/${address}/churns`,
+    { params: { period } }
   )
 }
