@@ -111,7 +111,7 @@
                 :class="{ active: activeMode === 'pools' }"
                 @click="activeMode = 'pools'"
               >
-                LP/Savers
+                LP
               </button>
               <button
                 class="preset-pill"
@@ -160,6 +160,7 @@
                 <span>{{ csvExportButtonLabel }}</span>
               </button>
               <advanced-filter
+                v-if="activeMode === 'transactions'"
                 ref="advancedFilter"
                 :hide-address-filter="true"
               />
@@ -342,7 +343,7 @@ const PRESET_OPTIONS = [
     slug: 'transactions',
     title: 'Txs',
   },
-  { label: 'LP/Savers', value: 'pools', slug: 'lp', title: 'LP' },
+  { label: 'LP', value: 'pools', slug: 'lp', title: 'LP' },
   { label: 'Bond', value: 'bond', slug: 'bond', title: 'Bond' },
   { label: 'THORName', value: 'thorname', slug: 'thorname', title: 'THORName' },
   { label: 'TCY', value: 'distribution', slug: 'tcy', title: 'TCY' },
@@ -1284,6 +1285,11 @@ export default {
   align-items: center;
   flex-wrap: wrap;
   gap: $space-8;
+
+  // no controls on this tab: don't leave the row gap behind on mobile
+  &:empty {
+    display: none;
+  }
 
   ::v-deep .advanced-filter {
     min-height: unset;

@@ -72,12 +72,16 @@ function amounts(c) {
   const reward = num(c?.rewardE8)
   const operatorFee = num(c?.operatorFeeE8)
   const cost = num(c?.costE8)
+  // Bond the protocol gave back (a wrong slash). The API keeps it out of both
+  // the deposits and the reward; it makes up for a cost, often an older churn's.
+  const refund = num(c?.refundE8)
   return {
     reward,
     operatorFee,
     cost,
+    refund,
     earned: reward + operatorFee,
-    net: reward + operatorFee - cost,
+    net: reward + operatorFee - cost + refund,
   }
 }
 
@@ -86,6 +90,7 @@ function addAmounts(a, b) {
     reward: a.reward + b.reward,
     operatorFee: a.operatorFee + b.operatorFee,
     cost: a.cost + b.cost,
+    refund: a.refund + b.refund,
     earned: a.earned + b.earned,
     net: a.net + b.net,
   }
@@ -112,7 +117,18 @@ function dataWindow(churnRows, now) {
   }
 }
 
-const zero = () => ({ reward: 0, operatorFee: 0, cost: 0, earned: 0, net: 0 })
+const zero = () => ({
+  reward: 0,
+  operatorFee: 0,
+  cost: 0,
+  refund: 0,
+  earned: 0,
+  net: 0,
+})
+
+// Costs less refunds, for totals. Not below 0: a refund in the window can be
+// for a slash from before it.
+const netCost = (a) => Math.max(0, a.cost - a.refund)
 
 /**
  * @param {object} params
@@ -359,19 +375,22 @@ const isFeeOnly = (c) => c.reward < DUST && c.operatorFee >= DUST
  * - bond moved: bond was returned (unbond / leave / move between nodes)
  * - high cost: cost took >= HIGH_COST_SHARE of the churn's earnings
  * - paid-out: rewards went to the wallet (bond yield), all or in part
+ * - refunded: the protocol gave bond back (a wrong slash)
  * - operator-fee: no reward, only an operator fee (paid to the wallet)
  * - no-reward: nothing earned, so the nodes were most likely on standby
  * - compounded: rewards were added to bond (optionally with a top-up)
+ * `refund` is set on any completed churn that had one, whatever its kind.
  */
 export function churnStatus(c) {
   if (c.pending) {
     return { kind: 'pending', costShare: share(c.cost, c.earned) }
   }
+  const refund = c.refund >= DUST ? { refund: c.refund } : {}
   if (c.returned > 0) {
-    return { kind: 'moved', paid: c.paid, returned: c.returned }
+    return { kind: 'moved', paid: c.paid, returned: c.returned, ...refund }
   }
   if (c.earned > 0 && c.cost / c.earned >= HIGH_COST_SHARE) {
-    return { kind: 'high-cost', costShare: share(c.cost, c.earned) }
+    return { kind: 'high-cost', costShare: share(c.cost, c.earned), ...refund }
   }
   if (c.payout > 0) {
     const all = c.payout + c.compounded
@@ -380,8 +399,10 @@ export function churnStatus(c) {
       full: c.payout / all >= FULL_PAYOUT,
       payout: c.payout,
       compounded: c.compounded,
+      ...refund,
     }
   }
+  if (refund.refund) return { kind: 'refunded', toppedUp: c.paid, ...refund }
   if (!(c.earned > 0)) return { kind: 'no-reward', toppedUp: c.paid }
   if (isFeeOnly(c)) return { kind: 'operator-fee', operatorFee: c.operatorFee }
   return { kind: 'compounded', toppedUp: c.paid }
@@ -393,6 +414,7 @@ export function churnStatus(c) {
  * - unbonded: bond was returned
  * - high-cost: cost took >= HIGH_COST_SHARE of the churn's earnings
  * - paid-out / part-paid-out: the reward went to the wallet (bond yield)
+ * - refunded: the protocol gave bond back (a wrong slash)
  * - operator-fee: no reward, only an operator fee (paid to the wallet)
  * - compounded: earned a reward
  * - bonded: no reward, but bond was added
@@ -407,6 +429,9 @@ export function nodeChurnStatus(c) {
     if (c.payout > 0) {
       return c.payoutRate >= FULL_PAYOUT ? 'paid-out' : 'part-paid-out'
     }
+  }
+  if (c.refund >= DUST) return 'refunded'
+  if (c.earned > 0) {
     return isFeeOnly(c) ? 'operator-fee' : 'compounded'
   }
   return c.paid > 0 ? 'bonded' : 'no-reward'
@@ -487,11 +512,11 @@ export function buildBondPortfolio({
         pending,
         completed: {
           earned: totals.earned,
-          cost: totals.cost,
+          cost: netCost(totals),
           net: totals.net,
         },
         earned: withPending.earned,
-        cost: withPending.cost,
+        cost: netCost(withPending),
         net: withPending.net,
       }
       return { ...row, role: roleOf(row) }
@@ -575,11 +600,10 @@ export function buildBondPortfolio({
   const completed = summary.earned
   // headline totals count the pending churn as earned
   const earned = pending ? addAmounts(completed, pending) : completed
-  // average over the time the data covers: oldest churn in the window -> now
-  const oldest = history.length ? history[history.length - 1].date : null
-  // null when there is no completed churn: the pending period's start is unknown
-  const spanDays =
-    oldest != null && now > oldest ? (now - oldest) / 86400000 : null
+  // Averages run over the time spent bonding, not the time since. Null when
+  // there is no completed churn: the pending period's start is unknown.
+  const bondedTime = history.length ? timeBonded(nodeRows, now) : null
+  const spanDays = bondedTime?.days ?? null
   const operatorFees = [
     ...new Set(
       summary.nodes
@@ -597,15 +621,18 @@ export function buildBondPortfolio({
     earned: { ...earned, includesPending: !!pending },
     completed,
     costs: {
-      paid: earned.cost,
-      shareOfEarnings: share(earned.cost, earned.earned),
+      // after refunds
+      paid: netCost(earned),
+      refund: earned.refund,
+      shareOfEarnings: share(netCost(earned), earned.earned),
       // completed churns only: the "usual" cost share
-      completedShare: share(completed.cost, completed.earned),
+      completedShare: share(netCost(completed), completed.earned),
     },
     monthly: {
       net: spanDays ? (earned.net * 30) / spanDays : null,
       spanDays,
     },
+    bondedTime,
     bondFlow: history.reduce(
       (acc, c) => ({
         in: acc.in + c.paid,
@@ -722,6 +749,54 @@ function workingBond(c) {
   return c.pending ? c.bond : Math.max(0, c.bond - c.reward + (c.payout ?? 0))
 }
 
+// Own capital (RUNE) that counts as a bond. Below it a node's return can't be
+// read from the address's own reward: too few base units left after rounding.
+const MIN_CAPITAL = 0.01
+
+/**
+ * Time the address had a bond in, or earned from, at least one node.
+ *
+ * Churns with neither are left out, at the end (everything unbonded) or in
+ * between (left and came back). Standby with a bond counts: it was locked up.
+ * The endpoint only has the bond at the end of a churn, so the one in which
+ * everything was unbonded is left out whole, unless it earned something.
+ *
+ * @param {object[]} nodeRows buildBondPortfolio node rows
+ * @param {number} now ms timestamp
+ * @returns {{ since: number, until: number|null, days: number }|null}
+ *   `until` is null while it is still going on
+ */
+function timeBonded(nodeRows, now) {
+  const ranges = []
+  for (const row of nodeRows) {
+    const periods = [...row.churns].sort((a, b) => a.date - b.date)
+    if (row.pending) periods.push({ ...row.pending, date: row.pending.since })
+    periods.forEach((c, i) => {
+      if (c.date == null) return
+      if (!(workingBond(c) >= MIN_CAPITAL || c.earned > 0)) return
+      // sessions without activity are not listed, but a bond left in the node
+      // was still there until the next listed one
+      const next = periods[i + 1]?.date ?? now
+      const end = c.bond >= MIN_CAPITAL ? next : (c.endDate ?? next)
+      if (end > c.date) ranges.push([c.date, end])
+    })
+  }
+  if (!ranges.length) return null
+  // nodes overlap: count each moment once
+  ranges.sort((a, b) => a[0] - b[0])
+  let ms = 0
+  let until = ranges[0][0]
+  for (const [from, to] of ranges) {
+    ms += Math.max(0, to - Math.max(from, until))
+    until = Math.max(until, to)
+  }
+  return {
+    since: ranges[0][0],
+    until: until >= now ? null : until,
+    days: ms / 86400000,
+  }
+}
+
 /**
  * Simple (not compounded) APR over the window, on a time-weighted average bond.
  *
@@ -730,7 +805,8 @@ function workingBond(c) {
  * period's reward was not working capital during the period.
  * The pending churn uses its live bond. Each level counts for the time until
  * the next row (the last one until `now`), so bond added or removed mid-window
- * only weighs for the days it was actually bonded.
+ * only weighs for the days it was actually bonded. Time without any bond is
+ * left out of the average bond and the period (see timeBonded).
  *
  * Earnings include the pending churn, like the page's other totals.
  * Returns null when there is no completed churn (no start time) or no capital.
@@ -760,7 +836,8 @@ export function bondApr(portfolio, now = Date.now()) {
     const end = i + 1 < points.length ? points[i + 1].t : now
     weighted += points[i].capital * Math.max(0, end - points[i].t)
   }
-  const spanMs = now - points[0].t
+  const bonded = portfolio.bondedTime
+  const spanMs = bonded ? bonded.days * 86400000 : now - points[0].t
   const avgBond = weighted / spanMs
   if (!(avgBond > 0)) return null
   const years = spanMs / (365 * 86400000)
@@ -771,14 +848,11 @@ export function bondApr(portfolio, now = Date.now()) {
     gross: rate(e.earned),
     rewardsOnly: rate(e.reward),
     avgBond,
-    since: points[0].t,
+    since: bonded?.since ?? points[0].t,
+    until: bonded?.until ?? null,
     spanDays: spanMs / 86400000,
   }
 }
-
-// Own capital (RUNE) below which a node's return can't be read from the
-// address's own reward: too few base units left after rounding.
-const MIN_CAPITAL = 0.01
 
 /**
  * Node APR: node award / node bond, simple (not compounded), over the node's
@@ -877,6 +951,7 @@ const AMOUNT_KEYS = [
   'reward',
   'operatorFee',
   'cost',
+  'refund',
   'earned',
   'net',
   'bond',
@@ -968,9 +1043,9 @@ export function portfolioInUsd(portfolio, price, intervals) {
       totalBond: n.totalBond * price,
       churns,
       pending,
-      completed: { earned: done.earned, cost: done.cost, net: done.net },
+      completed: { earned: done.earned, cost: netCost(done), net: done.net },
       earned: all.earned,
-      cost: all.cost,
+      cost: netCost(all),
       net: all.net,
     }
   })
@@ -988,7 +1063,11 @@ export function portfolioInUsd(portfolio, price, intervals) {
     bonded: portfolio.bonded * price,
     earned: { ...portfolio.earned, ...earned },
     completed,
-    costs: { ...portfolio.costs, paid: earned.cost },
+    costs: {
+      ...portfolio.costs,
+      paid: netCost(earned),
+      refund: earned.refund,
+    },
     monthly: {
       net: spanDays ? (earned.net * 30) / spanDays : null,
       spanDays,
