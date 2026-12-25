@@ -25,7 +25,7 @@
       </div>
 
       <div class="bond-stat">
-        <div class="bond-stat__label">Earned · 90 days</div>
+        <div class="bond-stat__label">Earned · {{ windowDays }}</div>
         <template v-if="churnsLoading">
           <skeleton-item class="bond-stat__skeleton" />
         </template>
@@ -107,7 +107,7 @@
               <th>Node</th>
               <th class="r">Bonded</th>
               <th class="r">Fee</th>
-              <th class="r">Earned · 90d</th>
+              <th class="r">Earned · {{ summary.window.days }}d</th>
               <th class="r">Pending net</th>
               <th
                 v-if="hasYield"
@@ -222,7 +222,9 @@
       <div class="churns-header">
         <div>
           <div class="churns-header__title">Recent churns</div>
-          <div class="dim small">All nodes combined · RUNE · last 90 days</div>
+          <div class="dim small">
+            All nodes combined · RUNE · last {{ windowDays }}
+          </div>
         </div>
         <nuxt-link class="clickable view-all" :to="`/bond/${address}`">
           View full history →
@@ -308,6 +310,10 @@ export default {
         nodes: this.nodes,
         networkChurns: this.networkChurns,
       })
+    },
+    windowDays() {
+      const { days } = this.summary.window
+      return `${days} ${days === 1 ? 'day' : 'days'}`
     },
     // nodes without a bond are not rows; their earnings stay in the totals
     currentNodes() {
