@@ -1,6 +1,6 @@
 // Bond provider / node operator earnings for the address page Bond tab.
-// Source: vanaheimex `bonds/<address>/churns` (last 90 days of churns per node,
-// plus the in-progress churn as `pending`) merged with THORNode `nodes` for
+// Source: vanaheimex `bonds/<address>/churns` (completed churns per node, about
+// the last 365 days, plus the in-progress churn as `pending`) merged with THORNode `nodes` for
 // the current bond, fee and operator.
 
 const E8 = 1e8
@@ -91,6 +91,27 @@ function addAmounts(a, b) {
   }
 }
 
+// Days the endpoint looks back; only used when it has no completed churn.
+export const BOND_WINDOW_DAYS = 365
+
+/**
+ * The period the data covers: the oldest churn returned until now, so it
+ * follows whatever range the endpoint serves.
+ * @param {object[]} churnRows combined churns, newest first
+ */
+function dataWindow(churnRows, now) {
+  const oldest = churnRows[churnRows.length - 1]
+  const known = oldest?.date != null && now > oldest.date
+  const from = known ? oldest.date : now - BOND_WINDOW_DAYS * 86400000
+  return {
+    days: Math.max(1, Math.round((now - from) / 86400000)),
+    from,
+    to: now,
+    churns: churnRows.length,
+    fromHeight: oldest?.height ?? null,
+  }
+}
+
 const zero = () => ({ reward: 0, operatorFee: 0, cost: 0, earned: 0, net: 0 })
 
 /**
@@ -120,7 +141,13 @@ export function providerYield(provider) {
   }
 }
 
-export function buildBondSummary({ address, churns, nodes, networkChurns }) {
+export function buildBondSummary({
+  address,
+  churns,
+  nodes,
+  networkChurns,
+  now = Date.now(),
+}) {
   const churnNodes = churns?.nodes ?? []
   const timeline = churnTimeline(churns, networkChurns)
   const byNode = new Map(churnNodes.map((n) => [n.address, n]))
@@ -220,6 +247,7 @@ export function buildBondSummary({ address, churns, nodes, networkChurns }) {
     lastChurn,
     nodes: rows,
     churns: churnRows,
+    window: dataWindow(churnRows, now),
   }
 }
 
@@ -270,7 +298,6 @@ function makeRow({
 // Bond portfolio page (/bond/<address>)
 // ---------------------------------------------------------------------------
 
-export const BOND_WINDOW_DAYS = 90
 // A churn whose cost eats at least this share of its earnings is flagged.
 export const HIGH_COST_SHARE = 0.5
 
@@ -320,11 +347,20 @@ const FULL_PAYOUT = 0.995
 
 const share = (part, whole) => (whole > 0 ? part / whole : 0)
 
+// Rewards below this (RUNE) show as 0.00: nothing worth calling compounded
+const DUST = 0.005
+
+// Only an operator fee was earned. It always goes to the operator's wallet, so
+// nothing was added to the bond.
+const isFeeOnly = (c) => c.reward < DUST && c.operatorFee >= DUST
+
 /**
  * Status of one combined churn row.
  * - bond moved: bond was returned (unbond / leave / move between nodes)
  * - high cost: cost took >= HIGH_COST_SHARE of the churn's earnings
  * - paid-out: rewards went to the wallet (bond yield), all or in part
+ * - operator-fee: no reward, only an operator fee (paid to the wallet)
+ * - no-reward: nothing earned, so the nodes were most likely on standby
  * - compounded: rewards were added to bond (optionally with a top-up)
  */
 export function churnStatus(c) {
@@ -346,6 +382,8 @@ export function churnStatus(c) {
       compounded: c.compounded,
     }
   }
+  if (!(c.earned > 0)) return { kind: 'no-reward', toppedUp: c.paid }
+  if (isFeeOnly(c)) return { kind: 'operator-fee', operatorFee: c.operatorFee }
   return { kind: 'compounded', toppedUp: c.paid }
 }
 
@@ -355,9 +393,11 @@ export function churnStatus(c) {
  * - unbonded: bond was returned
  * - high-cost: cost took >= HIGH_COST_SHARE of the churn's earnings
  * - paid-out / part-paid-out: the reward went to the wallet (bond yield)
+ * - operator-fee: no reward, only an operator fee (paid to the wallet)
  * - compounded: earned a reward
  * - bonded: no reward, but bond was added
- * - no-reward: nothing earned and nothing added
+ * - no-reward: nothing earned and nothing added; an active node always earns,
+ *   so it was most likely on standby (out of the churn)
  */
 export function nodeChurnStatus(c) {
   if (c.pending) return 'pending'
@@ -367,7 +407,7 @@ export function nodeChurnStatus(c) {
     if (c.payout > 0) {
       return c.payoutRate >= FULL_PAYOUT ? 'paid-out' : 'part-paid-out'
     }
-    return 'compounded'
+    return isFeeOnly(c) ? 'operator-fee' : 'compounded'
   }
   return c.paid > 0 ? 'bonded' : 'no-reward'
 }
@@ -400,7 +440,13 @@ export function buildBondPortfolio({
   networkChurns,
   now = Date.now(),
 }) {
-  const summary = buildBondSummary({ address, churns, nodes, networkChurns })
+  const summary = buildBondSummary({
+    address,
+    churns,
+    nodes,
+    networkChurns,
+    now,
+  })
   const timeline = churnTimeline(churns, networkChurns)
   const churnNodes = new Map((churns?.nodes ?? []).map((n) => [n.address, n]))
 
@@ -573,13 +619,7 @@ export function buildBondPortfolio({
     hasYield:
       summary.nodes.some((r) => r.current && r.yieldRate > 0) ||
       history.some((c) => c.payout > 0),
-    window: {
-      days: BOND_WINDOW_DAYS,
-      from: now - BOND_WINDOW_DAYS * 86400000,
-      to: now,
-      churns: history.length,
-      fromHeight: history.length ? history[history.length - 1].height : null,
-    },
+    window: dataWindow(history, now),
     lastChurn: summary.lastChurn,
     pending,
     nodes: nodeRows,
@@ -626,6 +666,26 @@ export function earningsSeries(portfolio, node = null) {
     running += b.net
     return { ...b, cumulative: running }
   })
+}
+
+/**
+ * Which bars get a value label when there isn't room for all of them: the
+ * largest first, skipping any closer than `gap` bars to one already labelled,
+ * and those too small (under 10% of the largest) to be worth the clutter.
+ * @param {number[]} values one per bar
+ * @param {number} gap bars between two labels; 1 = every bar fits
+ * @returns {Set<number>} indexes to label
+ */
+export function labelledBars(values, gap) {
+  const all = values.map((v, i) => ({ v, i }))
+  if (gap <= 1) return new Set(all.map((b) => b.i))
+  const min = Math.max(0, ...values) * 0.1
+  const picked = []
+  for (const { v, i } of all.sort((a, b) => b.v - a.v)) {
+    if (v <= 0 || v < min) break
+    if (picked.every((p) => Math.abs(p - i) >= gap)) picked.push(i)
+  }
+  return new Set(picked)
 }
 
 /**
@@ -838,6 +898,39 @@ function scaleAmounts(o, price) {
   return out
 }
 
+/** RUNE price a churn is valued at: its payout day's, or today's if pending. */
+function churnPrice(c, price, intervals) {
+  return c.pending
+    ? price
+    : (runePriceAt(intervals, c.endDate ?? c.date) ?? price)
+}
+
+/**
+ * Average RUNE price behind the net earnings: each churn's price weighted by
+ * its net, so net in RUNE x this = net in USD (monthly earning included).
+ *
+ * Churns with a negative net can push that ratio outside the prices it is made
+ * of, where it is no average any more: null then, and without any net.
+ *
+ * @param {object} portfolio buildBondPortfolio result, in RUNE
+ * @param {number} price today's RUNE price
+ * @param {object[]} intervals Midgard history/rune intervals
+ */
+export function avgEarningPrice(portfolio, price, intervals) {
+  const rows = [...portfolio.history, portfolio.pending]
+    .filter((c) => c?.net)
+    .map((c) => ({ net: c.net, price: churnPrice(c, price, intervals) }))
+  const net = rows.reduce((s, r) => s + r.net, 0)
+  if (!net) return null
+  const avg = rows.reduce((s, r) => s + r.net * r.price, 0) / net
+  const prices = rows.map((r) => r.price)
+  const slack = 1e-9 // float rounding when all prices are the same
+  return avg >= Math.min(...prices) - slack &&
+    avg <= Math.max(...prices) + slack
+    ? avg
+    : null
+}
+
 /**
  * The same portfolio with every RUNE amount in USD.
  *
@@ -854,9 +947,7 @@ function scaleAmounts(o, price) {
 export function portfolioInUsd(portfolio, price, intervals) {
   const inUsd = (c) => {
     if (!c) return c
-    const p = c.pending
-      ? price
-      : (runePriceAt(intervals, c.endDate ?? c.date) ?? price)
+    const p = churnPrice(c, price, intervals)
     const out = scaleAmounts(c, p)
     // combined rows carry amounts in their status too
     if (c.status && typeof c.status === 'object') {

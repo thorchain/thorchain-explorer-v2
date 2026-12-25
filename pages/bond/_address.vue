@@ -17,13 +17,13 @@
         <p class="dim">
           Every node this address bonds to or operates, what each has earned,
           and what it costs. Earnings cover the last
-          {{ pf.window.days }} days.
+          {{ dayCount(pf.window.days) }}.
         </p>
       </div>
       <div class="bp-chips">
         <span class="bp-chip">
           <calendar-icon class="bp-chip__icon" />
-          Last {{ pf.window.days }} days ·
+          Last {{ dayCount(pf.window.days) }} ·
           <b class="mono"
             >{{ dayMonth(pf.window.from) }} – {{ dayMonth(pf.window.to) }}</b
           >
@@ -109,7 +109,9 @@
           </div>
         </div>
         <div class="bp-stat">
-          <div class="bp-stat__label">Earned · {{ pf.window.days }} days</div>
+          <div class="bp-stat__label">
+            Earned · {{ dayCount(pf.window.days) }}
+          </div>
           <div class="bp-stat__value mono pos">
             <RuneAsset
               v-if="!loadingText && !isUsd"
@@ -152,6 +154,16 @@
           >
             net, avg per 30 days
           </div>
+          <div
+            v-if="pf.monthly.net != null && avgRunePrice"
+            v-tooltip="
+              'Average RUNE price behind this figure: each churn at its payout-day price, the pending churn at today\'s, weighted by net earnings'
+            "
+            class="bp-stat__sub"
+          >
+            avg RUNE price
+            <span class="mono">${{ avgRunePrice.toFixed(4) }}</span>
+          </div>
           <div v-else class="bp-stat__sub">Needs a completed churn</div>
         </div>
         <div class="bp-stat">
@@ -184,7 +196,7 @@
         </div>
         <div class="bp-stat">
           <div class="bp-stat__label">
-            Bond flow · {{ pf.window.days }} days
+            Bond flow · {{ dayCount(pf.window.days) }}
           </div>
           <div class="bp-stat__value mono">
             <RuneAsset
@@ -331,7 +343,7 @@
           </div>
           <span class="dim small">
             Rewards sent to the wallet at each churn instead of the bond · last
-            {{ pf.window.days }} days
+            {{ dayCount(pf.window.days) }}
           </span>
         </div>
       </div>
@@ -382,7 +394,7 @@
           <div v-if="loading" class="sk sk--text" style="width: 180px" />
           <div v-else class="dim small">
             {{ chartNode ? tail(chartNode) : 'All nodes' }}
-            · last {{ pf.window.days }} days · {{ isUsd ? 'USD' : 'RUNE' }}
+            · last {{ dayCount(pf.window.days) }} · {{ isUsd ? 'USD' : 'RUNE' }}
           </div>
         </div>
         <div v-if="loading" class="node-chips" aria-hidden="true">
@@ -433,7 +445,7 @@
           </b></span
         >
       </div>
-      <div class="bp-chart-wrap">
+      <div ref="chartWrap" class="bp-chart-wrap">
         <client-only>
           <VChart
             v-if="!loading && series.length"
@@ -490,7 +502,7 @@
             </div>
           </div>
           <div v-else class="empty">
-            No churn earnings in the last {{ pf.window.days }} days
+            No churn earnings in the last {{ dayCount(pf.window.days) }}
           </div>
         </client-only>
       </div>
@@ -774,7 +786,7 @@
           <div class="bp-card__title">Churn history</div>
           <div class="dim small">
             All nodes · last
-            {{ pf.window.days }} days · {{ historyRows.length }}
+            {{ dayCount(pf.window.days) }} · {{ historyRows.length }}
             {{ plural(historyRows.length, 'row')
             }}{{ pf.hasYield ? '' : ' · rewards compound into bond' }}
           </div>
@@ -946,8 +958,8 @@
       </div>
       <div class="bp-foot dim small">
         <info-icon class="bp-foot__icon" />
-        Showing churns from the last {{ pf.window.days }} days. Older churns
-        aren't loaded, to keep the query fast.
+        Showing every churn available, from the last
+        {{ dayCount(pf.window.days) }}. Older churns aren't loaded.
       </div>
     </div>
   </page>
@@ -971,6 +983,8 @@ import {
   nodeApr,
   operatorNodeApr,
   portfolioInUsd,
+  avgEarningPrice,
+  labelledBars,
 } from '~/utils/bondChurns'
 import calendarIcon from '~/assets/images/calendar.svg?inline'
 import searchIcon from '~/assets/images/search.svg?inline'
@@ -1033,6 +1047,7 @@ export default {
       // Bond by node: default = bond, largest first (the portfolio order)
       nodeSort: { key: 'bond', dir: 'desc' },
       narrow: false,
+      chartWidth: 0,
       now: Date.now(),
       sortOptions: [
         { value: 'latest', label: 'latest churn' },
@@ -1060,6 +1075,12 @@ export default {
     },
     usdReady() {
       return +this.runePrice > 0 && !!this.priceHistory?.length
+    },
+    // what the USD monthly earning was converted at; not shown in RUNE
+    avgRunePrice() {
+      return this.isUsd
+        ? avgEarningPrice(this.runePf, +this.runePrice, this.priceHistory)
+        : null
     },
     isUsd() {
       return this.unit === 'usd' && this.usdReady
@@ -1170,7 +1191,7 @@ export default {
       return operatorNodeApr(this.runePf, this.now)
     },
     // the days the APR really covers: first churn in the data until now, which
-    // is shorter than the 90-day window (or much shorter for a new bond)
+    // can be shorter than the window (e.g. a node that started earning later)
     aprTitle() {
       const name = this.nodeAprs ? 'Node APR' : 'APR'
       const days = (this.nodeAprs ?? this.apr)?.spanDays
@@ -1384,14 +1405,33 @@ export default {
       )
       const fmt = this.compact
       const axes = this.chartAxes(bars)
+      // Width per bar decides how many labels fit (wrap padding + grid margins
+      // taken off). A long period has 40+ bars: dates are thinned out and lose
+      // the block number, which the tooltip has.
+      const slot =
+        Math.max(1, (this.chartWidth || 1100) - (this.narrow ? 80 : 72)) /
+        bars.length
+      const last = bars.length - 1
+      const dateOnly = this.narrow || slot < 72
+      const dateStep = Math.ceil((dateOnly ? 60 : 72) / slot)
+      const valueGap = Math.ceil(46 / slot)
+      const earnedLabels = labelledBars(
+        bars.map((b) => b.earned),
+        valueGap
+      )
+      const costLabels = labelledBars(
+        bars.map((b) => b.cost),
+        valueGap
+      )
       return {
         // explicit margins: containLabel reserves room for the hidden y axes'
         // labels on the left and pushes the plot off-centre
         grid: {
-          left: this.narrow ? 16 : 24,
-          right: this.narrow ? 16 : 24,
+          // wide enough for half of the first and last date
+          left: this.narrow ? 28 : 24,
+          right: this.narrow ? 28 : 24,
           top: 32,
-          bottom: this.narrow ? 28 : 48,
+          bottom: dateOnly ? 28 : 48,
           containLabel: false,
         },
         tooltip: {
@@ -1413,18 +1453,13 @@ export default {
           axisTick: { show: false },
           axisLine: { lineStyle: { color: '#3a4249' } },
           axisLabel: {
-            // phones: dates only, thinned out, but always the first and the
-            // last (Pending) label
-            interval: this.narrow
-              ? (i) =>
-                  i === 0 ||
-                  i === bars.length - 1 ||
-                  (i % Math.ceil(bars.length / 4) === 0 && i < bars.length - 2)
-              : 0,
+            // thinned out to what fits, but always the last (Pending) label
+            interval: (i) =>
+              i === last || (i % dateStep === 0 && last - i >= dateStep),
             lineHeight: 16,
             formatter: (v) => {
               const [a, b] = v.split('\n')
-              if (this.narrow) return a === 'Pending' ? `{p|${a}}` : `{d|${a}}`
+              if (dateOnly) return a === 'Pending' ? `{p|${a}}` : `{d|${a}}`
               return a === 'Pending'
                 ? `{p|${a}}\n{s|${b}}`
                 : `{d|${a}}\n{s|${b}}`
@@ -1467,7 +1502,10 @@ export default {
               textShadowBlur: 0,
               fontSize: 11,
               color: '#e6e6e6',
-              formatter: (p) => fmt(bars[p.dataIndex].earned),
+              formatter: (p) =>
+                earnedLabels.has(p.dataIndex)
+                  ? fmt(bars[p.dataIndex].earned)
+                  : '',
             },
           },
           {
@@ -1488,7 +1526,7 @@ export default {
               fontSize: 11,
               // hide labels for negligible costs
               formatter: (p) =>
-                bars[p.dataIndex].cost >= 1
+                bars[p.dataIndex].cost >= 1 && costLabels.has(p.dataIndex)
                   ? `-${fmt(bars[p.dataIndex].cost)}`
                   : '',
             },
@@ -1500,7 +1538,7 @@ export default {
             smooth: 0.25,
             z: 5,
             symbol: 'circle',
-            symbolSize: 6,
+            symbolSize: slot < 40 ? 4 : 6,
             lineStyle: { width: 2, color: C.cumulative },
             itemStyle: { color: C.cumulative },
             data: bars.map((b) => ({
@@ -1560,6 +1598,7 @@ export default {
   methods: {
     onResize() {
       this.narrow = window.innerWidth < 640
+      this.chartWidth = this.$refs.chartWrap?.clientWidth ?? 0
     },
     async fetchChurns() {
       const address = this.address
@@ -1578,11 +1617,12 @@ export default {
         if (address === this.address) this.loading = false
       }
     },
-    // daily RUNE price for the USD popovers; failure only drops the popovers
+    // daily RUNE price for the USD popovers; failure only drops the popovers.
+    // 400 days is Midgard's maximum, so it covers every churn returned
     async loadPriceHistory() {
       if (this.priceHistory) return
       try {
-        const { data } = await this.$api.getRuneHistory()
+        const { data } = await this.$api.getRuneHistory(400)
         this.priceHistory = data?.intervals ?? null
       } catch (e) {
         console.warn('rune price history fetch failed', e)
@@ -1730,7 +1770,9 @@ export default {
     // the bars' baseline.
     chartAxes(bars) {
       const barMax = Math.max(0, ...bars.map((b) => b.earned)) * 1.18
-      const barMin = Math.min(0, ...bars.map((b) => -b.cost)) * 1.3
+      const cost = Math.max(0, ...bars.map((b) => b.cost))
+      // a small cost still needs room for its label, or it lands on the dates
+      const barMin = -Math.max(cost * 1.3, cost >= 1 ? cost + barMax * 0.08 : 0)
       // extra headroom keeps the line under the bar value labels
       const lineMax = Math.max(0, ...bars.map((b) => b.cumulative)) * 1.4
       const lineMin = Math.min(0, ...bars.map((b) => b.cumulative)) * 1.18
@@ -1844,7 +1886,8 @@ export default {
         'paid-out': 'Paid to wallet',
         'part-paid-out': 'Part to wallet',
         bonded: 'Bonded',
-        'no-reward': 'No reward',
+        'operator-fee': 'Fee to wallet',
+        'no-reward': 'Out of churn',
       }[kind]
     },
     // bond added / returned and reward paid out in this churn, e.g.
@@ -1882,6 +1925,8 @@ export default {
         moved: 'Bond moved',
         'high-cost': 'High cost',
         compounded: 'Compounded',
+        'operator-fee': 'Fee to wallet',
+        'no-reward': 'Out of churn',
       }[s.kind]
     },
     statusDetail(s) {
@@ -1894,6 +1939,10 @@ export default {
         return s.full
           ? 'Reward sent to wallet'
           : `+${this.amt(s.compounded)} added to bond`
+      }
+      if (s.kind === 'operator-fee') return 'Operator fee only, no bond reward'
+      if (s.kind === 'no-reward' && !(s.toppedUp > 0)) {
+        return 'Nothing earned, likely on standby'
       }
       return s.toppedUp > 0
         ? `+${this.amt(s.toppedUp)} topped up`
@@ -2889,7 +2938,8 @@ $wallet: #c084fc;
     background: color-mix(in srgb, var(--green) 14%, transparent);
   }
   &--paid-out,
-  &--part-paid-out {
+  &--part-paid-out,
+  &--operator-fee {
     color: $wallet;
     background: color-mix(in srgb, $wallet 14%, transparent);
   }
