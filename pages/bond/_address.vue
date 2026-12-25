@@ -148,11 +148,11 @@
             v-tooltip="
               `Net earnings incl. the pending churn, averaged over the ${Math.round(
                 pf.monthly.spanDays
-              )} days since the first churn in the window`
+              )} days with a bond or earnings. Time without any bond is left out`
             "
             class="bp-stat__sub"
           >
-            net, avg per 30 days
+            net, avg per 30 days bonded
           </div>
           <div
             v-if="pf.monthly.net != null && avgRunePrice"
@@ -162,7 +162,9 @@
             class="bp-stat__sub"
           >
             avg RUNE price
-            <span class="mono">${{ avgRunePrice.toFixed(4) }}</span>
+            <span class="mono bp-stat__price"
+              >${{ avgRunePrice.toFixed(4) }}</span
+            >
           </div>
           <div v-else class="bp-stat__sub">Needs a completed churn</div>
         </div>
@@ -191,6 +193,13 @@
             <template v-if="pf.pending && pf.pending.cost >= 0.005">
               · <span class="neg">{{ amt(pf.pending.cost, '0,0') }}</span>
               in current churn
+            </template>
+            <template v-if="pf.costs.refund >= 0.005">
+              · after
+              <span class="refund-amt mono">{{
+                amt(pf.costs.refund, '0,0')
+              }}</span>
+              slash refunded
             </template>
           </div>
         </div>
@@ -323,6 +332,11 @@
           <div class="bp-stat__label">Net</div>
           <div class="bp-stat__value mono" :class="{ neg: pf.pending.net < 0 }">
             {{ signed(pf.pending.net) }}
+          </div>
+          <div v-if="pf.pending.refund >= 0.005" class="bp-stat__sub">
+            incl.
+            <span class="refund-amt mono">{{ signed(pf.pending.refund) }}</span>
+            slash refunded
           </div>
         </div>
       </div>
@@ -739,6 +753,10 @@
                       height="0.75rem"
                       class="rune-ic rune-ic--sm"
                     />{{ amt(c.bond) }}
+                    <div v-if="c.refund >= 0.005" class="dim small">
+                      <span class="refund-amt">+{{ compact(c.refund) }}</span>
+                      refunded
+                    </div>
                     <div v-if="bondMove(c)" class="dim small">
                       {{ bondMove(c) }}
                     </div>
@@ -958,6 +976,9 @@
                   statusLabel(c.status)
                 }}</span>
                 <div class="dim small status-detail">
+                  <span v-if="c.status.refund" class="refund-amt mono"
+                    >+{{ amt(c.status.refund) }}</span
+                  >
                   {{ statusDetail(c.status) }}
                 </div>
               </td>
@@ -1027,6 +1048,7 @@ const C = {
   fee: '#5b9cf6',
   cost: '#f59e0b',
   cumulative: '#c4b5fd',
+  refund: '#e0559a', // same as $refund
 }
 
 export default {
@@ -1199,8 +1221,8 @@ export default {
       if (this.loading || !this.pf.roles.operator) return null
       return operatorNodeApr(this.runePf, this.now)
     },
-    // the days the APR really covers: first churn in the data until now, which
-    // can be shorter than the window (e.g. a node that started earning later)
+    // the days the APR really covers, which can be shorter than the window
+    // (e.g. a node that started earning later, or time without any bond)
     aprTitle() {
       const name = this.nodeAprs ? 'Node APR' : 'APR'
       const days = (this.nodeAprs ?? this.apr)?.spanDays
@@ -1274,13 +1296,13 @@ export default {
             },
             {
               label: 'Period',
-              value: `${this.dayMonth(a.since)} – now · ${this.dayCount(a.spanDays)}`,
+              value: `${this.dayMonth(a.since)} – ${a.until ? this.dayMonth(a.until) : 'now'} · ${this.dayCount(a.spanDays)}`,
             },
           ]
         : []
       const notes = [
         'Simple, not compounded. Earnings include the current churn.',
-        'Each bond level counts for the days it was held, so bond added or removed mid-window only weighs for the time it was bonded.',
+        'Each bond level counts for the days it was held, so bond added or removed mid-window only weighs for the time it was bonded. Time without any bond is left out.',
       ]
       if (a && this.hasOperatorFees) {
         notes.push(
@@ -1315,6 +1337,14 @@ export default {
               value: neg(current),
               rune: true,
               color: current >= 0.005 ? 'var(--red)' : null,
+            }
+          : null,
+        p.costs.refund >= 0.005
+          ? {
+              label: 'Slash refunded',
+              value: this.signed(p.costs.refund),
+              rune: true,
+              color: C.refund,
             }
           : null,
         { divider: true },
@@ -1751,6 +1781,9 @@ export default {
           b.cost >= 0.005 ? 'var(--red)' : 'var(--font-color)',
           C.cost
         ),
+        b.refund >= 0.005
+          ? row('Slash refunded', this.signed(b.refund), C.refund, C.refund)
+          : '',
       ].join('')
       const netColor = b.net < 0 ? 'var(--red)' : 'var(--sec-font-color)'
       return (
@@ -1895,6 +1928,7 @@ export default {
         'paid-out': 'Paid to wallet',
         'part-paid-out': 'Part to wallet',
         bonded: 'Bonded',
+        refunded: 'Slash refunded',
         'operator-fee': 'Fee to wallet',
         'no-reward': 'Out of churn',
       }[kind]
@@ -1934,11 +1968,24 @@ export default {
         moved: 'Bond moved',
         'high-cost': 'High cost',
         compounded: 'Compounded',
+        refunded: 'Slash refunded',
         'operator-fee': 'Fee to wallet',
         'no-reward': 'Out of churn',
       }[s.kind]
     },
+    // follows the highlighted refund amount, when there is one
     statusDetail(s) {
+      const detail = this.statusText(s)
+      return s.refund && s.kind !== 'refunded'
+        ? `slash refunded · ${detail}`
+        : detail
+    },
+    statusText(s) {
+      if (s.kind === 'refunded') {
+        const topUp =
+          s.toppedUp > 0 ? ` · +${this.amt(s.toppedUp)} topped up` : ''
+        return `back in bond${topUp}`
+      }
       if (s.kind === 'pending' || s.kind === 'high-cost') {
         return `Cost ${this.fmtPct(s.costShare, 1).replace('.0%', '%')} of earnings`
       }
@@ -1968,6 +2015,7 @@ export default {
         'reward_rune',
         'operator_fee_rune',
         'cost_rune',
+        'slash_refunded_rune',
         'net_rune',
         'bonded_in_rune',
         'returned_rune',
@@ -2000,6 +2048,7 @@ export default {
           f(c.reward),
           f(c.operatorFee),
           f(c.cost),
+          f(c.refund),
           f(c.net),
           f(c.paid),
           f(c.returned),
@@ -2025,6 +2074,8 @@ export default {
 <style lang="scss" scoped>
 // rewards sent to the wallet (bond yield)
 $wallet: #c084fc;
+// bond given back after a wrong slash; its own colour, it is no earning
+$refund: #e0559a;
 
 .bond-page {
   padding: $space-16 $space-0;
@@ -2052,6 +2103,14 @@ $wallet: #c084fc;
 }
 .fee {
   color: #5b9cf6;
+}
+.refund-amt {
+  color: $refund;
+  background: color-mix(in srgb, $refund 14%, transparent);
+  border-radius: $radius-sm;
+  padding: 0 $space-4;
+  font-weight: 700;
+  white-space: nowrap;
 }
 .pending {
   color: var(--warning-color);
@@ -2403,6 +2462,11 @@ $wallet: #c084fc;
       font-size: clamp(0.8rem, 3.7vw, 1.2rem);
     }
   }
+  &__price {
+    color: var(--primary-color);
+    font-weight: 600;
+  }
+
   &__sub {
     font-size: 0.78rem;
     color: var(--font-color);
@@ -2945,6 +3009,10 @@ $wallet: #c084fc;
   &--compounded {
     color: var(--green);
     background: color-mix(in srgb, var(--green) 14%, transparent);
+  }
+  &--refunded {
+    color: $refund;
+    background: color-mix(in srgb, $refund 14%, transparent);
   }
   &--paid-out,
   &--part-paid-out,
