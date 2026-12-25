@@ -256,7 +256,15 @@
               <td class="r mono fee">
                 {{ signed(summary.pending.operatorFee) }}
               </td>
-              <td class="r mono pending">-{{ amt(summary.pending.cost) }}</td>
+              <td class="r mono pending">
+                -{{ amt(summary.pending.cost) }}
+                <div v-if="summary.pending.refund >= 0.005" class="dim small">
+                  <span class="refund-amt">{{
+                    signed(summary.pending.refund)
+                  }}</span>
+                  slash refunded
+                </div>
+              </td>
               <td class="r mono">
                 <b>{{ signed(summary.pending.net) }}</b>
               </td>
@@ -270,7 +278,13 @@
               </td>
               <td class="r mono pos">{{ signed(c.reward) }}</td>
               <td class="r mono fee">{{ signed(c.operatorFee) }}</td>
-              <td class="r mono pending">-{{ amt(c.cost) }}</td>
+              <td class="r mono pending">
+                -{{ amt(c.cost) }}
+                <div v-if="c.refund >= 0.005" class="dim small">
+                  <span class="refund-amt">{{ signed(c.refund) }}</span>
+                  slash refunded
+                </div>
+              </td>
               <td class="r mono">
                 <b :class="{ neg: c.net < 0 }">{{ signed(c.net) }}</b>
               </td>
@@ -604,6 +618,15 @@ export default {
 .pending,
 .bond-table .pending {
   color: var(--warning-color);
+}
+// bond given back after a wrong slash; same colour as on the bond page
+.refund-amt {
+  color: #e0559a;
+  background: color-mix(in srgb, #e0559a 14%, transparent);
+  border-radius: $radius-sm;
+  padding: 0 $space-4;
+  font-weight: 700;
+  white-space: nowrap;
 }
 .payout-target {
   font-size: 0.75rem;
