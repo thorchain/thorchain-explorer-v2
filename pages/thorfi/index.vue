@@ -1,7 +1,9 @@
 <script>
 export default {
   middleware({ redirect }) {
-    return redirect('/thorfi/savers')
+    return redirect(
+      process.env.NETWORK === 'chainnet' ? '/thorfi/synths' : '/thorfi/tcy'
+    )
   },
 }
 </script>

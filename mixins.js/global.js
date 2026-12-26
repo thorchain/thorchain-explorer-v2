@@ -437,12 +437,6 @@ export default {
     isChainnet() {
       return process.env.NETWORK === 'chainnet'
     },
-    gotoSaver(params) {
-      if (!params) {
-        return
-      }
-      this.$router.push(`/pool/${params.row.asset}/savers`)
-    },
     basicChartFormat(
       valueFormatter = undefined,
       series,

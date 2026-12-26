@@ -107,10 +107,6 @@ export const mainnetNav = {
           link: '/thorfi/tcy',
         },
         {
-          name: 'Savers',
-          link: '/thorfi/savers',
-        },
-        {
           name: 'Synths',
           link: '/thorfi/synths',
         },

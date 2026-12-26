@@ -23,11 +23,6 @@ export function getTCY(address) {
     endpoints[process.env.NETWORK].SERVER_URL + `tcy/distribution/${address}`
   )
 }
-export function getSaversInfo() {
-  return $axiosInstace.get(
-    endpoints[process.env.NETWORK].SERVER_URL + 'api/saversInfo'
-  )
-}
 
 export function getChainsHeight() {
   return $axiosInstace.get(

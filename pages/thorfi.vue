@@ -16,10 +16,6 @@ export default {
           ? [{ link: '/thorfi/tcy', text: 'TCY' }]
           : []),
         {
-          link: '/thorfi/savers',
-          text: 'Savers',
-        },
-        {
           link: '/thorfi/synths',
           text: 'Synths',
         },

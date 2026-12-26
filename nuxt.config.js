@@ -78,7 +78,15 @@ export default {
       routes.push(
         {
           path: '/pools/savers',
-          redirect: '/thorfi/savers',
+          redirect: '/thorfi',
+        },
+        {
+          path: '/thorfi/savers',
+          redirect: '/thorfi',
+        },
+        {
+          path: '/pool/:poolName/savers',
+          redirect: '/pool/:poolName',
         },
         {
           path: '/assets',
