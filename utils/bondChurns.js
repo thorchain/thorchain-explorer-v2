@@ -763,8 +763,9 @@ const MIN_CAPITAL = 0.01
  *
  * @param {object[]} nodeRows buildBondPortfolio node rows
  * @param {number} now ms timestamp
- * @returns {{ since: number, until: number|null, days: number }|null}
- *   `until` is null while it is still going on
+ * @returns {{ since: number, until: number|null, days: number,
+ *   ranges: number[][] }|null}
+ *   `until` is null while it is still going on; `ranges` don't overlap
  */
 function timeBonded(nodeRows, now) {
   const ranges = []
@@ -784,17 +785,132 @@ function timeBonded(nodeRows, now) {
   if (!ranges.length) return null
   // nodes overlap: count each moment once
   ranges.sort((a, b) => a[0] - b[0])
-  let ms = 0
-  let until = ranges[0][0]
+  const merged = []
   for (const [from, to] of ranges) {
-    ms += Math.max(0, to - Math.max(from, until))
-    until = Math.max(until, to)
+    const last = merged[merged.length - 1]
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to)
+    else merged.push([from, to])
   }
+  const until = merged[merged.length - 1][1]
   return {
-    since: ranges[0][0],
+    since: merged[0][0],
     until: until >= now ? null : until,
-    days: ms / 86400000,
+    days: merged.reduce((s, [from, to]) => s + to - from, 0) / DAY,
+    ranges: merged,
   }
+}
+
+const DAY = 86400000
+const overlap = (a0, a1, b0, b1) =>
+  Math.max(0, Math.min(a1, b1) - Math.max(a0, b0))
+
+/**
+ * Earnings per calendar month (UTC), newest first, from the churn history.
+ *
+ * A churn rarely fits one month, so its amounts are spread evenly over the time
+ * it ran and each month gets the share for its days. The pending churn runs
+ * until now. The months add up to the portfolio's totals.
+ *
+ * The running month also gets `projected`, its net at the month's end: the net
+ * so far, plus the days left at what the bonded days of the month earned a day.
+ * Costs and refunds are one-offs, so they are not projected. Null when there is
+ * no bond any more, and for months that are over.
+ *
+ * `churns` lists those the address was bonded in, newest first. Their `bonded`
+ * time can be less than `bondedDays`: the endpoint leaves out churns without
+ * activity, though the bond was still there.
+ *
+ * status:
+ * - projected: the running month, still bonding
+ * - current: the running month, bond already gone
+ * - empty: no bond and no earnings
+ * - partial: the data starts within this month
+ * - complete
+ *
+ * @param {object} portfolio buildBondPortfolio result, in RUNE or USD
+ */
+export function monthlyEarnings(portfolio) {
+  const now = portfolio.window.to
+  // newest first, so the row before is the next churn
+  const periods = portfolio.history.map((c, i, all) => ({
+    c,
+    from: c.date,
+    to: c.endDate ?? all[i - 1]?.date ?? portfolio.pending?.since ?? now,
+  }))
+  if (!periods.length) return []
+  if (portfolio.pending) {
+    const { pending } = portfolio
+    periods.unshift({ c: pending, from: pending.since ?? now, to: now })
+  }
+  const first = Math.min(...periods.map((p) => p.from))
+  const ranges = portfolio.bondedTime?.ranges ?? []
+  const bondedMs = (from, to) =>
+    ranges.reduce((s, [a, b]) => s + overlap(a, b, from, to), 0)
+  const bonding = !!portfolio.bondedTime && portfolio.bondedTime.until == null
+
+  const months = []
+  const d = new Date(first)
+  let start = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)
+  while (start <= now) {
+    const m = new Date(start)
+    const end = Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 1)
+    let sum = zero()
+    const churns = []
+    for (const { c, from, to } of periods) {
+      // a churn without a duration goes to the month it is in
+      const part =
+        to > from
+          ? overlap(from, to, start, end) / (to - from)
+          : Number(from >= start && from < end)
+      if (!part) continue
+      const bonded = bondedMs(Math.max(from, start), Math.min(to, end))
+      if (bonded) {
+        churns.push({
+          height: c.pending ? null : c.height,
+          pending: !!c.pending,
+          from,
+          to,
+          // whole churn, and its bonded time within this month
+          duration: to - from,
+          bonded,
+        })
+      }
+      sum = addAmounts(sum, {
+        reward: c.reward * part,
+        operatorFee: c.operatorFee * part,
+        cost: c.cost * part,
+        refund: c.refund * part,
+        earned: c.earned * part,
+        net: c.net * part,
+      })
+    }
+    const bondedDays = bondedMs(start, end) / DAY
+    const running = now < end
+    const projected =
+      running && bonding && bondedDays > 0
+        ? sum.net + (sum.earned / bondedDays) * ((end - now) / DAY)
+        : null
+    let status = 'complete'
+    if (projected != null) status = 'projected'
+    else if (!bondedDays && sum.earned < DUST && sum.cost < DUST) {
+      status = 'empty'
+    } else if (running) status = 'current'
+    else if (first > start) status = 'partial'
+    months.push({
+      start,
+      end,
+      // where the data starts, for a partial month
+      from: Math.max(first, start),
+      days: (end - start) / DAY,
+      bondedDays,
+      churns,
+      ...sum,
+      projected,
+      status,
+    })
+    start = end
+  }
+  return months.reverse()
 }
 
 /**
