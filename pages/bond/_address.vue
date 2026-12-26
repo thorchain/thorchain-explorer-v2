@@ -804,13 +804,39 @@
           <div class="bp-card__title">Churn history</div>
           <div class="dim small">
             All nodes · last
-            {{ dayCount(pf.window.days) }} · {{ historyRows.length }}
-            {{ plural(historyRows.length, 'row')
-            }}{{ pf.hasYield ? '' : ' · rewards compound into bond' }}
+            {{ dayCount(pf.window.days) }} ·
+            <template v-if="byMonth"
+              >{{ monthRows.length }} {{ plural(monthRows.length, 'month') }},
+              UTC</template
+            >
+            <template v-else
+              >{{ historyRows.length }} {{ plural(historyRows.length, 'row')
+              }}{{
+                pf.hasYield ? '' : ' · rewards compound into bond'
+              }}</template
+            >
           </div>
         </div>
         <div class="bp-head-actions bp-head-actions--history">
-          <label class="bp-search">
+          <div class="unit-toggle" role="group" aria-label="Group history by">
+            <button
+              type="button"
+              :class="{ active: !byMonth }"
+              :aria-pressed="String(!byMonth)"
+              @click="byMonth = false"
+            >
+              By churn
+            </button>
+            <button
+              type="button"
+              :class="{ active: byMonth }"
+              :aria-pressed="String(byMonth)"
+              @click="byMonth = true"
+            >
+              By month
+            </button>
+          </div>
+          <label v-if="!byMonth" class="bp-search">
             <search-icon class="bp-search__icon" />
             <input
               v-model.trim="search"
@@ -818,7 +844,7 @@
               placeholder="Search a block or date"
             />
           </label>
-          <label class="bp-sort">
+          <label v-if="!byMonth" class="bp-sort">
             <span class="dim">Sort:</span>
             <select v-model="sort">
               <option v-for="o in sortOptions" :key="o.value" :value="o.value">
@@ -837,7 +863,125 @@
         </div>
       </div>
       <div class="bp-table-wrap">
-        <table class="bp-table bp-table--history">
+        <table v-if="byMonth" class="bp-table bp-table--history">
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th class="r">Days bonded</th>
+              <th class="r">Reward</th>
+              <th v-if="hasOperatorFees" class="r">Op. fee</th>
+              <th class="r">Cost</th>
+              <th class="r">Net</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!monthRows.length">
+              <td :colspan="hasOperatorFees ? 7 : 6" class="empty">
+                {{ loading ? 'Loading…' : 'Needs a completed churn' }}
+              </td>
+            </tr>
+            <tr
+              v-for="m in monthRows"
+              :key="m.start"
+              :class="{ 'pending-row': m.status === 'projected' }"
+            >
+              <td class="hist-churn">
+                <div class="strong">{{ monthName(m.start) }}</div>
+                <div class="dim small">
+                  {{ m.churns.length }}
+                  {{ plural(m.churns.length, 'churn') }}
+                </div>
+              </td>
+              <td class="r mono" data-label="Days bonded">
+                <span
+                  v-if="m.bondedDays"
+                  v-tooltip="{ content: monthChurnsTip(m), html: true }"
+                  class="usd-hover usd-hover--on"
+                  tabindex="0"
+                  >{{ Math.round(m.bondedDays) }}
+                  <span class="dim">/ {{ m.days }}</span></span
+                >
+                <template v-else
+                  >0 <span class="dim">/ {{ m.days }}</span></template
+                >
+              </td>
+              <td class="r mono pos" data-label="Reward">
+                <template v-if="m.reward"
+                  ><RuneAsset
+                    v-if="!isUsd"
+                    height="0.75rem"
+                    class="rune-ic rune-ic--sm"
+                  />{{ signed(m.reward) }}</template
+                ><template v-else>-</template>
+              </td>
+              <td
+                v-if="hasOperatorFees"
+                class="r mono fee"
+                data-label="Op. fee"
+              >
+                <template v-if="m.operatorFee"
+                  ><RuneAsset
+                    v-if="!isUsd"
+                    height="0.75rem"
+                    class="rune-ic rune-ic--sm"
+                  />{{ signed(m.operatorFee) }}</template
+                ><template v-else>-</template>
+              </td>
+              <td class="r mono pending" data-label="Cost">
+                <template v-if="m.cost >= 0.005"
+                  ><RuneAsset
+                    v-if="!isUsd"
+                    height="0.75rem"
+                    class="rune-ic rune-ic--sm"
+                  />{{ negAmt(m.cost) }}</template
+                ><template v-else>-</template>
+              </td>
+              <td class="r mono hist-net" data-label="Net">
+                <b v-if="m.status !== 'empty'" :class="{ neg: m.net < 0 }"
+                  ><RuneAsset
+                    v-if="!isUsd"
+                    height="0.75rem"
+                    class="rune-ic rune-ic--sm"
+                  />{{ signed(m.net) }}</b
+                >
+                <template v-else>-</template>
+              </td>
+              <td class="hist-status">
+                <span class="status" :class="`status--${m.status}`">{{
+                  monthLabel(m.status)
+                }}</span>
+                <div
+                  v-if="m.status === 'projected'"
+                  v-tooltip="
+                    'Net so far, plus the days left at this month\'s daily earnings. Costs and refunds are not projected.'
+                  "
+                  class="small status-detail"
+                >
+                  <b class="mono" :class="{ neg: m.projected < 0 }"
+                    >≈<RuneAsset
+                      v-if="!isUsd"
+                      height="0.75rem"
+                      class="rune-ic rune-ic--sm"
+                    />{{ signed(m.projected) }}</b
+                  >
+                  <span class="dim">by month end</span>
+                </div>
+                <div
+                  v-else-if="m.status === 'partial'"
+                  class="dim small status-detail"
+                >
+                  Data starts {{ dayMonth(m.from) }}
+                </div>
+                <div v-if="m.refund >= 0.005" class="dim small status-detail">
+                  <span class="refund-amt mono">+{{ amt(m.refund) }}</span>
+                  slash refunded
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <table v-else class="bp-table bp-table--history">
           <thead>
             <tr>
               <th>Churn</th>
@@ -988,8 +1132,14 @@
       </div>
       <div class="bp-foot dim small">
         <info-icon class="bp-foot__icon" />
-        Showing every churn available, from the last
-        {{ dayCount(pf.window.days) }}. Older churns aren't loaded.
+        <span v-if="byMonth">
+          Estimated: a churn that runs across months is split by the days it
+          spent in each.
+        </span>
+        <span v-else>
+          Showing every churn available, from the last
+          {{ dayCount(pf.window.days) }}. Older churns aren't loaded.
+        </span>
       </div>
     </div>
   </page>
@@ -1015,6 +1165,7 @@ import {
   portfolioInUsd,
   avgEarningPrice,
   labelledBars,
+  monthlyEarnings,
 } from '~/utils/bondChurns'
 import calendarIcon from '~/assets/images/calendar.svg?inline'
 import searchIcon from '~/assets/images/search.svg?inline'
@@ -1073,6 +1224,8 @@ export default {
       error: false,
       chartNode: null,
       expanded: {},
+      // churn history grouped by calendar month
+      byMonth: false,
       search: '',
       sort: 'latest',
       // Bond by node: default = bond, largest first (the portfolio order)
@@ -1595,6 +1748,9 @@ export default {
         ],
       }
     },
+    monthRows() {
+      return monthlyEarnings(this.pf)
+    },
     historyRows() {
       let rows = this.pf.history
       const q = this.search.toLowerCase().replace(/,/g, '')
@@ -1908,6 +2064,59 @@ export default {
     dayMonth(ms) {
       return ms ? moment.utc(ms).format('MMM DD') : '-'
     },
+    monthName(ms) {
+      return moment.utc(ms).format('MMM YYYY')
+    },
+    // the churns behind a month's bonded days, each with its time in the month
+    monthChurnsTip(m) {
+      const small = (t) => `<span style="font-size:11px">${t}</span>`
+      const rows = m.churns.map((c) => {
+        const name = c.pending
+          ? 'Pending'
+          : this.$options.filters.number(c.height, '0,0')
+        const range = `${this.dayMonth(c.from)} – ${c.pending ? 'now' : this.dayMonth(c.to)}`
+        // under a minute off is the same churn length
+        const whole = c.duration - c.bonded < 60000
+        return {
+          label: `<b style="color:var(--sec-font-color)">${name}</b> ${small(`· ${range}`)}`,
+          value:
+            this.duration(c.bonded) +
+            (whole
+              ? ''
+              : ` <span style="color:var(--font-color);font-size:11px">of ${this.duration(c.duration)}</span>`),
+          color: c.pending ? 'var(--warning-color)' : null,
+        }
+      })
+      const total = m.bondedDays * 86400000
+      const rest = total - m.churns.reduce((s, c) => s + c.bonded, 0)
+      if (rest >= 60000) {
+        rows.push({
+          label: 'Churns without activity',
+          value: this.duration(rest),
+        })
+      }
+      rows.push(
+        { divider: true },
+        { label: 'Total bonded', value: this.duration(total), bold: true }
+      )
+      return this.popHtml({
+        title: `${this.monthName(m.start)} · ${m.churns.length} ${this.plural(m.churns.length, 'churn')}`,
+        sub: 'Time bonded this month, by churn',
+        rows,
+        notes: m.churns.some((c) => c.duration - c.bonded >= 60000)
+          ? ['“of” is the full length of a churn not entirely in this month.']
+          : [],
+      })
+    },
+    monthLabel(status) {
+      return {
+        projected: 'Projected',
+        current: 'So far',
+        empty: 'No bond',
+        partial: 'Partial',
+        complete: 'Complete',
+      }[status]
+    },
     utcDate(ms) {
       return ms ? moment.utc(ms).format('MMM DD, HH:mm') : ''
     },
@@ -2005,6 +2214,40 @@ export default {
         : 'Reward added to bond'
     },
     downloadCsv() {
+      if (this.byMonth) this.downloadMonthsCsv()
+      else this.downloadChurnsCsv()
+    },
+    downloadMonthsCsv() {
+      const f = (v) => (v ?? 0).toFixed(8)
+      this.saveCsv(`bond-months-${this.address}.csv`, [
+        [
+          'month_utc',
+          'status',
+          'days_bonded',
+          'days_in_month',
+          'reward_rune',
+          'operator_fee_rune',
+          'cost_rune',
+          'slash_refunded_rune',
+          'net_rune',
+          'projected_net_rune',
+        ],
+        // always in RUNE like the headers
+        ...monthlyEarnings(this.runePf).map((m) => [
+          moment.utc(m.start).format('YYYY-MM'),
+          this.monthLabel(m.status),
+          m.bondedDays.toFixed(2),
+          m.days,
+          f(m.reward),
+          f(m.operatorFee),
+          f(m.cost),
+          f(m.refund),
+          f(m.net),
+          m.projected == null ? '' : f(m.projected),
+        ]),
+      ])
+    },
+    downloadChurnsCsv() {
       const head = [
         'height',
         'date_utc',
@@ -2030,40 +2273,41 @@ export default {
       const rows = this.historyRows.map((c) =>
         c.pending ? this.runePf.pending : runeRows.get(c.height)
       )
-      const lines = rows.map((c) =>
-        [
-          c.pending ? 'pending' : c.height,
-          csvDate(c.pending ? c.since : c.date),
-          csvDate(c.endDate),
-          (() => {
-            const ms = !c.pending
-              ? c.duration
-              : c.since
-                ? this.now - c.since
-                : null
-            return ms == null ? '' : (ms / 3600000).toFixed(2)
-          })(),
-          this.statusLabel(c.status),
-          f(c.bond),
-          f(c.reward),
-          f(c.operatorFee),
-          f(c.cost),
-          f(c.refund),
-          f(c.net),
-          f(c.paid),
-          f(c.returned),
-          f(c.payout),
-          // a pending churn has not paid anything out yet
-          f(c.pending ? 0 : c.toWallet),
-        ].join(',')
-      )
-      const blob = new Blob([[head.join(','), ...lines].join('\n')], {
+      const lines = rows.map((c) => [
+        c.pending ? 'pending' : c.height,
+        csvDate(c.pending ? c.since : c.date),
+        csvDate(c.endDate),
+        (() => {
+          const ms = !c.pending
+            ? c.duration
+            : c.since
+              ? this.now - c.since
+              : null
+          return ms == null ? '' : (ms / 3600000).toFixed(2)
+        })(),
+        this.statusLabel(c.status),
+        f(c.bond),
+        f(c.reward),
+        f(c.operatorFee),
+        f(c.cost),
+        f(c.refund),
+        f(c.net),
+        f(c.paid),
+        f(c.returned),
+        f(c.payout),
+        // a pending churn has not paid anything out yet
+        f(c.pending ? 0 : c.toWallet),
+      ])
+      this.saveCsv(`bond-churns-${this.address}.csv`, [head, ...lines])
+    },
+    saveCsv(name, rows) {
+      const blob = new Blob([rows.map((r) => r.join(',')).join('\n')], {
         type: 'text/csv',
       })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `bond-churns-${this.address}.csv`
+      a.download = name
       a.click()
       URL.revokeObjectURL(url)
     },
@@ -2412,6 +2656,10 @@ $refund: #e0559a;
   border-bottom: 1px dotted transparent;
   &:hover {
     border-bottom-color: currentColor;
+  }
+  // always underlined: there is a popover to find
+  &--on {
+    border-bottom-color: var(--font-color);
   }
 }
 .bp-stat__info {
@@ -3002,11 +3250,13 @@ $refund: #e0559a;
   padding: $space-2 $space-8;
   border-radius: $radius-sm;
   &--pending,
+  &--projected,
   &--high-cost {
     color: var(--warning-color);
     background: color-mix(in srgb, var(--warning-color) 14%, transparent);
   }
-  &--compounded {
+  &--compounded,
+  &--complete {
     color: var(--green);
     background: color-mix(in srgb, var(--green) 14%, transparent);
   }
@@ -3029,7 +3279,10 @@ $refund: #e0559a;
     color: var(--red);
     background: color-mix(in srgb, var(--red) 14%, transparent);
   }
-  &--no-reward {
+  &--no-reward,
+  &--empty,
+  &--partial,
+  &--current {
     color: var(--sec-font-color);
     background: var(--active-bg-color);
   }
