@@ -1,10 +1,14 @@
 <template>
   <div class="tx-delivery">
-    <div class="tx-delivery-caption">
+    <div class="tx-delivery-caption tx-delivery-caption--delivered">
       <span class="tx-asset-label">Delivered</span>
-      <span class="mono">
-        {{ deliveredDisplay }} of {{ totalDisplay }} ·
-        {{ (percent * 100).toFixed(1) }}%
+      <span class="tx-delivered-readout mono">
+        <span class="tx-delivered-readout__amounts">
+          {{ deliveredDisplay }} of {{ totalDisplay }}
+        </span>
+        <span class="tx-delivered-readout__percent">
+          {{ (percent * 100).toFixed(1) }}%
+        </span>
       </span>
     </div>
     <div class="tx-delivery-bar">

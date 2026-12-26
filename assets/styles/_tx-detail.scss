@@ -991,6 +991,37 @@
   fill: var(--warning-color);
 }
 
+// Streaming swap still in progress: the connector's own border becomes the
+// track and an arc runs around it. The arc is a pseudo-element so the
+// arrow inside stays still and keeps pointing at the output.
+.tx-swap-arrow--loading {
+  position: relative;
+
+  &::before {
+    animation: tx-swap-arrow-spin 1.1s linear infinite;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    border-right-color: var(--green);
+    border-top-color: var(--green);
+    content: '';
+    inset: -1px;
+    pointer-events: none;
+    position: absolute;
+  }
+}
+
+@keyframes tx-swap-arrow-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tx-swap-arrow--loading::before {
+    animation: none;
+  }
+}
+
 // Recipient-never-credited panel: dashed red border instead of the normal
 // solid --right-border accent.
 .tx-asset-panel--danger-dashed {
@@ -1316,12 +1347,20 @@
 }
 
 .tx-outbound-total {
-  align-items: flex-start;
+  // Mobile: the label sits above the amounts, which need the full width once
+  // a refund line is added.
   border-top: 1px solid var(--divider-color);
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: $space-8;
   margin-top: $space-16;
   padding-top: $space-14;
+
+  @include md {
+    align-items: flex-start;
+    flex-direction: row;
+    justify-content: space-between;
+  }
 
   >span:first-child {
     color: var(--sec-font-color);
@@ -1334,6 +1373,7 @@
   flex-direction: column;
   align-items: flex-end;
   gap: $space-4;
+  text-align: right;
 
   span:first-child {
     color: var(--sec-font-color);
@@ -1377,16 +1417,31 @@
 .tx-refund-callout-head {
   align-items: center;
   display: flex;
-  gap: $space-10;
+  flex-wrap: wrap;
+  gap: $space-8 $space-10;
   justify-content: space-between;
 }
 
 .tx-refund-callout-title {
   align-items: center;
   color: var(--warning-color);
-  display: flex;
+  // Mobile: icon and amount take the first line, the status chip and USD
+  // value the second, so the title's own children join the head's wrapping.
+  display: contents;
   font-weight: 700;
-  gap: $space-10;
+
+  @include md {
+    display: flex;
+    gap: $space-10;
+  }
+}
+
+.tx-refund-callout-amount {
+  flex: 1 1 calc(100% - 60px);
+
+  @include md {
+    flex: none;
+  }
 }
 
 .tx-refund-callout-body {
@@ -1519,6 +1574,72 @@
   // dot instead of via red.
   .tx-delay-readout {
     color: var(--warning-color);
+  }
+}
+
+// Stream progress caption. On mobile the label takes its own line, with the
+// sub-swap count and time left at opposite ends of the line below; from md
+// up it is one line, the two parts joined by a dot.
+.tx-delivery-caption--stream {
+  align-items: stretch;
+  flex-direction: column;
+
+  @include md {
+    align-items: center;
+    flex-direction: row;
+  }
+}
+
+.tx-stream-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-4 $space-8;
+  justify-content: space-between;
+
+  > span {
+    white-space: nowrap;
+  }
+
+  @include md {
+    &__status::before {
+      content: '· ';
+    }
+  }
+}
+
+// Delivered caption. On mobile the label and percentage share the first line
+// and the two full-precision amounts get the line below to themselves
+// (display: contents lets the amounts wrap past the percentage); from md up
+// it is one line, "X of Y · N%".
+.tx-delivery-caption--delivered {
+  flex-wrap: wrap;
+  gap: $space-4 $space-8;
+
+  @include md {
+    flex-wrap: nowrap;
+  }
+}
+
+.tx-delivered-readout {
+  display: contents;
+
+  &__amounts {
+    flex-basis: 100%;
+    order: 1;
+  }
+
+  @include md {
+    display: flex;
+    gap: $space-8;
+
+    &__amounts {
+      flex-basis: auto;
+      order: 0;
+    }
+
+    &__percent::before {
+      content: '· ';
+    }
   }
 }
 

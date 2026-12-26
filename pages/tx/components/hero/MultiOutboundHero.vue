@@ -110,7 +110,7 @@
           <div class="tx-refund-callout-head">
             <div class="tx-refund-callout-title">
               <AssetIcon :asset="overview.refundLeg.asset" :height="'1.5rem'" />
-              <span>
+              <span class="tx-refund-callout-amount">
                 <AssetAmountValue
                   :amount="overview.refundLeg.amountRaw"
                   :asset="overview.refundLeg.asset"

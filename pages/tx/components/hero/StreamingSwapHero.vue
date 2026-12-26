@@ -54,7 +54,12 @@
             </div>
           </div>
 
-          <div class="tx-swap-arrow">
+          <div
+            :class="[
+              'tx-swap-arrow',
+              { 'tx-swap-arrow--loading': overview.isStreaming },
+            ]"
+          >
             <ArrowIcon class="tx-swap-arrow-icon" />
           </div>
 
@@ -110,14 +115,21 @@
         </div>
 
         <div v-if="overview.isStreaming" class="tx-delivery">
-          <div class="tx-delivery-caption">
+          <div class="tx-delivery-caption tx-delivery-caption--stream">
             <span class="tx-asset-label">Stream Progress</span>
-            <span class="mono">
-              {{ overview.count }} / {{ overview.quantity }} sub-swaps
-              <template v-if="isOutbound">· Complete</template>
-              <template v-else-if="overview.remainingDisplay">
-                · ≈ {{ overview.remainingDisplay }} left
-              </template>
+            <span class="tx-stream-readout mono">
+              <span>
+                {{ overview.count }} / {{ overview.quantity }} sub-swaps
+              </span>
+              <span v-if="isOutbound" class="tx-stream-readout__status">
+                Complete
+              </span>
+              <span
+                v-else-if="overview.remainingDisplay"
+                class="tx-stream-readout__status"
+              >
+                ≈ {{ overview.remainingDisplay }} left
+              </span>
             </span>
           </div>
           <progress-bar
