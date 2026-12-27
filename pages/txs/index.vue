@@ -1,97 +1,126 @@
 <template>
   <Page>
     <div class="txs-explorer">
-      <section class="hero-row">
-        <div class="hero-copy">
+      <section class="title-row">
+        <div>
           <h1>Transactions</h1>
           <p>
-            Every action across THORChain and Rujira - swaps, trades, loans,
-            liquidity and more.
+            Every action on THORChain and Rujira: swaps, trades, liquidity and
+            more.
           </p>
         </div>
-
-        <div class="hero-side">
-          <div v-if="latestThorBlock" class="latest-block-card">
-            <div class="stat-label">Latest Block</div>
-            <div class="stat-live">
-              <span class="stat-live-dot" />
-              <div class="stat-value">
-                {{ $options.filters.number(latestThorBlock, '0,0') }}
-              </div>
-            </div>
+        <div class="title-row__side">
+          <div v-if="latestBlock" class="live">
+            <i class="live__dot" />
+            Live · block
+            <b class="mono">{{ latestBlock | number('0,0') }}</b>
           </div>
-
-          <div v-if="count > -1" class="count-inline">
-            <strong style="color: var(--sec-font-color)">{{
-              $options.filters.number(count, '0,0')
-            }}</strong>
-            transactions
-          </div>
+          <span v-if="count !== undefined && !loading" class="count">
+            <b class="mono">{{ count | number('0,0') }}</b>
+            {{
+              count === 1
+                ? 'transaction matches these filters'
+                : 'transactions match these filters'
+            }}
+          </span>
         </div>
       </section>
 
-      <section class="toolbar-card">
-        <div class="toolbar-row">
-          <form class="search-shell" @submit.prevent="applySearch">
-            <SearchIcon class="toolbar-icon" />
-            <input
-              v-model.trim="searchValue"
-              type="text"
-              placeholder="Search Affiliate"
-            />
-          </form>
-
-          <div class="toolbar-controls">
-            <select-filter
-              chip
-              single
-              :options="assetOptions.map((o) => o.label)"
-              :default="assetSelect"
-              label="Assets"
-              @update:selectedOptions="
-                assetSelect = $event
-                applyToolbarFilters()
-              "
-            />
-
-            <select-filter
-              chip
-              single
-              :options="actionOptions.map((o) => o.label)"
-              :default="actionSelect"
-              label="Action"
-              @update:selectedOptions="
-                actionSelect = $event
-                applyToolbarFilters()
-              "
-            />
-
-            <advanced-filter ref="advancedFilter" />
-          </div>
+      <section class="filters" aria-label="Filters">
+        <div class="tabs" role="group" aria-label="Transaction type">
+          <button
+            v-for="g in groups"
+            :key="g.key"
+            type="button"
+            :aria-pressed="String(g.key === active.group)"
+            @click="go(selectTab($route.query, g.key))"
+          >
+            {{ g.label }}
+          </button>
         </div>
 
-        <div class="preset-rail">
+        <div
+          v-if="subs.length > 1"
+          class="subs"
+          role="group"
+          aria-label="Subtype"
+        >
           <button
-            v-for="filter in filtersList"
-            :key="filter.label"
-            :class="['preset-pill', { active: isActive(filter) }]"
+            v-for="s in subs"
+            :key="s.key"
             type="button"
-            @click="applyFilter(filter)"
+            :aria-pressed="String(s.key === active.sub)"
+            @click="go(selectTab($route.query, active.group, s.key))"
           >
-            {{ filter.label }}
+            {{ s.label }}
+          </button>
+        </div>
+
+        <div class="filter-row">
+          <form class="search" role="search" @submit.prevent="search">
+            <SearchIcon class="search__icon" />
+            <input
+              v-model="searchValue"
+              type="search"
+              placeholder="Filter by address, tx hash or affiliate"
+              aria-label="Filter by address, tx hash or affiliate"
+              @keydown.stop
+            />
+          </form>
+          <label class="asset">
+            <span>Asset</span>
+            <select
+              :value="$route.query.asset || ''"
+              @change="go(setAsset($route.query, $event.target.value))"
+            >
+              <option value="">Any</option>
+              <option
+                v-for="(name, kind) in assetKinds"
+                :key="kind"
+                :value="kind"
+              >
+                {{ name }}
+              </option>
+              <option v-if="otherAsset" :value="otherAsset">
+                {{ otherAsset }}
+              </option>
+            </select>
+          </label>
+          <advanced-filter />
+        </div>
+
+        <div v-if="applied.length" class="applied">
+          <span class="applied__title">Filters</span>
+          <span v-for="f in applied" :key="f.name" class="chip">
+            <span class="chip__name">{{ f.name }}</span>
+            {{ f.value }}
+            <button
+              type="button"
+              :aria-label="`Remove ${f.name.toLowerCase()} filter`"
+              @click="go(removeFilter($route.query, f))"
+            >
+              <CrossIcon />
+            </button>
+          </span>
+          <button
+            type="button"
+            class="clear"
+            @click="go(clearFilters($route.query))"
+          >
+            Clear all
           </button>
         </div>
       </section>
 
-      <div v-if="error" class="error-container">
-        Can't Fetch the actions! Please Try again Later.
+      <div v-if="error" class="error-container" role="alert">
+        Couldn't load transactions for these filters. Try again, or change the
+        filters.
       </div>
 
       <Transactions v-else :txs="txs" :loading="loading" />
-      <!-- <TxList v-else :actions="txs && txs.actions" :loading="loading" /> -->
 
       <NewPagination
-        v-if="txs && txs.actions && count > -1 && count <= 2000"
+        v-if="txs && txs.actions && count <= 2000"
         :total-rows="count"
         :per-page="limit"
         :current-page="currentPage"
@@ -109,188 +138,102 @@
 </template>
 
 <script>
-import { pick } from 'lodash'
 import advancedFilter from './components/advancedFilter.vue'
 import NewPagination from '~/components/NewPagination.vue'
 import Pagination from '~/components/Pagination.vue'
-import TxList from '~/components/TxList.vue'
-import selectFilter from '~/components/selectFilter.vue'
 import SearchIcon from '~/assets/images/search.svg?inline'
+import CrossIcon from '~/assets/images/cross.svg?inline'
+import {
+  ASSET_KINDS,
+  TX_GROUPS,
+  actionsParams,
+  activeTab,
+  appliedFilters,
+  clearFilters,
+  removeFilter,
+  searchFilter,
+  selectTab,
+  setAsset,
+} from '~/utils/txFilters'
 
 export default {
   name: 'TxsPage',
   components: {
-    TxList,
     advancedFilter,
+    CrossIcon,
     NewPagination,
     Pagination,
     SearchIcon,
-    selectFilter,
   },
   data() {
     return {
       txs: undefined,
-      loading: false,
+      loading: true,
       limit: 20,
       nextPageToken: undefined,
       prevPageToken: undefined,
       error: false,
       currentPage: 1,
+      // undefined when the API gives no total, as for most busy filters
       count: undefined,
       fetchRequestId: 0,
-      latestThorBlock: undefined,
       searchValue: '',
-      assetSelect: [],
-      actionSelect: [],
-      filtersList: [
-        { label: 'All', filter: {} },
-        {
-          label: 'L1 Swaps',
-          filter: { type: ['swap'], asset: ['native'] },
-        },
-        { label: 'Secure', filter: { type: ['secure'] } },
-        { label: 'Trade Swaps', filter: { type: ['swap'], asset: ['trade'] } },
-        {
-          label: 'LP / Savers',
-          filter: { type: ['addLiquidity', 'withdraw'] },
-        },
-        {
-          label: 'RUNEPool',
-          filter: { type: ['runePoolDeposit', 'runePoolWithdraw'] },
-        },
-        { label: 'Send', filter: { type: ['send'] } },
-        { label: 'Refund', filter: { type: ['refund'] } },
-        { label: 'Switch', filter: { type: ['switch'] } },
-        { label: 'Contract', filter: { type: ['contract'] } },
-        {
-          label: 'TCY',
-          filter: { type: ['tcy_claim', 'tcy_stake', 'tcy_unstake'] },
-        },
-        {
-          label: 'Limit Swap',
-          filter: { type: ['limit_swap'] },
-        },
-      ],
-      assetOptions: [
-        { label: 'All Assets', value: 'all' },
-        { label: 'Native', value: 'native' },
-        { label: 'Trade', value: 'trade' },
-        { label: 'Synth', value: 'synth' },
-      ],
-      actionOptions: [
-        { label: 'All Actions', value: 'all' },
-        { label: 'Swap', value: 'swap' },
-        { label: 'Secure', value: 'secure' },
-        { label: 'LP / Savers', value: 'addLiquidity,withdraw' },
-        { label: 'RUNEPool', value: 'runePoolDeposit,runePoolWithdraw' },
-        { label: 'Send', value: 'send' },
-        { label: 'Refund', value: 'refund' },
-        { label: 'Switch', value: 'switch' },
-        { label: 'Contract', value: 'contract' },
-        { label: 'TCY', value: 'tcy_claim,tcy_stake,tcy_unstake' },
-        { label: 'Limit Swap', value: 'limit_swap' },
-      ],
+      assetKinds: ASSET_KINDS,
+      groups: [{ key: 'all', label: 'All' }, ...TX_GROUPS],
     }
   },
   head: {
     title: 'THORChain Network Explorer | Transactions',
   },
+  computed: {
+    latestBlock() {
+      return this.$store.getters.getChainsHeight?.THOR
+    },
+    active() {
+      return activeTab(this.$route.query)
+    },
+    subs() {
+      const group = TX_GROUPS.find((g) => g.key === this.active.group)
+      if (!group) return []
+      const all = group.key === 'swaps' ? 'All swaps' : 'All'
+      return group.subs.length > 1
+        ? [{ key: 'all', label: all }, ...group.subs]
+        : []
+    },
+    applied() {
+      return appliedFilters(this.$route.query)
+    },
+    otherAsset() {
+      const { asset } = this.$route.query
+      return ASSET_KINDS[asset] ? undefined : asset
+    },
+  },
   watch: {
     '$route.query': {
-      handler(query) {
-        this.syncToolbar(query)
-        this.fetchData(query)
-      },
-      immediate: true,
+      handler: 'fetchData',
       deep: true,
     },
   },
   mounted() {
+    // A plain visit starts on L1 swaps; the watcher then loads them
     if (Object.keys(this.$route.query).length === 0) {
-      this.$router.replace({
-        query: {
-          asset: 'native',
-          type: 'swap',
-        },
-      })
+      this.$router.replace({ query: { type: 'swap', asset: 'native' } })
+    } else {
+      this.fetchData(this.$route.query)
     }
-    this.fetchLatestBlock()
   },
   methods: {
-    async fetchContractLabels() {
-      const cached = this.$store.getters.getContractLabels
-      if (cached) {
-        this.contractLabels = cached
-        return
-      }
-      try {
-        const { data } = await this.$api.getContractsLabel()
-        const labels = Array.isArray(data) ? data : []
-        const remoteLabels = labels.reduce((acc, entry) => {
-          const address = entry?.address?.toLowerCase?.()
-          const label = entry?.label
-          if (address && label) {
-            acc[address] = label
-          }
-          return acc
-        }, {})
-        this.contractLabels = {
-          ...getRujiraContractLabelMap(),
-          ...remoteLabels,
-        }
-      } catch (error) {
-        this.contractLabels = getRujiraContractLabelMap()
-      }
-      this.$store.commit('setContractLabels', this.contractLabels)
+    clearFilters,
+    removeFilter,
+    selectTab,
+    setAsset,
+    go(query) {
+      this.$router.push({ query })
     },
-    syncToolbar(query) {
-      const matchedAsset = this.assetOptions.find(
-        (o) => o.value === query.asset && o.value !== 'all'
-      )
-      this.assetSelect = matchedAsset ? [matchedAsset.label] : []
-
-      const matchedAction = this.actionOptions.find(
-        (o) => o.value === query.type && o.value !== 'all'
-      )
-      this.actionSelect = matchedAction ? [matchedAction.label] : []
-
-      const addressSearch = query.address || query.affiliate || ''
-      const freeAssetSearch =
-        query.asset &&
-        !this.assetOptions.some((option) => option.value === query.asset)
-          ? query.asset
-          : ''
-
-      this.searchValue = addressSearch || freeAssetSearch
-    },
-    fetchLatestBlock() {
-      this.$api
-        .getLastBlockHeight()
-        .then((res) => {
-          const rows = Array.isArray(res.data) ? res.data : []
-          this.latestThorBlock =
-            rows.find((entry) => entry?.thorchain)?.thorchain ||
-            rows[0]?.thorchain ||
-            undefined
-        })
-        .catch((error) => {
-          console.error(error)
-        })
-    },
-    checkQuery(queries) {
-      return pick(queries, [
-        'address',
-        'asset',
-        'height',
-        'fromHeight',
-        'affiliate',
-        'txType',
-        'type',
-        'fromTimestamp',
-        'timestamp',
-        'nextPageToken',
-        'prevPageToken',
-      ])
+    search() {
+      if (!this.searchValue.trim()) return
+      this.go(searchFilter(this.$route.query, this.searchValue))
+      this.searchValue = ''
     },
     goNext() {
       if (!this.nextPageToken) return
@@ -319,153 +262,38 @@ export default {
         query: { ...this.$route.query, page: newPage },
       })
     },
-    fetchData(params) {
+    fetchData(query) {
       const requestId = ++this.fetchRequestId
       this.loading = true
 
-      const cleanParams = this.checkQuery(params)
-
-      let offset
-      if (
-        this.$route.query.page &&
-        (this.count === undefined || this.count <= 2000)
-      ) {
-        this.currentPage = +this.$route.query.page
-        offset = (+this.$route.query.page - 1) * this.limit
-      }
+      this.currentPage = +query.page || 1
+      const offset =
+        this.currentPage > 1 ? (this.currentPage - 1) * this.limit : undefined
 
       this.$api
-        .getActionsNoCancel({ limit: this.limit, ...cleanParams, offset })
-        .then((res) => {
-          if (requestId !== this.fetchRequestId) {
-            return
-          }
-          this.txs = res.data
-          this.nextPageToken = res.data.meta.nextPageToken
-          this.prevPageToken = res.data.meta.prevPageToken
-          this.count = res.data.count
+        .getActionsNoCancel({
+          limit: this.limit,
+          ...actionsParams(query),
+          offset,
+        })
+        .then(({ data }) => {
+          if (requestId !== this.fetchRequestId) return
+          this.txs = data
+          this.nextPageToken = data.meta.nextPageToken
+          this.prevPageToken = data.meta.prevPageToken
+          const count = parseInt(data.count)
+          this.count = count >= 0 ? count : undefined
           this.error = false
           this.loading = false
         })
         .catch((error) => {
-          if (requestId !== this.fetchRequestId) {
-            return
-          }
-
+          if (requestId !== this.fetchRequestId) return
+          this.count = undefined
+          this.txs = undefined
           this.error = true
           this.loading = false
           console.error(error)
         })
-    },
-    applySearch() {
-      const value = this.searchValue.trim()
-      const query = {
-        ...this.$route.query,
-        nextPageToken: undefined,
-        prevPageToken: undefined,
-        page: 1,
-      }
-
-      delete query.address
-      delete query.affiliate
-
-      const assetValue = this.assetSelect
-        .map((label) => this.assetOptions.find((o) => o.label === label)?.value)
-        .filter((v) => v && v !== 'all')[0]
-      if (assetValue) {
-        query.asset = assetValue
-      } else {
-        delete query.asset
-      }
-
-      if (!value) {
-        this.$router.push({ query })
-        return
-      }
-
-      if (
-        value.startsWith('thor') ||
-        value.startsWith('0x') ||
-        value.startsWith('bc1') ||
-        value.startsWith('ltc1')
-      ) {
-        query.address = value
-      } else if (
-        value.includes('.') ||
-        value.includes('-') ||
-        value.includes('/')
-      ) {
-        query.asset = value
-      } else {
-        query.affiliate = value
-      }
-
-      this.$router.push({ query })
-    },
-    applyToolbarFilters() {
-      const query = {
-        ...this.$route.query,
-        nextPageToken: undefined,
-        prevPageToken: undefined,
-        page: 1,
-      }
-
-      const assetVal = this.assetSelect
-        .map((label) => this.assetOptions.find((o) => o.label === label)?.value)
-        .filter((v) => v && v !== 'all')[0]
-      if (assetVal) {
-        query.asset = assetVal
-      } else {
-        delete query.asset
-      }
-
-      const actionVal = this.actionSelect
-        .map(
-          (label) => this.actionOptions.find((o) => o.label === label)?.value
-        )
-        .filter((v) => v && v !== 'all')[0]
-      if (actionVal) {
-        query.type = actionVal
-      } else {
-        delete query.type
-      }
-
-      this.$router.push({ query })
-    },
-    isActive(filter) {
-      if (filter.label === 'All') {
-        return Object.keys(this.$route.query).length === 0
-      }
-
-      const filterType = filter.filter.type
-        ? filter.filter.type.join(',')
-        : null
-      const filterAsset = filter.filter.asset
-        ? filter.filter.asset.join(',')
-        : null
-
-      const currentType = this.$route.query.type || null
-      const currentAsset = this.$route.query.asset || null
-
-      return filterType === currentType && filterAsset === currentAsset
-    },
-    applyFilter(filter) {
-      if (filter.label === 'All') {
-        this.$router.push({ query: {} })
-        return
-      }
-
-      const query = {}
-
-      if (filter.filter.type) {
-        query.type = filter.filter.type.join(',')
-      }
-
-      if (filter.filter.asset) {
-        query.asset = filter.filter.asset.join(',')
-      }
-
-      this.$router.push({ query })
     },
   },
 }
@@ -475,208 +303,284 @@ export default {
 .txs-explorer {
   display: flex;
   flex-direction: column;
-  gap: $space-18;
+  gap: $space-16;
 }
 
-.hero-row {
-  display: flex;
-  flex-direction: column;
-  gap: $space-18;
+.title-row,
+.filters {
   margin: 0 $space-10;
 
   @include md {
     margin: 0;
   }
-
-  @include lg {
-    align-items: flex-start;
-    flex-direction: row;
-    justify-content: space-between;
-  }
 }
 
-.hero-copy {
+button {
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+.title-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: $space-12;
+
   h1 {
-    color: var(--sec-font-color);
-    font-size: 2.4rem;
-    font-weight: 700;
     margin: 0 0 $space-6;
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--sec-font-color);
   }
 
   p {
+    margin: 0;
+    font-size: $font-size-s;
     color: var(--font-color);
-    font-size: 1.05rem;
-    margin: 0;
-    max-width: 46rem;
   }
-}
 
-.hero-side {
-  display: flex;
-  flex-direction: column;
-  gap: $space-10;
-  width: 100%;
+  &__side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: $space-6;
 
-  @include lg {
-    align-items: flex-end;
-    width: auto;
-  }
-}
-
-.latest-block-card {
-  background: color-mix(in srgb, var(--card-bg-color) 92%, transparent);
-  border: 1px solid var(--border-color);
-  border-radius: $radius-lg;
-  min-width: 14rem;
-  padding: $space-18 $space-20;
-  text-align: right;
-}
-
-.stat-label {
-  color: var(--font-color);
-  font-size: $font-size-xxs;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.stat-live {
-  align-items: center;
-  display: inline-flex;
-  gap: $space-10;
-  justify-content: flex-end;
-  margin-top: $space-6;
-}
-
-.stat-live-dot {
-  background: #35f09a;
-  border-radius: 999px;
-  box-shadow: 0 0 0 4px color-mix(in srgb, #35f09a 14%, transparent);
-  display: inline-block;
-  flex: 0 0 auto;
-  height: 0.5rem;
-  width: 0.5rem;
-}
-
-.stat-value {
-  color: var(--sec-font-color);
-  font-size: 1.75rem;
-  font-weight: 700;
-  line-height: 1.1;
-}
-
-.count-inline {
-  color: var(--font-color);
-  font-size: $font-size-sm;
-}
-
-.toolbar-card {
-  background: color-mix(in srgb, var(--card-bg-color) 94%, transparent);
-  border: 1px solid var(--border-color);
-  border-radius: $radius-xl;
-  margin: 0 $space-10;
-  padding: $space-18 $space-20;
-
-  @include md {
-    margin: 0;
-  }
-}
-
-.toolbar-row {
-  display: flex;
-  flex-direction: column;
-  gap: $space-10;
-
-  @include lg {
-    align-items: stretch;
-    flex-direction: row;
-    justify-content: space-between;
-  }
-}
-
-.search-shell {
-  align-items: center;
-  background: var(--bgl-color);
-  border: 1px solid var(--border-color);
-  border-radius: $radius-lg;
-  display: flex;
-  flex: 1 1 auto;
-  gap: $space-8;
-  min-height: 4rem;
-  padding: 0 $space-12;
-  width: 100%;
-
-  input {
-    background: transparent;
-    border: none;
-    color: var(--sec-font-color);
-    flex: 1 1 auto;
-    outline: none;
-    width: 100%;
-
-    &::placeholder {
-      color: var(--font-color);
+    @include md {
+      align-items: flex-end;
     }
   }
 }
 
-.toolbar-controls {
+.live,
+.count {
+  font-size: $font-size-xs;
+  color: var(--font-color);
+
+  b {
+    font-weight: 600;
+    color: var(--sec-font-color);
+  }
+}
+
+.live {
+  display: flex;
+  align-items: center;
+  gap: $space-8;
+  min-height: 40px;
+  padding: 0 $space-14;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--card-bg-color);
+
+  &__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--primary-color);
+  }
+}
+
+.filters {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--card-bg-color);
+}
+
+.tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: $space-8;
+  gap: $space-2;
+  padding: 0 $space-12;
+  border-bottom: 1px solid var(--border-color);
 
-  @include lg {
-    align-items: stretch;
-    flex: 0 0 auto;
-    flex-wrap: nowrap;
+  button {
+    min-height: 44px;
+    margin-bottom: -1px;
+    padding: 0 $space-14;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--font-color);
+    font-size: $font-size-sm;
+    font-weight: 500;
+
+    &:hover {
+      color: var(--sec-font-color);
+    }
+
+    &[aria-pressed='true'] {
+      border-bottom-color: var(--primary-color);
+      color: var(--sec-font-color);
+      font-weight: 600;
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
   }
 }
 
-.toolbar-controls > * {
-  flex: 0 0 auto;
-}
-
-.toolbar-icon {
-  fill: var(--font-color);
-  color: var(--font-color);
-  height: 20px;
-  width: 20px;
-}
-
-.preset-rail {
+.subs {
   display: flex;
-  gap: $space-10;
-  margin-top: $space-16;
-  overflow-x: auto;
+  flex-wrap: wrap;
+  gap: $space-6;
+  padding: $space-12 $space-16 0;
+
+  button {
+    min-height: 32px;
+    padding: 0 $space-12;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--bgl-color);
+    color: var(--sec-font-color);
+    font-size: $font-size-xs;
+    font-weight: 600;
+
+    &:hover {
+      border-color: var(--text-faint-color);
+    }
+
+    &[aria-pressed='true'] {
+      border-color: var(--chip-on-border);
+      background: var(--chip-on-bg);
+      color: var(--chip-on-text);
+    }
+  }
 }
 
-.preset-pill {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: $radius-md;
-  color: var(--font-color);
-  cursor: pointer;
-  flex: 0 0 auto;
-  font-size: $font-size-sm;
-  padding: $space-12 $space-14;
-  transition: 0.2s ease;
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-8;
+  padding: $space-12 $space-16;
+}
 
-  &:hover {
-    background: color-mix(in srgb, var(--highlight) 8%, transparent);
-    color: var(--green);
+.search,
+.asset {
+  display: flex;
+  align-items: center;
+  gap: $space-8;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 $space-12;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-lg;
+  background: var(--bgl-color);
+  font-size: $font-size-s;
+  color: var(--font-color);
+}
+
+.search {
+  flex: 1 1 280px;
+
+  &:focus-within {
+    border-color: var(--primary-color);
   }
 
-  &.active {
-    background: color-mix(in srgb, var(--green) 12%, transparent);
-    border-color: color-mix(in srgb, var(--green) 60%, transparent);
-    color: var(--green);
+  &__icon {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    fill: var(--font-color);
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    outline: none;
+    background: none;
+    color: var(--sec-font-color);
+    font: inherit;
+
+    &::placeholder {
+      color: var(--text-faint-color);
+    }
+  }
+}
+
+.asset select {
+  max-width: 150px;
+  min-height: 32px;
+  border: none;
+  background: var(--bgl-color);
+  color: var(--sec-font-color);
+  font: inherit;
+  cursor: pointer;
+}
+
+.applied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-6;
+  padding: $space-10 $space-16;
+  border-top: 1px solid var(--divider-color);
+  font-size: $font-size-xs;
+
+  &__title {
+    margin-right: $space-4;
+    color: var(--font-color);
+  }
+
+  .clear {
+    min-height: 28px;
+    padding: 0 $space-8;
+    border: none;
+    background: none;
+    color: var(--primary-color);
+  }
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-6;
+  padding: $space-3 $space-4 $space-3 $space-10;
+  border: 1px solid var(--chip-on-border);
+  border-radius: 999px;
+  background: var(--chip-on-bg);
+  color: var(--sec-font-color);
+
+  &__name {
+    color: var(--font-color);
+  }
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    color: var(--chip-on-text);
+  }
+
+  svg {
+    width: 0.6rem;
+    height: 0.6rem;
   }
 }
 
 .error-container {
-  background: color-mix(in srgb, var(--red) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
-  border-radius: $radius-lg;
-  color: #ff8d8d;
   padding: $space-16;
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--red-bg);
+  color: var(--red);
+  font-size: $font-size-s;
 }
 </style>

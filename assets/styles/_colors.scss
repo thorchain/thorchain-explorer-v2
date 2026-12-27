@@ -30,6 +30,11 @@
   --bs-bg-opacity: 0.15;
   --bs-border-opacity: 0.25;
   --bs-secondary-rgb: 134, 147, 157;
+
+  // Applied filters
+  --chip-on-bg: #0f2620;
+  --chip-on-border: #1f6b52;
+  --chip-on-text: #5fd3a8;
 }
 
 [theme='dark'] {
@@ -99,6 +104,10 @@
   --card-bg: #f8f8f8;
   --bgl-color: #f2f2f2;
   --search-color: rgb(66 174 149);
+
+  --chip-on-bg: #d5f2e6;
+  --chip-on-border: #7cc7a9;
+  --chip-on-text: #14573f;
 }
 
 [theme='BlueElectra'] {

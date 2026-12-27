@@ -335,7 +335,7 @@ function inferKoinlyTag(action) {
     return 'liquidity out'
   }
 
-  if (type === 'tcy_claim') {
+  if (type === 'tcyClaim') {
     return 'reward'
   }
 

@@ -268,7 +268,7 @@ export function resolveOutboundLegs({
   const refundIn = refundAction?.in?.[0]
   const refundCoin = refundIn?.coins?.[0]
   const hasSwap = midgardActions?.some(
-    (a) => a.type === 'swap' || a.type === 'limit_swap'
+    (a) => a.type === 'swap' || a.type === 'limitSwap'
   )
   if (
     refundCoin &&

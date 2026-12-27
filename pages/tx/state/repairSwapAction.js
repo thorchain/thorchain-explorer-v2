@@ -31,8 +31,8 @@ export function repairSwapAction(midgardAction, inboundTx) {
     const metaKey =
       action.type === 'swap'
         ? 'swap'
-        : action.type === 'limit_swap'
-          ? 'limit_swap'
+        : action.type === 'limitSwap'
+          ? 'limitSwap'
           : null
     const meta = metaKey && action.metadata?.[metaKey]
     const actionIn = action.in?.[0]
