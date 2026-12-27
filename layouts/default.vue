@@ -155,6 +155,11 @@ Vue.mixin(global)
 </script>
 
 <style lang="scss">
+// Keeps anchors clear of the sticky header
+html {
+  scroll-padding-top: 5rem;
+}
+
 #default-layout {
   display: flex;
   flex-direction: column;

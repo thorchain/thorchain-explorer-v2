@@ -206,7 +206,7 @@
             </div>
             <div v-if="showCsvExportProgress" class="csv-progress">
               <div class="csv-progress__head">
-                <span class="csv-progress__label">Preparing your CSV…</span>
+                <span class="csv-progress__label">Preparing the CSV…</span>
                 <span class="csv-progress__percent"
                   >{{ csvExportPercent }}%</span
                 >

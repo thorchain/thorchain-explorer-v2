@@ -1006,7 +1006,7 @@
                   loading
                     ? 'Loading…'
                     : search
-                      ? 'No churns match your search'
+                      ? 'No churns match this search'
                       : 'No churns in this window'
                 }}
               </td>
@@ -1419,12 +1419,12 @@ export default {
       ]
       if (o.estimated) {
         notes.push(
-          "* You had almost no bond in this node for some churns, so those are estimated from your operator fee at today's fee rate."
+          "* This address had almost no bond in the node for some churns, so those are estimated from its operator fee at today's fee rate."
         )
       }
       return this.popHtml({
         title: this.aprTitle,
-        sub: 'Nodes you operate',
+        sub: 'Nodes this address operates',
         rows,
         notes,
       })

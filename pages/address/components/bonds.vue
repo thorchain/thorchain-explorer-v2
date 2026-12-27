@@ -182,7 +182,9 @@
                   >
                     {{ formatAddress(row.operator) }}
                   </nuxt-link>
-                  <div v-if="row.operatorIsYou" class="dim small">you</div>
+                  <div v-if="row.operatorIsYou" class="dim small">
+                    this address
+                  </div>
                 </template>
                 <span v-else class="dim">-</span>
               </td>

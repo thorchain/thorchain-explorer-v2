@@ -179,9 +179,11 @@ export function getYggdrasil() {
   )
 }
 
-export function getAsgard() {
+// `height` reads the vaults as they were at a past block
+export function getAsgard(height) {
   return $axiosInstace.get(
-    endpoints[process.env.NETWORK].THORNODE_URL + 'thorchain/vaults/asgard'
+    endpoints[process.env.NETWORK].THORNODE_URL + 'thorchain/vaults/asgard',
+    { params: { height } }
   )
 }
 

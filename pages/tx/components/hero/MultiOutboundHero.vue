@@ -395,13 +395,13 @@ export default {
       }
     },
     withdrawnLabel() {
-      if (this.isSwap) return 'You sent'
+      if (this.isSwap) return 'Sent'
       return this.overview.assetTypeBadge === 'Secure network'
         ? 'Withdrawn from secure account'
         : 'Withdrawn from trade account'
     },
     receivedLabel() {
-      return this.isSwap ? 'You received' : 'Sent to wallet'
+      return this.isSwap ? 'Received' : 'Sent to wallet'
     },
     assetTicker() {
       return this.overview.assetName
