@@ -350,11 +350,11 @@ export default {
       if (s.includes('rune') && s.includes('deposit')) return 'runePoolDeposit'
       if (s.includes('rune') && s.includes('withdraw'))
         return 'runePoolWithdraw'
-      if (s.includes('stake')) return 'tcy_stake'
-      if (s.includes('unstake')) return 'tcy_unstake'
-      if (s.includes('tcy') && s.includes('claim')) return 'tcy_claim'
+      if (s.includes('stake')) return 'tcyStake'
+      if (s.includes('unstake')) return 'tcyUnstake'
+      if (s.includes('tcy') && s.includes('claim')) return 'tcyClaim'
       if (s.includes('limit') && s.includes('refund')) return 'refund'
-      if (s.includes('limit')) return 'limit_swap'
+      if (s.includes('limit')) return 'limitSwap'
       if (s.includes('loan') || s.includes('repay')) return 'send'
       if (s.includes('contract')) return 'switch'
       if (s.includes('failed')) return 'failed'
@@ -368,8 +368,8 @@ export default {
         case 'swap':
         case 'runePoolDeposit':
         case 'bond':
-        case 'tcy_claim':
-        case 'tcy_stake':
+        case 'tcyClaim':
+        case 'tcyStake':
           return 'bubble-pill--green'
         case 'refund':
           return 'bubble-pill--yellow'
@@ -377,11 +377,11 @@ export default {
         case 'withdraw':
         case 'runePoolWithdraw':
         case 'failed':
-        case 'tcy_unstake':
+        case 'tcyUnstake':
           return 'bubble-pill--red'
         case 'switch':
         case 'addLiquidity':
-        case 'limit_swap':
+        case 'limitSwap':
           return 'bubble-pill--alert'
         default:
           return 'bubble-pill--grey'

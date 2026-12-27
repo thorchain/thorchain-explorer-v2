@@ -311,13 +311,13 @@ export default {
           return 'RUNEPool Deposit'
         case 'runePoolWithdraw':
           return 'RUNEPool Withdraw'
-        case 'tcy_claim':
+        case 'tcyClaim':
           return 'TCY Claim'
-        case 'tcy_stake':
+        case 'tcyStake':
           return 'TCY Stake'
-        case 'tcy_unstake':
+        case 'tcyUnstake':
           return 'TCY Unstake'
-        case 'limit_swap':
+        case 'limitSwap':
           return 'Limit Swap'
         default:
           return this.$options.filters.capitalize(type)
@@ -393,7 +393,7 @@ export default {
     getProductMeta(action, toAddress) {
       const type = this.normalizeType(action)
 
-      if (type === 'limit_swap') return { label: 'RUJI Trade', tone: 'blue' }
+      if (type === 'limitSwap') return { label: 'RUJI Trade', tone: 'blue' }
       if (type.startsWith('tcy_')) return { label: 'TCY', tone: 'gold' }
 
       if (type === 'contract') {
@@ -458,7 +458,7 @@ export default {
     getFromDisplay(action, fromAddress, inputEntry, inputCoin) {
       const type = this.normalizeType(action)
 
-      if (type === 'swap' || type === 'switch' || type === 'limit_swap') {
+      if (type === 'swap' || type === 'switch' || type === 'limitSwap') {
         return this.getAssetDisplay(
           inputCoin,
           this.getInUsd(action, inputEntry),
@@ -506,7 +506,7 @@ export default {
     getToDisplay(action, toAddress, outputCoin) {
       const type = this.normalizeType(action)
 
-      if (type === 'swap' || type === 'switch' || type === 'limit_swap') {
+      if (type === 'swap' || type === 'switch' || type === 'limitSwap') {
         if (!outputCoin) {
           return {
             primary: 'Pending outbound',

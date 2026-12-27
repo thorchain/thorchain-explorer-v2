@@ -47,13 +47,13 @@ export default {
           return 'RUNEPool Deposit'
         case 'runePoolWithdraw':
           return 'RUNEPool Withdraw'
-        case 'tcy_claim':
+        case 'tcyClaim':
           return 'TCY Claim'
-        case 'tcy_stake':
+        case 'tcyStake':
           return 'TCY Stake'
-        case 'tcy_unstake':
+        case 'tcyUnstake':
           return 'TCY Unstake'
-        case 'limit_swap':
+        case 'limitSwap':
           return 'Limit Swap'
         case 'toggleMaintenance':
           return 'Maintenance'
@@ -75,8 +75,8 @@ export default {
         case 'runePoolDeposit':
         case 'bond':
         case 'bondYield':
-        case 'tcy_claim':
-        case 'tcy_stake':
+        case 'tcyClaim':
+        case 'tcyStake':
           return 'green-type'
         case 'refund':
           return 'yellow-type'
@@ -85,7 +85,7 @@ export default {
         case 'withdraw':
         case 'runePoolWithdraw':
         case 'failed':
-        case 'tcy_unstake':
+        case 'tcyUnstake':
           return 'red-type'
         case 'switch':
         case 'addLiquidity':

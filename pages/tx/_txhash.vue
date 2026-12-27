@@ -774,7 +774,7 @@ export default {
       // delivery). Without this guard, this generic branch would win the
       // v-if/-else-if race (refundOverview is checked before
       // multiOutboundOverview) purely because Midgard happened to label one
-      // action 'refund', even with a real 'swap'/'limit_swap' action
+      // action 'refund', even with a real 'swap'/'limitSwap' action
       // sitting right next to it in the same rawActions list. Confirmed
       // against a real streaming swap that delivered ~$19,936 of USDC and
       // only refunded a small unfilled remainder,
@@ -786,7 +786,7 @@ export default {
       // RUNE payout here) — reading it at all is unsafe once a real swap
       // occurred.
       const hasSuccessfulSwapAction = this.rawActions?.some(
-        (a) => a.type === 'swap' || a.type === 'limit_swap'
+        (a) => a.type === 'swap' || a.type === 'limitSwap'
       )
       if (hasSuccessfulSwapAction) return null
 
@@ -1055,9 +1055,9 @@ export default {
 
         const swapAction =
           this.rawActions?.find((a) => a.type === 'swap') ??
-          this.rawActions?.find((a) => a.type === 'limit_swap')
+          this.rawActions?.find((a) => a.type === 'limitSwap')
         const swapMetadata =
-          swapAction?.metadata?.swap ?? swapAction?.metadata?.limit_swap
+          swapAction?.metadata?.swap ?? swapAction?.metadata?.limitSwap
         const streamingMeta = swapMetadata?.streamingSwapMeta
         const streamingCount =
           this.thorStatus?.stages?.swap_status?.streaming?.count ??
@@ -1689,9 +1689,9 @@ export default {
 
       const swapAction =
         this.rawActions?.find((a) => a.type === 'swap') ??
-        this.rawActions?.find((a) => a.type === 'limit_swap')
+        this.rawActions?.find((a) => a.type === 'limitSwap')
       const swapMetadata =
-        swapAction?.metadata?.swap ?? swapAction?.metadata?.limit_swap
+        swapAction?.metadata?.swap ?? swapAction?.metadata?.limitSwap
       const streamingMeta = swapMetadata?.streamingSwapMeta
 
       // A 'Stream' stack (the legacy accordion source for isStreaming) only
@@ -2283,9 +2283,9 @@ export default {
 
       const midgardSwap =
         this.rawActions?.find((a) => a.type === 'swap') ??
-        this.rawActions?.find((a) => a.type === 'limit_swap')
+        this.rawActions?.find((a) => a.type === 'limitSwap')
       const swapMeta =
-        midgardSwap?.metadata?.swap ?? midgardSwap?.metadata?.limit_swap
+        midgardSwap?.metadata?.swap ?? midgardSwap?.metadata?.limitSwap
       const refundAction = this.rawActions?.find((a) => a.type === 'refund')
       const contractAction = this.rawActions?.find((a) => a.type === 'contract')
 
@@ -5229,7 +5229,7 @@ export default {
       }
     },
     createTCYUnstake(thorStatus, actions, thorTx) {
-      const TCYUnstake = actions?.actions?.find((a) => a.type === 'tcy_unstake')
+      const TCYUnstake = actions?.actions?.find((a) => a.type === 'tcyUnstake')
       const RefundAction = actions?.actions?.find((a) => a.type === 'refund')
 
       let memo = TCYUnstake?.metadata?.tcy?.memo
@@ -5304,7 +5304,7 @@ export default {
       }
     },
     createTCYStake(thorStatus, actions, thorTx) {
-      const TCYStake = actions?.actions?.find((a) => a.type === 'tcy_stake')
+      const TCYStake = actions?.actions?.find((a) => a.type === 'tcyStake')
       const RefundAction = actions?.actions?.find((a) => a.type === 'refund')
 
       let memo = TCYStake?.metadata?.tcy?.memo
@@ -5438,6 +5438,7 @@ export default {
       function kebabToTitle(kebab) {
         if (!kebab || typeof kebab !== 'string') return ''
         return kebab
+          .replace(/([a-z])([A-Z])/g, '$1_$2')
           .split('_')
           .map(
             (word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
@@ -5446,7 +5447,7 @@ export default {
       }
 
       let title = kebabToTitle(action.type) ?? 'Action'
-      if (action.type === 'tcy_claim') {
+      if (action.type === 'tcyClaim') {
         title = 'Tcy Claim'
 
         ins = [
@@ -5461,7 +5462,7 @@ export default {
         ]
       }
 
-      if (action.type === 'limit_swap') {
+      if (action.type === 'limitSwap') {
         let ttl = 43200
         let swapLimit = 'N/A'
         if (memo.split(':')[3].split('/').length > 0) {
@@ -5967,7 +5968,7 @@ export default {
       let outAmount =
         outTxs?.length > 0 ? parseInt(outTxs[0]?.coins?.[0]?.amount ?? 0) : 0
       if (!outAmount && actions?.actions?.length > 0) {
-        // Never a `limit_swap` action's out — that's the order's limit
+        // Never a `limitSwap` action's out — that's the order's limit
         // target, recorded at placement (see limitOrder.js).
         outAmount = midgardSwapOutAmount(
           actions.actions,
@@ -6000,9 +6001,9 @@ export default {
       // also there might be refund involved
       const swapAction =
         actions?.actions?.find((a) => a.type === 'swap') ??
-        actions?.actions?.find((a) => a.type === 'limit_swap')
+        actions?.actions?.find((a) => a.type === 'limitSwap')
       const swapMetadata =
-        swapAction?.metadata?.swap ?? swapAction?.metadata?.limit_swap
+        swapAction?.metadata?.swap ?? swapAction?.metadata?.limitSwap
       const outboundFees =
         swapMetadata?.networkFees?.map((n) => n?.amount) ?? []
       const outboundFeeAssets =
@@ -6027,7 +6028,7 @@ export default {
         this.estimateSwapOutput(streamingMeta, inAsset, inAmount, outAsset)
 
       // swapMetadata's historical inPriceUSD/outPriceUSD only exist on a
-      // Midgard 'swap'/'limit_swap' action — a pure refund has neither (see
+      // Midgard 'swap'/'limitSwap' action — a pure refund has neither (see
       // the height/timeStamp/memo fallbacks above), so it's always 0 here.
       // Fall back to the current pool price (amountToUSD already converts
       // trade assets to their native equivalent before the pool lookup —

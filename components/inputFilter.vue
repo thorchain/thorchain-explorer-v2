@@ -4,14 +4,22 @@
 
     <div :class="['tags-input', tagsWrapClass]">
       <div v-for="(tag, index) in tags" :key="tag" :class="['mini-bubble']">
-        {{ format ? formatAddress(tag) : tag }}
-        <cross-icon class="remove-tag" @click="removeTag(index)" />
+        {{ labels[tag] || (format ? formatAddress(tag) : tag) }}
+        <button
+          type="button"
+          class="remove-button"
+          :aria-label="`Remove ${labels[tag] || tag}`"
+          @click="removeTag(index)"
+        >
+          <cross-icon class="remove-tag" />
+        </button>
       </div>
       <div id="input-container">
         <input
           v-model="inputValue"
           type="text"
           :placeholder="placeholder"
+          :aria-label="label"
           @input="debouncedOnInput"
           @focus="handleFocus"
           @blur="handleBlur"
@@ -61,6 +69,11 @@ export default {
       type: Array,
       default: () => [],
     },
+    // Shown instead of the value, e.g. { native: 'Native' }
+    labels: {
+      type: Object,
+      default: () => ({}),
+    },
     allowTags: {
       type: Boolean,
       default: true,
@@ -102,11 +115,14 @@ export default {
       )
     },
     addTag() {
-      const trimmedValue = this.inputValue.trim()
-      if (trimmedValue && !this.tags.includes(trimmedValue)) {
-        this.$emit('update:tags', [...this.tags, trimmedValue])
-        this.inputValue = ''
-        this.showSuggestions = false
+      const added = this.inputValue
+        .split(',')
+        .map((v) => v.trim())
+        .filter((v) => v && !this.tags.includes(v))
+      this.inputValue = ''
+      this.showSuggestions = false
+      if (added.length) {
+        this.$emit('update:tags', [...new Set([...this.tags, ...added])])
       }
     },
 
@@ -122,6 +138,8 @@ export default {
     },
     handleBlur() {
       this.isFocused = false
+      // Text left in the box counts, so Apply can't silently drop it
+      this.addTag()
       this.showSuggestions = false
     },
     selectOption(asset) {
@@ -223,8 +241,18 @@ export default {
     height: auto;
   }
 
+  .remove-button {
+    display: inline-flex;
+    align-items: center;
+    margin: 0;
+    padding: $space-4;
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
   .remove-tag {
-    margin-left: $space-8;
+    margin-left: 0;
     cursor: pointer;
     color: var(--sec-font-color);
     width: 0.5rem;

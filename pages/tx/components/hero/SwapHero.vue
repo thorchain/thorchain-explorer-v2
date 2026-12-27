@@ -782,7 +782,7 @@ export default {
       if (s.includes('contract')) return 'switch'
       if (s.includes('failed')) return 'failed'
       if (s.includes('limit') && s.includes('refund')) return 'refund'
-      if (s.includes('limit')) return 'limit_swap'
+      if (s.includes('limit')) return 'limitSwap'
       return 'default'
     },
     bubbleTypeToColorClass(type) {
@@ -800,7 +800,7 @@ export default {
           return 'bubble-pill--red'
         case 'switch':
         case 'addLiquidity':
-        case 'limit_swap':
+        case 'limitSwap':
           return 'bubble-pill--alert'
         default:
           return 'bubble-pill--grey'

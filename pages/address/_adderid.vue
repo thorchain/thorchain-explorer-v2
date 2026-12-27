@@ -320,6 +320,7 @@ import Distribution from './components/distribution.vue'
 import BalanceHistory from './components/balanceHistory.vue'
 import VaultView from './components/vaultView.vue'
 import Transactions from '~/components/Transactions.vue'
+import { actionsParams } from '~/utils/txFilters'
 import { assetFromString } from '~/utils'
 import {
   KOINLY_CSV_TOOLTIP,
@@ -942,26 +943,7 @@ export default {
       }
     },
     checkQuery(queries) {
-      const validParams = [
-        'address',
-        'asset',
-        'height',
-        'fromHeight',
-        'affiliate',
-        'txType',
-        'type',
-        'fromTimestamp',
-        'timestamp',
-        'nextPageToken',
-        'prevPageToken',
-      ]
-
-      return Object.keys(queries)
-        .filter((key) => validParams.includes(key))
-        .reduce((obj, key) => {
-          obj[key] = queries[key]
-          return obj
-        }, {})
+      return actionsParams(queries)
     },
   },
   head() {

@@ -1,5 +1,6 @@
 import endpoints from './endpoints'
 import { $axiosInstace } from './index'
+import { withActionTypes } from '~/utils/actionTypes'
 
 export function getDashboardData() {
   return $axiosInstace.get(
@@ -148,17 +149,21 @@ export function getActions(params) {
 
   fetchDataCancel = $axiosInstace.CancelToken.source()
 
-  return $axiosInstace.get(
-    endpoints[process.env.NETWORK].SERVER_URL + 'actions',
-    { params, cancelToken: fetchDataCancel.token }
-  )
+  return $axiosInstace
+    .get(endpoints[process.env.NETWORK].SERVER_URL + 'actions', {
+      params,
+      cancelToken: fetchDataCancel.token,
+    })
+    .then(withActionTypes)
 }
 
 export function getActionsNoCancel(params) {
-  return $axiosInstace.get(
-    endpoints[process.env.NETWORK].SERVER_URL + 'actions',
-    { params, timeout: 30000 }
-  )
+  return $axiosInstace
+    .get(endpoints[process.env.NETWORK].SERVER_URL + 'actions', {
+      params,
+      timeout: 30000,
+    })
+    .then(withActionTypes)
 }
 
 export function getCoinMarketInfo() {

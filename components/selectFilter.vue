@@ -2,7 +2,16 @@
   <div :class="['form-group', { 'chip-mode': chip }]">
     <label v-if="!chip">{{ label }}</label>
     <div ref="dropdownButton" class="custom-dropdown">
-      <div class="dropdown-button" @click="toggleDropdown">
+      <div
+        class="dropdown-button"
+        role="button"
+        tabindex="0"
+        :aria-label="label"
+        :aria-expanded="String(isOpen)"
+        @click="toggleDropdown"
+        @keydown.enter.prevent="toggleDropdown"
+        @keydown.space.prevent="toggleDropdown"
+      >
         <div class="selected-options">
           <span v-if="chip && selectedOptions.length === 0" class="chip-label">{{
             label
@@ -35,7 +44,12 @@
         :key="option"
         class="dropdown-option"
         :class="{ selected: selectedOptions.includes(option) }"
+        role="button"
+        tabindex="0"
+        :aria-pressed="String(selectedOptions.includes(option))"
         @click="toggleOption(option)"
+        @keydown.enter.prevent="toggleOption(option)"
+        @keydown.space.prevent="toggleOption(option)"
       >
         <checkIcon v-if="selectedOptions.includes(option)" class="checkmark" />
         {{ option }}
