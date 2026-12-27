@@ -1,7 +1,12 @@
 <template>
   <Page>
     <cards-header :table-general-stats="vaultsGeneralStats" />
-    <Card title="Vaults">
+    <Card
+      v-for="section in vaultSections"
+      :key="section.title"
+      :img-src="section.icon"
+      :title="section.title"
+    >
       <template v-if="loading">
         <tableLoader :cols="cols" />
       </template>
@@ -9,7 +14,7 @@
         <vue-good-table
           v-if="cols"
           :columns="cols"
-          :rows="[...asgard]"
+          :rows="section.rows"
           style-class="vgt-table net-table"
         >
           <template slot="table-row" slot-scope="props">
@@ -218,6 +223,22 @@ export default {
       runePrice: 'getRunePrice',
       chainsHeight: 'getChainsHeight',
     }),
+    vaultSections() {
+      // Retiring vaults still hold funds until their migration ends, so they
+      // stay with the active ones; the status column tells them apart.
+      return [
+        {
+          title: 'Active Vaults',
+          icon: require('@/assets/images/active.svg'),
+          rows: this.asgard.filter((v) => v.status !== 'Inactive'),
+        },
+        {
+          title: 'Inactive Vaults',
+          icon: require('@/assets/images/standby.svg'),
+          rows: this.asgard.filter((v) => v.status === 'Inactive'),
+        },
+      ]
+    },
   },
   mounted() {
     this.fetchVaultsData()
