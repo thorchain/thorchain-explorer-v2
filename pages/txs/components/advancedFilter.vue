@@ -1,115 +1,168 @@
 <template>
   <div>
-    <button class="advanced-filter" @click="toggleModal">
-      <FilterIcon class="filter-icon" />
-      Advanced Filter
-      <span v-if="submittedCount > 0" :class="'mini-bubble'">{{
-        submittedCount
-      }}</span>
-    </button>
-    <div
-      v-if="isModalVisible"
-      class="modal-overlay"
-      tabindex="0"
-      @click="handleOverlayClick"
-      @keydown="handleKeydown"
+    <button
+      ref="opener"
+      type="button"
+      class="advanced-filter"
+      aria-haspopup="dialog"
+      @click="open"
     >
-      <div class="modal-content" @click.stop @keydown.stop>
-        <div class="modal-header">
-          <h3>Advanced Filters</h3>
-          <CrossIcon class="close-btn" @click="toggleModal" />
-        </div>
-        <div class="input-fields">
-          <div v-if="!hideAddressFilter" class="input-row">
-            <input-filter
-              :tags="filters.addresses"
-              placeholder="Enter Addresses, press enter"
-              :label="filterLabels.addresses"
-              @update:tags="updateTags('addresses', $event)"
-            />
-          </div>
+      <FilterIcon class="filter-icon" />
+      More filters
+      <span v-if="applied" class="count mono">{{ applied }}</span>
+    </button>
 
-          <div class="input-row">
-            <input-filter
-              :tags="filters.affiliate"
-              placeholder="Enter Affiliate, press enter"
-              :label="filterLabels.affiliate"
-              @update:tags="updateTags('affiliate', $event)"
-            />
-            <input-filter
-              :tags="filters.asset"
-              placeholder="Enter Asset, press enter"
-              :label="filterLabels.asset"
-              :suggestions="assets"
-              @update:tags="updateTags('asset', $event)"
-            />
+    <div
+      v-if="visible"
+      class="overlay"
+      @mousedown.self="close"
+      @keydown.stop="onKeydown"
+    >
+      <form
+        ref="dialog"
+        class="dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="more-filters-title"
+        @submit.prevent="apply"
+      >
+        <header class="head">
+          <div>
+            <h2 id="more-filters-title">More filters</h2>
+            <p v-if="!hideAddressFilter" class="hint">
+              These combine with the type tabs on the page.
+            </p>
           </div>
-
-          <div class="input-row">
-            <div class="input-group">
-              <label for="fromHeight">{{ filterLabels.fromHeight }}</label>
-              <input
-                id="fromHeight"
-                v-model="filters.fromHeight"
-                type="text"
-                placeholder="Enter fromHeight, press enter"
-                @keydown.stop
-              />
-            </div>
-            <div class="input-group">
-              <label for="toHeight">{{ filterLabels.toHeight }}</label>
-              <input
-                id="toHeight"
-                v-model="filters.toHeight"
-                type="text"
-                placeholder="Enter toHeight, press enter"
-                @keydown.stop
-              />
-            </div>
-          </div>
-
-          <div class="input-row">
-            <select-filter
-              :options="getOptions('type')"
-              :default="filters.type"
-              :label="filterLabels.type"
-              @update:selectedOptions="selectOption('type', $event)"
-            />
-            <select-filter
-              :options="getOptions('txType')"
-              :default="filters.txType"
-              :label="filterLabels.txType"
-              @update:selectedOptions="selectOption('txType', $event)"
-            />
-          </div>
-
-          <div class="input-row">
-            <div class="input-group">
-              <label for="date">{{ filterLabels.date }}</label>
-              <date-picker
-                id="date"
-                v-model="filters.dateValue"
-                placeholder="Select date range"
-                value-type="timestamp"
-                :range="true"
-                :disabled="isHeightFilled"
-                @keydown.stop
-              />
-            </div>
-          </div>
-        </div>
-
-        <div class="button-group">
-          <button
-            :disabled="!isFormValid()"
-            :class="{ 'disabled-btn': !isFormValid() }"
-            @click="submitForm"
-          >
-            Submit
+          <button type="button" class="close" aria-label="Close" @click="close">
+            <CrossIcon />
           </button>
-          <button @click="resetForm">Clear</button>
+        </header>
+
+        <div class="fields">
+          <div v-if="!hideAddressFilter">
+            <input-filter
+              :tags="draft.address"
+              placeholder="Paste one or more, separated by commas"
+              label="Addresses"
+              @update:tags="draft.address = $event"
+            />
+            <span class="hint">Matches the sender or the receiver.</span>
+          </div>
+
+          <div class="pair">
+            <input-filter
+              :tags="draft.affiliate"
+              placeholder="Name or address"
+              label="Affiliate"
+              @update:tags="draft.affiliate = $event"
+            />
+            <input-filter
+              :tags="draft.asset"
+              placeholder="e.g. BTC.BTC"
+              label="Asset"
+              :labels="assetKinds"
+              :suggestions="assets"
+              @update:tags="draft.asset = $event"
+            />
+          </div>
+
+          <div class="pair">
+            <div>
+              <select-filter
+                :options="Object.values(actionLabels)"
+                :default="draft.type.map((t) => actionLabels[t] || t)"
+                label="Type"
+                @update:selectedOptions="pick('type', actionLabels, $event)"
+              />
+              <span class="hint">
+                {{
+                  hideAddressFilter
+                    ? 'What happened.'
+                    : 'What happened. Same as the tabs, with more types.'
+                }}
+              </span>
+            </div>
+            <div>
+              <select-filter
+                :options="Object.values(txLabels)"
+                :default="draft.txType.map((t) => txLabels[t] || t)"
+                label="Tx type"
+                @update:selectedOptions="pick('txType', txLabels, $event)"
+              />
+              <span class="hint">
+                What the sender asked for, e.g. a swap that was refunded.
+              </span>
+            </div>
+          </div>
+
+          <div class="range">
+            <div class="range__head">
+              <span class="field-label">Range</span>
+              <div class="switch" role="group" aria-label="Range by">
+                <button
+                  v-for="r in ['Block height', 'Date']"
+                  :key="r"
+                  type="button"
+                  :aria-pressed="String(rangeBy === r)"
+                  @click="rangeBy = r"
+                >
+                  {{ r }}
+                </button>
+              </div>
+            </div>
+            <div v-if="rangeBy === 'Date'" class="range__row">
+              <date-picker
+                v-model="draft.fromDate"
+                value-type="timestamp"
+                placeholder="Start date"
+                :input-attr="{ 'aria-label': 'Start date' }"
+              />
+              <span class="hint">to</span>
+              <date-picker
+                v-model="draft.toDate"
+                value-type="timestamp"
+                placeholder="End date"
+                :input-attr="{ 'aria-label': 'End date' }"
+              />
+            </div>
+            <div v-else class="range__row">
+              <input
+                v-model.trim="draft.fromHeight"
+                class="mono"
+                inputmode="numeric"
+                placeholder="From block"
+                aria-label="From block"
+              />
+              <span class="hint">to</span>
+              <input
+                v-model.trim="draft.toHeight"
+                class="mono"
+                inputmode="numeric"
+                placeholder="To block"
+                aria-label="To block"
+              />
+            </div>
+            <span v-if="rangeError" class="hint error" role="alert">
+              {{ rangeError }}
+            </span>
+            <span v-else-if="rangeBy === 'Date'" class="hint">
+              Dates use the browser's local time.
+            </span>
+            <span v-else-if="latestBlock" class="hint">
+              Latest block is {{ latestBlock | number('0,0') }}.
+            </span>
+          </div>
         </div>
-      </div>
+
+        <footer class="foot">
+          <button type="button" class="reset" @click="reset">Reset all</button>
+          <button type="button" class="cancel" @click="close">Cancel</button>
+          <button type="submit" class="apply" :disabled="!!rangeError">
+            Apply{{ draftCount ? ` · ${draftCount}` : '' }}
+            {{ draftCount ? (draftCount === 1 ? 'filter' : 'filters') : '' }}
+          </button>
+        </footer>
+      </form>
     </div>
   </div>
 </template>
@@ -118,14 +171,21 @@
 import DatePicker from 'vue2-datepicker'
 import CrossIcon from '~/assets/images/cross.svg?inline'
 import FilterIcon from '~/assets/images/filter.svg?inline'
+import {
+  ACTION_TYPES,
+  ASSET_KINDS,
+  TX_TYPES,
+  appliedFilters,
+  clearFilters,
+} from '~/utils/txFilters'
+import { actionTypes } from '~/utils/actionTypes'
+
+const LISTS = ['address', 'affiliate', 'asset', 'type', 'txType']
+const DAY_SECONDS = 86400
 
 export default {
   name: 'AdvancedFilterDialog',
-  components: {
-    CrossIcon,
-    FilterIcon,
-    DatePicker,
-  },
+  components: { CrossIcon, FilterIcon, DatePicker },
   props: {
     hideAddressFilter: {
       type: Boolean,
@@ -134,496 +194,403 @@ export default {
   },
   data() {
     return {
-      isModalVisible: false,
-      submittedCount: 0,
-      filters: {
-        addresses: [],
-        txId: [],
-        asset: [],
-        type: [],
-        txType: [],
-        affiliate: [],
-        toHeight: '',
-        fromHeight: '',
-        dateValue: [null, null],
-      },
-      filterLabels: {
-        addresses: 'Addresses',
-        txId: 'TX ID',
-        asset: 'Asset',
-        type: 'Type',
-        txType: 'TxType',
-        affiliate: 'Affiliate',
-        toHeight: 'To Height',
-        fromHeight: 'From Height',
-        date: 'Date Range',
-      },
+      visible: false,
+      rangeBy: 'Block height',
+      draft: {},
+      actionLabels: ACTION_TYPES,
+      txLabels: TX_TYPES,
+      assetKinds: ASSET_KINDS,
     }
   },
   computed: {
-    filledFilterCount() {
-      let count = 0
-      if (this.filters.addresses.length > 0) count++
-      if (this.filters.txId.length > 0) count++
-      if (this.filters.affiliate.length > 0) count++
-      if (this.filters.asset.length > 0) count++
-      if (this.filters.type.length > 0) count++
-      if (this.filters.txType.length > 0) count++
-      if (this.filters.toHeight && this.filters.toHeight.trim() !== '') count++
-      if (this.filters.fromHeight && this.filters.fromHeight.trim() !== '')
-        count++
-      if (
-        this.filters.dateValue &&
-        this.filters.dateValue[0] != null &&
-        this.filters.dateValue[1] != null
-      ) {
-        count++
-      }
-      return count
+    applied() {
+      return appliedFilters(this.$route.query).length
     },
-    isHeightFilled() {
-      return (
-        this.filters.toHeight.trim() !== '' ||
-        this.filters.fromHeight.trim() !== ''
-      )
+    draftCount() {
+      return appliedFilters(this.draftQuery).length
+    },
+    latestBlock() {
+      return this.$store.getters.getChainsHeight?.THOR
     },
     assets() {
-      const pools = this.$store.state.pools
-      if (pools) {
-        const poolsMap = pools
-          .map((p) => p.asset)
-          .flatMap((a) => [
-            a,
-            a.replace('.', '/'),
-            a.replace('.', '~'),
-            a.replace('.', '-'),
-          ])
-
-        return [...poolsMap, 'THOR.RUNE']
-      }
-
-      return []
+      const pools = this.$store.state.pools ?? []
+      return [
+        ...pools.flatMap(({ asset }) => [
+          asset,
+          asset.replace('.', '/'),
+          asset.replace('.', '~'),
+          asset.replace('.', '-'),
+        ]),
+        'THOR.RUNE',
+      ]
     },
-  },
-  watch: {
-    '$route.query': {
-      handler(query) {
-        this.updateFiltersFromQuery(query)
-      },
-      immediate: true,
+    rangeError() {
+      const d = this.draft
+      if (this.rangeBy === 'Date') {
+        return d.fromDate && d.toDate && d.fromDate > d.toDate
+          ? 'The start date is after the end date.'
+          : ''
+      }
+      if ([d.fromHeight, d.toHeight].some((h) => h && !/^\d+$/.test(h))) {
+        return 'Block heights are whole numbers.'
+      }
+      return d.fromHeight && d.toHeight && +d.fromHeight > +d.toHeight
+        ? 'The first block is after the last one.'
+        : ''
+    },
+    draftQuery() {
+      const d = this.draft
+      const query = clearFilters(this.$route.query)
+      if (this.$route.query.txid && d.txid) query.txid = d.txid
+      LISTS.forEach((key) => {
+        if (d[key]?.length) query[key] = d[key].join(',')
+      })
+      if (this.rangeBy === 'Date') {
+        if (d.fromDate) query.fromTimestamp = String(d.fromDate / 1000)
+        // the end date itself is part of the range
+        if (d.toDate) {
+          query.timestamp = String(d.toDate / 1000 + DAY_SECONDS - 1)
+        }
+      } else {
+        if (d.fromHeight) query.fromHeight = d.fromHeight
+        if (d.toHeight) query.toHeight = d.toHeight
+      }
+      return query
     },
   },
   methods: {
-    toggleModal() {
-      this.isModalVisible = !this.isModalVisible
-
-      if (this.isModalVisible) {
-        this.$nextTick(() => {
-          const modalOverlay = this.$el.querySelector('.modal-overlay')
-          if (modalOverlay) {
-            modalOverlay.focus()
-          }
-        })
+    readQuery(query) {
+      const list = (key) => (query[key] ? query[key].split(',') : [])
+      const day = (seconds) =>
+        seconds ? new Date(seconds * 1000).setHours(0, 0, 0, 0) : null
+      this.rangeBy =
+        query.fromTimestamp || query.timestamp ? 'Date' : 'Block height'
+      this.draft = {
+        address: list('address'),
+        affiliate: list('affiliate'),
+        asset: list('asset'),
+        type: actionTypes(query.type),
+        txType: list('txType'),
+        txid: query.txid,
+        fromHeight: query.fromHeight ?? '',
+        toHeight: query.toHeight ?? query.height ?? '',
+        fromDate: day(query.fromTimestamp),
+        toDate: day(query.timestamp),
       }
     },
-
-    handleOverlayClick(event) {
-      if (event.target === event.currentTarget) {
-        this.toggleModal()
-      }
-    },
-
-    handleKeydown(event) {
-      event.stopPropagation()
-
-      if (event.key === 'Escape') {
-        this.toggleModal()
-      }
-    },
-
-    selectOption(key, options) {
-      this.filters[key] = options
-    },
-
-    updateTags(type, tags) {
-      this.filters[type] = tags
-    },
-
-    submitForm() {
-      if (this.isFormValid()) {
-        const query = this.prepareQueryParams()
-        this.$router.push({ query })
-        this.toggleModal()
-      }
-    },
-
-    resetForm() {
-      this.$router.push({ query: {} })
-    },
-
-    prepareQueryParams() {
-      const query = {}
-
-      if (this.filters.addresses.length > 0) {
-        query.address = this.filters.addresses
-          .map((addr) => addr.trim())
-          .join(',')
-      }
-
-      const otherArrayFilters = ['txId', 'asset', 'type', 'txType', 'affiliate']
-      otherArrayFilters.forEach((key) => {
-        if (this.filters[key]?.length > 0) {
-          query[key] = this.filters[key]
-            .filter(Boolean)
-            .map((item) => item.trim())
-            .join(',')
-        }
-      })
-
-      if (this.filters.fromHeight) {
-        query.fromHeight = this.filters.fromHeight.toString().trim()
-      }
-
-      if (this.filters.toHeight) {
-        query.toHeight = this.filters.toHeight.toString().trim()
-      }
-
-      if (
-        this.filters.dateValue &&
-        this.filters.dateValue[0] &&
-        this.filters.dateValue[1]
-      ) {
-        query.fromTimestamp = Math.floor(
-          this.filters.dateValue[0] / 1000
-        ).toString()
-        query.timestamp = Math.floor(
-          this.filters.dateValue[1] / 1000
-        ).toString()
-      }
-
-      return query
-    },
-
-    updateFiltersFromQuery(query) {
-      const filters = {
-        addresses: [],
-        txId: [],
-        asset: [],
-        type: [],
-        txType: [],
-        affiliate: [],
-        toHeight: '',
-        fromHeight: '',
-        dateValue: [null, null],
-      }
-
-      if (query.address) {
-        filters.addresses = query.address.split(',').map((item) => item.trim())
-      }
-
-      const arrayFilters = ['txId', 'asset', 'type', 'txType', 'affiliate']
-      arrayFilters.forEach((key) => {
-        if (query[key]) {
-          filters[key] = query[key].split(',').map((item) => item.trim())
-        }
-      })
-
-      if (query.fromHeight) {
-        filters.fromHeight = query.fromHeight.toString()
-      }
-
-      if (query.toHeight) {
-        filters.toHeight = query.toHeight.toString()
-      }
-
-      if (query.fromTimestamp && query.timestamp) {
-        filters.dateValue = [
-          parseInt(query.fromTimestamp) * 1000,
-          parseInt(query.timestamp) * 1000,
-        ]
-      }
-
-      this.filters = filters
-      this.submittedCount = this.filledFilterCount
-    },
-
-    getOptions(key) {
-      return key === 'type'
-        ? [
-            'swap',
-            'send',
-            'addLiquidity',
-            'withdraw',
-            'donate',
-            'refund',
-            'switch',
-            'thorname',
-            'runePoolDeposit',
-            'runePoolWithdraw',
-            'bond',
-            'unbond',
-            'bondYield',
-            'leave',
-            'toggleMaintenance',
-            'setVersion',
-            'setIPAddress',
-            'trade',
-            'secure',
-            'contract',
-          ]
-        : [
-            'unknown',
-            'add',
-            'withdraw',
-            'swap',
-            'limitOrder',
-            'outbound',
-            'donate',
-            'bond',
-            'unbond',
-            'leave',
-            'yggdrasilFund',
-            'yggdrasilReturn',
-            'reserve',
-            'refund',
-            'migrate',
-            'ragnarok',
-            'switch',
-            'noOp',
-            'consolidate',
-            'thorname',
-            'loanOpen',
-            'loanRepayment',
-          ]
-    },
-
-    isFormValid() {
-      if (
-        (this.filters.toHeight.trim() !== '' ||
-          this.filters.fromHeight.trim() !== '') &&
-        this.filters.dateValue?.length > 0 &&
-        this.filters.dateValue[0] !== null &&
-        this.filters.dateValue[1] !== null
-      ) {
-        return false
-      }
-      if (
-        (this.filters.fromHeight.trim() !== '' &&
-          isNaN(parseInt(this.filters.fromHeight))) ||
-        (this.filters.toHeight.trim() !== '' &&
-          isNaN(parseInt(this.filters.toHeight)))
-      ) {
-        return false
-      }
-      return (
-        this.filters.addresses.length > 0 ||
-        this.filters.txId.length > 0 ||
-        this.filters.affiliate.length > 0 ||
-        this.filters.asset.length > 0 ||
-        this.filters.type.length > 0 ||
-        this.filters.txType.length > 0 ||
-        this.filters.toHeight.trim() !== '' ||
-        this.filters.fromHeight.trim() !== '' ||
-        (this.filters.dateValue?.length > 0 &&
-          this.filters.dateValue[0] !== null &&
-          this.filters.dateValue[1] !== null)
+    pick(key, labels, picked) {
+      const known = Object.keys(labels).filter((k) =>
+        picked.includes(labels[k])
       )
+      const unknown = this.draft[key].filter(
+        (v) => !labels[v] && picked.includes(v)
+      )
+      this.draft[key] = [...known, ...unknown]
+    },
+    open() {
+      this.readQuery(this.$route.query)
+      this.visible = true
+      this.$nextTick(() => this.$refs.dialog.querySelector('input').focus())
+    },
+    close() {
+      this.visible = false
+      this.$nextTick(() => this.$refs.opener.focus())
+    },
+    reset() {
+      this.readQuery({})
+    },
+    apply() {
+      if (this.rangeError) return
+      this.$router.push({ query: this.draftQuery })
+      this.close()
+    },
+    onKeydown(event) {
+      if (event.key === 'Escape') return this.close()
+      if (event.key !== 'Tab') return
+      // Keep the focus inside the dialog
+      const items = [
+        ...this.$refs.dialog.querySelectorAll(
+          'button:not(:disabled), input, [tabindex="0"]'
+        ),
+      ]
+      const edge = event.shiftKey ? items[0] : items[items.length - 1]
+      if (document.activeElement !== edge) return
+      event.preventDefault()
+      ;(event.shiftKey ? items[items.length - 1] : items[0]).focus()
     },
   },
 }
 </script>
 
 <style lang="scss" scoped>
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 1000;
-  outline: none;
+button {
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
 }
 
-.modal-content {
-  background: var(--card-bg-color);
-  border-radius: $radius-lg;
-  text-align: left;
-  color: var(--sec-font-color);
-  width: 500px;
-  max-height: 85vh;
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-  overflow-y: auto;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.6);
-
-  > div {
-    padding: $space-18;
-  }
-}
-
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-bottom: $space-10;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.modal-header h3 {
-  font-size: $font-size-md;
-  margin: $space-0;
-  color: var(--sec-font-color);
+button:focus-visible,
+input:focus-visible,
+::v-deep [tabindex='0']:focus-visible,
+::v-deep .remove-button:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
 }
 
 .advanced-filter {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: $space-6;
-  min-height: 4rem;
+  gap: $space-8;
+  min-height: 40px;
   padding: 0 $space-12;
-  font-size: $font-size-sm;
-  background-color: var(--bgl-color);
-  color: var(--sec-font-color);
   border: 1px solid var(--border-color);
   border-radius: $radius-lg;
-  cursor: pointer;
-  width: auto;
-  margin: 0;
+  background: var(--bgl-color);
+  color: var(--sec-font-color);
+  font-size: $font-size-s;
   white-space: nowrap;
-  font-weight: 450;
-  transition:
-    background-color 0.3s ease,
-    transform 0.3s ease;
-
-  .filter-icon {
-    width: 1.2rem;
-    height: 1.2rem;
-    flex: 0 0 auto;
-  }
 
   &:hover {
-    background-color: color-mix(in srgb, var(--highlight) 8%, transparent);
-    border-color: color-mix(in srgb, var(--green) 35%, var(--border-color));
-    color: var(--green);
+    border-color: var(--text-faint-color);
+    color: var(--sec-font-color);
+  }
+
+  .filter-icon {
+    width: 1rem;
+    height: 1rem;
   }
 }
 
-.mini-bubble {
-  font-size: $font-size-xs;
-  width: 22px;
-  height: 22px;
+.count {
+  min-width: 18px;
+  padding: $space-2 $space-5;
+  border-radius: 999px;
+  background: var(--chip-on-bg);
+  color: var(--chip-on-text);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-left: $space-2;
+  padding: $space-12;
+  background: rgba(6, 7, 9, 0.8);
 }
 
-.close-btn {
-  cursor: pointer;
-  width: 1.5rem;
-  height: 2rem;
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: 620px;
+  max-width: 100%;
+  max-height: 100%;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-xl;
+  background: var(--card-bg-color);
   color: var(--sec-font-color);
+  text-align: left;
+  white-space: normal;
+}
 
-  &:hover {
-    color: var(--primary-color);
+.hint {
+  display: block;
+  margin: 0;
+  font-size: $font-size-xs;
+  color: var(--font-color);
+
+  &.error {
+    color: var(--red);
   }
 }
 
-.input-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
-
-.input-row {
+.head {
   display: flex;
   justify-content: space-between;
-  gap: 15px;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: $space-12;
+  padding: $space-18 $space-20;
+  border-bottom: 1px solid var(--border-color);
+
+  h2 {
+    margin: 0 0 $space-4;
+    font-size: 18px;
+    font-weight: 700;
+  }
 }
 
-.input-group {
+.close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: none;
+  color: var(--sec-font-color);
+
+  svg {
+    width: 1rem;
+    height: 1rem;
+  }
+}
+
+.fields {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  flex-grow: 1;
-  width: 100%;
-  min-width: 0;
-  max-width: 100%;
+  gap: $space-18;
+  padding: $space-18 $space-20;
+  overflow-y: auto;
 
-  label {
-    font-size: $font-size-desktop;
-    font-weight: bold;
+  ::v-deep label,
+  .field-label {
+    margin-bottom: $space-6;
+    font-size: $font-size-s;
+    font-weight: 600;
     color: var(--sec-font-color);
-    margin-bottom: $space-8;
   }
 
-  input {
-    height: 38px;
-    color: var(--sec-font-color) !important;
-    background-color: var(--bg-color) !important;
-    border-radius: $radius-lg;
-    border: 1px solid var(--border-color) !important;
-    padding: $space-8;
-    font-size: $font-size-sm;
-    outline: none;
-    flex-grow: 1;
-    min-width: 0;
-    max-width: 100%;
+  ::v-deep .tags-input,
+  ::v-deep .dropdown-button,
+  ::v-deep .mx-input,
+  .range__row > input {
     box-sizing: border-box;
+    width: 100%;
+    min-height: 42px;
+    // !important: global input styles use it
+    border: 1px solid var(--border-color) !important;
+    border-radius: $radius-lg;
+    background: var(--bgl-color) !important;
+    color: var(--sec-font-color);
+    font-size: $font-size-s;
+    box-shadow: none;
   }
 
-  input:-webkit-autofill,
-  input:-moz-autofill,
-  input:-ms-autofill {
-    background-color: var(--bg-color) !important;
-    color: var(--sec-font-color) !important;
-    caret-color: var(--sec-font-color);
+  ::v-deep .tags-input:focus-within {
+    border-color: var(--primary-color) !important;
   }
 
-  input:-webkit-autofill {
-    -webkit-text-fill-color: var(--sec-font-color) !important;
-    transition: background-color 5000s ease-in-out 0s;
-    caret-color: var(--sec-font-color);
+  ::v-deep input::placeholder {
+    color: var(--text-faint-color);
+  }
+
+  ::v-deep .mini-bubble {
+    padding: $space-2 $space-4 $space-2 $space-8;
+    border: 1px solid var(--chip-on-border);
+    border-radius: 999px;
+    background: var(--chip-on-bg);
+    color: var(--sec-font-color);
+    font-weight: 400;
+  }
+
+  ::v-deep .form-group + .hint {
+    margin-top: $space-6;
   }
 }
 
-.button-group {
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: $space-14;
+
+  > * {
+    min-width: 0;
+  }
+}
+
+.range {
   display: flex;
-  justify-content: center;
-  padding-top: $space-20;
+  flex-direction: column;
+  gap: $space-8;
+
+  &__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: $space-10;
+
+    > input {
+      padding: 0 $space-10;
+    }
+
+    ::v-deep .mx-datepicker {
+      width: 100%;
+    }
+  }
+}
+
+.switch {
+  display: flex;
+  gap: $space-4;
+  padding: $space-3;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-lg;
+
+  button {
+    min-height: 30px;
+    padding: 0 $space-10;
+    border: none;
+    border-radius: $radius-md;
+    background: none;
+    color: var(--font-color);
+    font-size: $font-size-xs;
+    font-weight: 600;
+
+    &[aria-pressed='true'] {
+      background: var(--active-bg-color);
+      color: var(--sec-font-color);
+    }
+  }
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: $space-8;
+  padding: $space-14 $space-20;
   border-top: 1px solid var(--border-color);
 
   button {
-    background-color: var(--bg-color);
+    min-height: 40px;
+    padding: 0 $space-16;
     border-radius: $radius-lg;
-    border: 1px solid var(--border-color);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: $space-10 $space-20;
-    color: var(--font-color);
-    cursor: pointer;
-    font-size: $font-size-sm;
-    font-weight: 500;
-    margin-left: $space-8;
-
-    &:hover {
-      color: var(--primary-color);
-      background-color: var(--active-bg-color);
-      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
-    }
+    font-size: $font-size-s;
   }
 
-  button:disabled,
-  .disabled-btn {
-    background-color: var(--bg-color);
-    cursor: not-allowed;
+  .reset {
+    margin-right: auto;
+    padding: 0 $space-6;
+    border: none;
+    background: none;
+    color: var(--primary-color);
+  }
+
+  .cancel {
+    border: 1px solid var(--border-color);
+    background: var(--bgl-color);
+    color: var(--sec-font-color);
+  }
+
+  .apply {
+    border: none;
+    background: var(--primary-color);
+    color: #0d0f12;
+    font-weight: 700;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
   }
 }
 </style>
