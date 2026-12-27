@@ -3,7 +3,7 @@
  * thorchain/queue/limit_swaps.
  *
  * Neither tx/status nor Midgard knows how far a resting order has got:
- * tx/status only says `swap_status.pending`, and Midgard's `limit_swap`
+ * tx/status only says `swap_status.pending`, and Midgard's `limitSwap`
  * action records the order being placed — its `out` repeats the limit
  * target and its status is always `success` (see midgardSwapOutAmount).
  * The queue entry is the only source for fill progress and expiry. An order
@@ -92,7 +92,7 @@ function parsePriceMiss(reason) {
 /**
  * Output amount Midgard has recorded for the swap, or 0.
  *
- * Only `swap` actions count: a `limit_swap` action's `out` is the order's
+ * Only `swap` actions count: a `limitSwap` action's `out` is the order's
  * limit target, recorded when the order is placed, not anything sent. A
  * resting order with no fills has only that action.
  *

@@ -94,7 +94,7 @@
     </div>
 
     <div
-      v-if="row && type === 'limit_swap'"
+      v-if="row && type === 'limitSwap'"
       :class="['action-cell', { 'no-border': noBorder }]"
     >
       <span
@@ -257,7 +257,7 @@
     </div>
 
     <div
-      v-else-if="row && (type === 'tcy_claim' || type === 'bondYield')"
+      v-else-if="row && (type === 'tcyClaim' || type === 'bondYield')"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
       <div v-for="(ops, i) in coinOuts" :key="'out-' + i" class="asset-cell">
@@ -274,7 +274,7 @@
     </div>
 
     <div
-      v-else-if="row && type === 'tcy_unstake'"
+      v-else-if="row && type === 'tcyUnstake'"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
       <div v-for="(ops, i) in coinOuts" :key="'out-' + i" class="asset-cell">
@@ -291,7 +291,7 @@
     </div>
 
     <div
-      v-else-if="row && type === 'tcy_stake'"
+      v-else-if="row && type === 'tcyStake'"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
       <div v-for="(ops, i) in coinIns" :key="'in-' + i" class="asset-cell">

@@ -3,6 +3,7 @@ import endpoints from './endpoints'
 // axios instance
 import { getInfraEarnings } from './infra'
 import { $axiosInstace } from './index'
+import { withActionTypes } from '~/utils/actionTypes'
 
 const _cache = {}
 
@@ -36,7 +37,7 @@ export function getStats() {
 }
 
 export function getMidgardActions(params) {
-  return $axiosInstace.get('actions', { params })
+  return $axiosInstace.get('actions', { params }).then(withActionTypes)
 }
 
 export function getTxs(offset = 0, limit = 10, OtherParams = undefined) {
@@ -46,7 +47,7 @@ export function getTxs(offset = 0, limit = 10, OtherParams = undefined) {
     ...OtherParams,
   }
 
-  return $axiosInstace.get('actions', { params })
+  return $axiosInstace.get('actions', { params }).then(withActionTypes)
 }
 
 export function getTx(txid, limit = 10) {
@@ -56,7 +57,7 @@ export function getTx(txid, limit = 10) {
     txid,
   }
 
-  return $axiosInstace.get('actions', { params })
+  return $axiosInstace.get('actions', { params }).then(withActionTypes)
 }
 
 export function getAddress(address, offset = 0, limit = 10) {
@@ -66,7 +67,7 @@ export function getAddress(address, offset = 0, limit = 10) {
     address,
   }
 
-  return $axiosInstace.get('actions', { params })
+  return $axiosInstace.get('actions', { params }).then(withActionTypes)
 }
 
 export function getPoolTxs(poolName, offset = 0, limit = 10) {
@@ -76,7 +77,7 @@ export function getPoolTxs(poolName, offset = 0, limit = 10) {
     asset: poolName,
   }
 
-  return $axiosInstace.get('actions', { params })
+  return $axiosInstace.get('actions', { params }).then(withActionTypes)
 }
 
 export function getPools(period) {
