@@ -83,7 +83,12 @@ import {
   getLimitSwapsQueue,
   getUpgradeProposals,
 } from './thornode.api'
-import { getContractSmartQuery } from './cosmwasm.api'
+import {
+  getContractSmartQuery,
+  getWasmCodes,
+  getWasmCodeContracts,
+  getWasmContract,
+} from './cosmwasm.api'
 import { getTendermintLatestBlocks } from './tendermint.api'
 import {
   getDashboardData,
@@ -270,6 +275,9 @@ export default function ({ $axios }, inject) {
     getThorNetwork,
     getInboundAddresses,
     getContractSmartQuery,
+    getWasmCodes,
+    getWasmCodeContracts,
+    getWasmContract,
     getMimirVotes,
     getLpPositions,
     getPoolDetail,

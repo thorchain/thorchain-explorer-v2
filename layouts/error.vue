@@ -10,7 +10,7 @@
         <p>
           {{
             is404
-              ? "Sorry, the page you're looking for does not exist or has been moved."
+              ? 'Sorry, this page does not exist or has been moved.'
               : 'An unusual behavior happened, please let the devs know!'
           }}
         </p>

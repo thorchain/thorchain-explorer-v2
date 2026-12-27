@@ -22,3 +22,31 @@ export function getContractSmartQuery(address, query) {
     return $axiosInstace.get(fallbackUrl + path)
   })
 }
+
+// Uploaded contract codes, newest first, 100 (the most THORNode returns) a page
+export function getWasmCodes(pageKey) {
+  return $axiosInstace.get(
+    endpoints[process.env.NETWORK].THORNODE_URL + 'cosmwasm/wasm/v1/code',
+    {
+      params: {
+        'pagination.reverse': true,
+        'pagination.limit': 100,
+        'pagination.key': pageKey,
+      },
+    }
+  )
+}
+
+export function getWasmCodeContracts(codeId) {
+  return $axiosInstace.get(
+    endpoints[process.env.NETWORK].THORNODE_URL +
+      `cosmwasm/wasm/v1/code/${codeId}/contracts`
+  )
+}
+
+export function getWasmContract(address) {
+  return $axiosInstace.get(
+    endpoints[process.env.NETWORK].THORNODE_URL +
+      `cosmwasm/wasm/v1/contract/${address}`
+  )
+}

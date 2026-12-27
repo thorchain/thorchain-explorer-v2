@@ -1,6 +1,7 @@
 <template>
   <Page>
-    <Header :title="routes.find((e) => e.link === $route.path).text" />
+    <!-- the overview page has its own title row -->
+    <Header v-if="route && route.link !== '/network'" :title="route.text" />
     <div>
       <nuxt-child />
     </div>
@@ -42,6 +43,12 @@ export default {
         }
       ],
     }
+  },
+  computed: {
+    route() {
+      const path = this.$route.path.replace(/\/+$/, '')
+      return this.routes.find((e) => e.link === path)
+    },
   },
 }
 </script>
