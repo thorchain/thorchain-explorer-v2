@@ -68,10 +68,6 @@ export default {
       type: Array,
       required: true,
     },
-    isOverview: {
-      type: Boolean,
-      default: false,
-    },
     limit: {
       type: Number,
       default: 30,

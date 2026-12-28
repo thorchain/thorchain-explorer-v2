@@ -172,6 +172,28 @@ export function vaultBreakdown({ total, pools, trade, secured, streams }) {
   return parts.map((p) => ({ ...p, share: p.value / total }))
 }
 
+// What is paused on each chain, in a line, and how many have nothing paused,
+// scheduled or unknown. `chains`: [{ chain, halts }]
+export function pausedSummary(chains, max = 3) {
+  const paused = chains
+    .map(({ chain, halts }) => {
+      const fns = FUNCTIONS.filter((f) => halts[f].status === 'halted')
+      const names =
+        fns.length === FUNCTIONS.length
+          ? 'fully'
+          : list(fns.map((f) => FUNCTION_NAMES[f]))
+      return { chain, count: fns.length, text: `${names} paused` }
+    })
+    .filter((c) => c.count)
+  return {
+    paused: paused.slice(0, max).map(({ chain, text }) => ({ chain, text })),
+    more: Math.max(0, paused.length - max),
+    available: chains.filter((c) =>
+      FUNCTIONS.every((f) => c.halts[f].status === 'ok')
+    ).length,
+  }
+}
+
 // The summary above the page, or null when nothing is paused.
 // `chains`: [{ name, halts, pausedAssets }]
 export function haltBanner(chains) {
