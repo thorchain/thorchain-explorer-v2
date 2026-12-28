@@ -171,11 +171,11 @@ export default {
           }
 
           if (acc[key]) {
-            acc[key].volume += +affiliate.volume
+            acc[key].volume += +affiliate.volumeUSD
             acc[key].count += +affiliate.count
           } else {
             acc[key] = {
-              volume: +affiliate.volume,
+              volume: +affiliate.volumeUSD,
               affiliate: key,
               count: +affiliate.count,
             }
@@ -194,7 +194,7 @@ export default {
 
         for (let ti = 0; ti < filteredNames.length; ti++) {
           if (topNames < ti) {
-            otherTotal += +filteredNames[ti]?.volume / 1e8
+            otherTotal += +filteredNames[ti]?.volume / 1e2
             if (filteredNames.length - 1 === ti) {
               others.push(otherTotal)
             }
@@ -212,13 +212,13 @@ export default {
                 index
               )
             }
-            thornames[thornameIndex].data.push(+filteredNames[ti]?.volume / 1e8)
+            thornames[thornameIndex].data.push(+filteredNames[ti]?.volume / 1e2)
           } else {
             let data = []
             if (index > 0) {
               data = this.fillArrayWithZero(data, index)
             }
-            data.push(+filteredNames[ti]?.volume / 1e8)
+            data.push(+filteredNames[ti]?.volume / 1e2)
             thornames.push({
               type: 'bar',
               name: filteredNames[ti].affiliate,

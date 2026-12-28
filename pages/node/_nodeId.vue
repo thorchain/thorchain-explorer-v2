@@ -36,6 +36,11 @@
           <div class="np-id__text">
             <div class="np-id__row">
               <span class="np-id__name mono">{{ short(nodeId, 9) }}</span>
+              <template v-if="loading">
+                <span class="sk sk--chip" style="width: 72px" />
+                <span class="sk sk--chip" style="width: 64px" />
+                <span class="sk sk--chip" style="width: 128px" />
+              </template>
               <span
                 v-if="node && node.status"
                 v-tooltip="
@@ -73,6 +78,10 @@
           </div>
         </div>
         <div class="np-hero__actions">
+          <div v-if="loading" class="np-operator-chip" aria-hidden="true">
+            <span class="dim">Operator</span>
+            <span class="mono"><span class="sk" style="width: 110px" /></span>
+          </div>
           <nuxt-link
             v-if="node && node.node_operator_address"
             :to="`/address/${node.node_operator_address}`"
@@ -92,8 +101,14 @@
         </div>
       </div>
 
-      <div v-if="loading" class="np-loading">
-        <BounceLoader color="var(--font-color)" size="2.5rem" />
+      <div v-if="loading" class="np-stats" aria-hidden="true">
+        <div v-for="label in skeletonStats" :key="label" class="np-stat">
+          <div class="np-stat__label">{{ label }}</div>
+          <div class="np-stat__value">
+            <span class="sk" style="width: 60%" />
+          </div>
+          <div class="np-stat__sub"><span class="sk" style="width: 80%" /></div>
+        </div>
       </div>
       <div v-else-if="node" class="np-stats">
         <div class="np-stat">
@@ -161,6 +176,131 @@
             <span class="np-stat__of">/ {{ providers.length }}</span>
           </div>
           <div class="np-stat__sub">bonded / whitelisted</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Skeleton: same cards and row counts as the loaded page -->
+    <div v-if="loading" class="np-grid" role="status" aria-label="Loading node">
+      <div class="np-main" aria-hidden="true">
+        <div class="np-card">
+          <div class="np-card__head">
+            <div class="np-card__title">Bond composition</div>
+            <span class="sk small" style="width: 150px" />
+          </div>
+          <div class="np-pad">
+            <div class="sk sk--bar" />
+            <div class="comp-legend">
+              <span v-for="i in 9" :key="i">
+                <span class="sk" style="width: 92px" />
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div class="np-card">
+          <div class="np-card__head">
+            <div class="np-card__title">Bond providers</div>
+            <div class="np-head-actions">
+              <span class="sk sk--control" style="width: 230px" />
+              <span class="sk sk--control" style="width: 200px" />
+            </div>
+          </div>
+          <div class="np-table-wrap">
+            <table class="np-table">
+              <thead>
+                <tr>
+                  <th class="num">#</th>
+                  <th>Provider</th>
+                  <th class="right">Bond (RUNE)</th>
+                  <th>Share</th>
+                  <th>Rewards</th>
+                  <th class="right">Portfolio</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="i in providerLimit" :key="i">
+                  <td class="num"><span class="sk" style="width: 14px" /></td>
+                  <td><span class="sk" style="width: 120px" /></td>
+                  <td class="right"><span class="sk" style="width: 72px" /></td>
+                  <td><span class="sk" style="width: 130px" /></td>
+                  <td><span class="sk" style="width: 84px" /></td>
+                  <td class="right">
+                    <span class="sk sk--btn" style="width: 72px" />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="np-side" aria-hidden="true">
+        <div class="np-card">
+          <div class="np-card__head np-card__head--line">
+            <div class="np-card__title">Chain sync</div>
+            <span class="sk sk--chip" style="width: 80px" />
+          </div>
+          <div class="sync-list">
+            <div v-for="i in 14" :key="i" class="sync-row">
+              <span><span class="sk" style="width: 36px" /></span>
+              <div class="sync-row__bar" />
+              <span class="sync-row__val">
+                <span class="sk" style="width: 48px" />
+              </span>
+            </div>
+          </div>
+          <div class="sync-legend">
+            <span
+              v-for="l in syncLegend"
+              :key="l.level"
+              class="sync-legend__item"
+            >
+              <span :class="['sync-legend__dot', l.level]" />
+              {{ l.label }}
+            </span>
+          </div>
+          <div class="sync-checks">
+            <span class="dim">Checks</span>
+            <span
+              v-for="i in 3"
+              :key="i"
+              class="sk sk--chip"
+              style="width: 64px"
+            />
+          </div>
+        </div>
+
+        <div class="np-card">
+          <div class="np-card__head np-card__head--line">
+            <div class="np-card__title">Operator</div>
+            <span class="sk" style="width: 110px" />
+          </div>
+          <div class="kv-list">
+            <div v-for="label in skeletonOperator" :key="label" class="kv">
+              <span>{{ label }}</span>
+              <span class="sk" style="width: 80px" />
+            </div>
+            <span class="sk" style="width: 170px" />
+          </div>
+        </div>
+
+        <div class="np-card">
+          <div class="np-card__head np-card__head--line">
+            <div class="np-card__title">Vault</div>
+            <span class="sk" style="width: 130px" />
+          </div>
+          <div class="np-pad-top">
+            <div class="kv">
+              <span>Signer membership</span>
+              <span class="sk" style="width: 60px" />
+            </div>
+            <div class="key-grid">
+              <span v-for="i in signerLimit" :key="i" class="key-chip">
+                <span class="sk" style="width: 48px" />
+              </span>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -376,6 +516,20 @@
               >
             </div>
           </div>
+          <div v-if="chainLags.length" class="sync-legend">
+            <span
+              v-for="l in syncLegend"
+              :key="l.level"
+              v-tooltip="l.tooltip"
+              class="sync-legend__item"
+            >
+              <span
+                :class="['sync-legend__dot', l.level]"
+                aria-hidden="true"
+              ></span>
+              {{ l.label }}
+            </span>
+          </div>
           <div v-if="hasHealthData" class="sync-checks">
             <span class="dim">Checks</span>
             <span
@@ -533,7 +687,6 @@
 <script>
 import moment from 'moment'
 import { mapGetters } from 'vuex'
-import BounceLoader from 'vue-spinner/src/BounceLoader.vue'
 import VFlag from '~/components/VFlag.vue'
 import CloudImage from '~/components/CloudImage.vue'
 import Warning from '~/assets/images/warning.svg?inline'
@@ -558,10 +711,25 @@ const PROVIDER_COLORS = [
 const OTHERS_COLOR = '#3a4750'
 const PROVIDER_LIMIT = 12
 const SIGNER_LIMIT = 9
+// labels shown while the node loads, in the order of the loaded page
+const SKELETON_STATS = [
+  'Total bond',
+  'APR',
+  'Current reward',
+  'Operator fee',
+  'Slash points',
+  'Age',
+  'Providers',
+]
+const SKELETON_OPERATOR = [
+  'Own bond',
+  'Share of node',
+  'Fee charged',
+  'Rewards',
+]
 
 export default {
   components: {
-    BounceLoader,
     VFlag,
     CloudImage,
     Warning,
@@ -586,6 +754,8 @@ export default {
       providerLimit: PROVIDER_LIMIT,
       showAllSigners: false,
       signerLimit: SIGNER_LIMIT,
+      skeletonStats: SKELETON_STATS,
+      skeletonOperator: SKELETON_OPERATOR,
     }
   },
   head: {
@@ -773,6 +943,27 @@ export default {
     },
     behindCount() {
       return this.chainLags.filter((c) => Number(c.lag) > 0).length
+    },
+    // explains the levels set in sortedChainLags
+    syncLegend() {
+      return [
+        { level: 'ok', label: 'Synced', tooltip: 'No blocks behind' },
+        {
+          level: 'minor',
+          label: 'Slight lag',
+          tooltip: 'Fewer than 20 blocks behind',
+        },
+        {
+          level: 'warn',
+          label: 'Falling behind',
+          tooltip: '20 to 199 blocks behind',
+        },
+        {
+          level: 'bad',
+          label: 'Unhealthy',
+          tooltip: '200 or more blocks behind, reported unhealthy, or disabled',
+        },
+      ]
     },
     // most behind first; bars are relative to the chain furthest behind
     sortedChainLags() {
@@ -1299,10 +1490,39 @@ $chip-bg: color-mix(in srgb, var(--sec-font-color) 9%, transparent);
     border-color: var(--primary-color);
   }
 }
-.np-loading {
-  display: grid;
-  place-items: center;
-  padding: $space-24;
+// skeleton: inline, so each one keeps the line height of the text it replaces
+.sk {
+  display: inline-block;
+  max-width: 100%;
+  height: 0.7em;
+  border-radius: 999px;
+  background: $track-bg;
+  animation: np-sk-pulse 1.6s ease-in-out infinite;
+
+  &--chip {
+    height: 22px;
+  }
+  &--bar {
+    display: block;
+    height: 12px;
+  }
+  &--btn {
+    height: 28px;
+    border-radius: $radius-md;
+    vertical-align: middle;
+  }
+  &--control {
+    height: 36px;
+    border-radius: $radius-md;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes np-sk-pulse {
+  50% {
+    opacity: 0.45;
+  }
 }
 
 .np-stats {
@@ -1654,6 +1874,38 @@ $chip-bg: color-mix(in srgb, var(--sec-font-color) 9%, transparent);
     &.minor,
     &.none {
       color: var(--sec-font-color);
+    }
+  }
+}
+.sync-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-6 $space-12;
+  padding: $space-12 $space-20;
+  border-top: 1px solid var(--border-color);
+  font-size: 0.75rem;
+  color: var(--font-color);
+
+  &__item {
+    display: inline-flex;
+    align-items: center;
+    gap: $space-6;
+  }
+  &__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    &.ok {
+      background: var(--primary-color);
+    }
+    &.minor {
+      background: var(--font-color);
+    }
+    &.warn {
+      background: #fbbf24;
+    }
+    &.bad {
+      background: #f87171;
     }
   }
 }
