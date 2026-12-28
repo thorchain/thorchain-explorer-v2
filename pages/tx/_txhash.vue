@@ -165,6 +165,8 @@ import { computeMimirConsensus } from './state/mimirConsensus.js'
 import {
   resolveSubSwapCounts,
   describeSubSwapProgress,
+  elapsedBlocks,
+  resolveStreamInterval,
 } from './state/streamingProgress.js'
 import {
   PRE_GUARD_BUILDERS as CONTRACT_PRE_GUARD_BUILDERS,
@@ -1175,10 +1177,15 @@ export default {
           ? `-${((swapSlipRaw / 1e4) * 100).toFixed(2)}%`
           : null
 
-        const interval =
-          this.thorStatus?.stages?.swap_status?.streaming?.interval ??
-          streamingMeta?.interval ??
-          this.txMemo?.interval
+        const interval = resolveStreamInterval({
+          live:
+            this.streamingProgressHash === this.$route.params.txhash
+              ? this.streamingProgress
+              : null,
+          status: this.thorStatus?.stages?.swap_status?.streaming,
+          meta: streamingMeta,
+          memoInterval: this.txMemo?.interval,
+        })
         intervalDisplay =
           interval !== undefined && interval !== null
             ? (interval === 0 || interval === '0') && Number(height) > 25400000
@@ -1906,10 +1913,15 @@ export default {
       // in case that helper's behavior is ever revisited.
       const rateDisplay = this.formatStackValue(rates)
 
-      const interval =
-        this.thorStatus?.stages?.swap_status?.streaming?.interval ??
-        streamingMeta?.interval ??
-        this.txMemo?.interval
+      const interval = resolveStreamInterval({
+        live:
+          this.streamingProgressHash === this.$route.params.txhash
+            ? this.streamingProgress
+            : null,
+        status: this.thorStatus?.stages?.swap_status?.streaming,
+        meta: streamingMeta,
+        memoInterval: this.txMemo?.interval,
+      })
       const intervalDisplay =
         interval !== undefined && interval !== null
           ? (interval === 0 || interval === '0') && Number(height) > 25400000
@@ -2000,6 +2012,12 @@ export default {
         output
       )
 
+      const elapsed = elapsedBlocks(height, this.chainsHeight?.THOR)
+      const elapsedDisplay =
+        elapsed > 0
+          ? `${blockTime(elapsed)} (${this.normalFormat(elapsed)} ${elapsed === 1 ? 'block' : 'blocks'})`
+          : null
+
       return {
         kind: 'streaming',
         status: { label: 'In progress', tone: 'yellow' },
@@ -2087,6 +2105,7 @@ export default {
         outboundStages,
         outboundFeeDisplay,
         intervalDisplay,
+        elapsedDisplay,
         rateDisplay,
         priceImpactDisplay:
           swapSlipPercent != null ? `-${swapSlipPercent.toFixed(2)}%` : null,

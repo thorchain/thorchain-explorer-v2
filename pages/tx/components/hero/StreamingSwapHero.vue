@@ -201,16 +201,11 @@
         </div>
 
         <div class="tx-metric-strip">
-          <div class="tx-metric-item">
-            <div class="tx-asset-label">
-              {{ overview.isStreaming ? 'Interval' : 'Exchange rate' }}
-            </div>
+          <!-- A stream's interval is in Details, so it isn't repeated here -->
+          <div v-if="!overview.isStreaming" class="tx-metric-item">
+            <div class="tx-asset-label">Exchange rate</div>
             <div class="tx-metric-value mono">
-              {{
-                (overview.isStreaming
-                  ? overview.intervalDisplay
-                  : overview.rateDisplay) || '-'
-              }}
+              {{ overview.rateDisplay || '-' }}
             </div>
           </div>
           <div class="tx-metric-item">
@@ -298,10 +293,14 @@
             }}</span>
           </DetailRow>
           <template v-if="overview.isStreaming">
-            <DetailRow label="Quantity" :value="`${overview.quantity} Swaps`" />
             <DetailRow
-              label="Stream"
-              :value="`${overview.count} / ${overview.quantity}`"
+              label="Interval"
+              :value="overview.intervalDisplay || '-'"
+            />
+            <DetailRow
+              v-if="overview.elapsedDisplay"
+              label="Duration"
+              :value="overview.elapsedDisplay"
             />
           </template>
           <DetailRow
