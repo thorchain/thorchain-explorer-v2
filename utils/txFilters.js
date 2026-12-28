@@ -177,6 +177,80 @@ export function setAsset(query, asset) {
   return asset ? { ...next, asset } : next
 }
 
+// One-click filters above the transactions of an address
+export const QUICK_FILTERS = [
+  { key: 'all', label: 'All', types: [] },
+  { key: 'swap', label: 'Swaps', types: ['swap'] },
+  { key: 'lp', label: 'LP', types: ['addLiquidity', 'withdraw'] },
+  { key: 'bond', label: 'Bond', types: ['bond', 'unbond'] },
+  { key: 'send', label: 'Transfers', types: ['send'] },
+  { key: 'trade', label: 'Trade', types: ['swap'], asset: 'trade' },
+  { key: 'limit', label: 'Limit', types: ['limitSwap'] },
+]
+
+/** @returns {string|null} null when the types match none of them */
+export function activeQuickFilter(query) {
+  const types = actionTypes(query.type)
+  const matches = QUICK_FILTERS.filter(
+    (f) => sameTypes(types, f.types) && (!f.asset || f.asset === query.asset)
+  )
+  return (matches.find((f) => f.asset) ?? matches[0])?.key ?? null
+}
+
+export function selectQuickFilter(query, key) {
+  const next = without(query, [...PAGING, 'type'])
+  // Trade sets the asset, so leaving it takes it away again
+  if (activeQuickFilter(query) === 'trade') delete next.asset
+  const { types, asset } = QUICK_FILTERS.find((f) => f.key === key)
+  if (types.length) next.type = types.join(',')
+  if (asset) next.asset = asset
+  return next
+}
+
+export const DATE_PRESETS = [
+  { days: 0, label: 'Today' },
+  { days: 7, label: 'Last 7 days' },
+  { days: 30, label: 'Last 30 days' },
+  { days: 90, label: 'Last 90 days' },
+  { days: 365, label: 'Last 365 days' },
+]
+
+/** Start of the day `days` ago, in local time as in the date pickers. */
+export function daysAgo(days, now = Date.now()) {
+  const date = new Date(now)
+  date.setHours(0, 0, 0, 0)
+  return date.setDate(date.getDate() - days)
+}
+
+/** @param {number|null} [from], [to] - starts of days in ms, `to` included */
+export function setDates(query, from, to) {
+  // Dates and blocks are two ways to give one range
+  const next = without(query, [
+    ...PAGING,
+    'fromHeight',
+    'toHeight',
+    'height',
+    'fromTimestamp',
+    'timestamp',
+  ])
+  if (from) next.fromTimestamp = String(from / 1000)
+  if (to) next.timestamp = String(daysAgo(-1, to) / 1000 - 1)
+  return next
+}
+
+/** What the date button shows; no label without dates. */
+export function activeDates(query, now = Date.now()) {
+  const preset =
+    query.fromTimestamp &&
+    !query.timestamp &&
+    DATE_PRESETS.find(
+      (p) => daysAgo(p.days, now) / 1000 === +query.fromTimestamp
+    )
+  if (preset) return preset
+  const dates = appliedFilters(query).find((f) => f.name === 'Dates')
+  return { days: null, label: dates?.value ?? '' }
+}
+
 function typeLabel(query) {
   const active = activeTab(query)
   const tab = TX_GROUPS.find((g) => g.key === active.group)

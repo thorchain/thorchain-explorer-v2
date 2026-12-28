@@ -35,11 +35,11 @@
             </div>
           </div>
           <div class="address-hero__meta">
-            <span class="address-hero__meta-item">
+            <span v-if="showTxSummary" class="address-hero__meta-item">
               <span class="address-hero__meta-dot"></span>
               Last transaction {{ lastTransactionLabel }}
             </span>
-            <span class="address-hero__meta-item">
+            <span v-if="showTxSummary" class="address-hero__meta-item">
               {{ transactionCountLabel }}
             </span>
           </div>
@@ -78,94 +78,37 @@
       </div>
 
       <div class="activity-shell">
-        <div class="activity-shell__toolbar">
-          <div class="toolbar-row">
-            <Select
-              class="preset-select"
-              name="address-mode"
-              :options="presetOptions"
-              :option="activePresetOption"
-              @update:option="activeMode = $event.value"
+        <div class="tab-bar">
+          <div
+            ref="tabs"
+            class="tabs"
+            role="group"
+            aria-label="Address sections"
+          >
+            <button
+              v-for="tab in presetOptions"
+              :key="tab.value"
+              type="button"
+              :aria-pressed="String(tab.value === activeMode)"
+              @click="activeMode = tab.value"
             >
-              <template #option="{ option }">
-                <span>
-                  {{ option.label }}
-                  <span
-                    v-if="option.value === 'bond' && isBondFeatureNew"
-                    aria-hidden="true"
-                    >🔥</span
-                  >
-                </span>
-              </template>
-            </Select>
-            <div class="preset-rail">
-              <button
-                class="preset-pill"
-                :class="{ active: activeMode === 'transactions' }"
-                @click="activeMode = 'transactions'"
-              >
-                Transactions
-              </button>
-              <button
-                class="preset-pill"
-                :class="{ active: activeMode === 'pools' }"
-                @click="activeMode = 'pools'"
-              >
-                LP
-              </button>
-              <button
-                class="preset-pill"
-                :class="{ active: activeMode === 'bond' }"
-                @click="activeMode = 'bond'"
-              >
-                Bond
-                <span v-if="bondNodeCount" class="preset-pill__count">{{
+              {{ tab.label }}
+              <template v-if="tab.value === 'bond'">
+                <span v-if="bondNodeCount" class="tabs__count mono">{{
                   bondNodeCount
                 }}</span>
                 <span v-if="isBondFeatureNew" aria-hidden="true">🔥</span>
-              </button>
-              <button
-                class="preset-pill"
-                :class="{ active: activeMode === 'thorname' }"
-                @click="activeMode = 'thorname'"
-              >
-                THORName
-              </button>
-              <button
-                class="preset-pill"
-                :class="{ active: activeMode === 'distribution' }"
-                @click="activeMode = 'distribution'"
-              >
-                TCY
-              </button>
-            </div>
-            <div class="toolbar-controls">
-              <nuxt-link
-                v-if="activeMode === 'bond' && bondNodes.length"
-                class="csv-export-button bond-portfolio-link"
-                :to="`/bond/${address}`"
-              >
-                <span>Bond portfolio</span>
-                <NewBadge feature="bond-portfolio" />
-              </nuxt-link>
-              <button
-                v-if="activeMode === 'transactions'"
-                v-tooltip="koinlyCsvTooltip"
-                class="csv-export-button"
-                type="button"
-                :disabled="isCsvExporting || !hasTransactionsForExport"
-                @click="openCsvExportModal"
-              >
-                <download-icon class="csv-export-button__icon" />
-                <span>{{ csvExportButtonLabel }}</span>
-              </button>
-              <advanced-filter
-                v-if="activeMode === 'transactions'"
-                ref="advancedFilter"
-                :hide-address-filter="true"
-              />
-            </div>
+              </template>
+            </button>
           </div>
+          <nuxt-link
+            v-if="activeMode === 'bond' && bondNodes.length"
+            class="action-button"
+            :to="`/bond/${address}`"
+          >
+            <span>Bond portfolio</span>
+            <NewBadge feature="bond-portfolio" />
+          </nuxt-link>
         </div>
 
         <div
@@ -273,7 +216,24 @@
                 :owner="address"
                 :loading="loading"
                 :sticky-header="true"
-              />
+              >
+                <template #header>
+                  <div class="table-bar">
+                    <tx-quick-filters class="table-bar__quick" />
+                    <button
+                      v-tooltip="koinlyCsvTooltip"
+                      class="action-button"
+                      type="button"
+                      :disabled="isCsvExporting || !hasTransactionsForExport"
+                      @click="openCsvExportModal"
+                    >
+                      <download-icon class="action-button__icon" />
+                      <span>{{ csvExportButtonLabel }}</span>
+                    </button>
+                    <advanced-filter :hide-address-filter="true" />
+                  </div>
+                </template>
+              </transactions>
               <NewPagination
                 v-if="addrTxs && addrTxs.actions && count > -1"
                 :total-rows="+count"
@@ -312,6 +272,7 @@ import moment from 'moment'
 import { compact } from 'lodash'
 import DatePicker from 'vue2-datepicker'
 import advancedFilter from '../txs/components/advancedFilter.vue'
+import TxQuickFilters from './components/txQuickFilters.vue'
 import Thorname from './components/thorname.vue'
 import Balance from './components/balance.vue'
 import Pools from './components/pools.vue'
@@ -365,6 +326,7 @@ export default {
     downloadIcon,
     SelectFilter,
     Transactions,
+    TxQuickFilters,
     VaultView,
   },
   data() {
@@ -373,6 +335,8 @@ export default {
       address: this.$route.params.adderid,
       addrTxs: null,
       count: undefined,
+      // of the whole address, so only taken from an unfiltered first page
+      txSummary: null,
       otherBalances: [],
       addressLoading: true,
       runeBalance: undefined,
@@ -480,21 +444,28 @@ export default {
     portfolioTotalUsd() {
       return Number(this.heroPortfolioTotalUsd) || 0
     },
+    isWholeTxList() {
+      const query = this.$route.query
+      return !(+query.page > 1) && !Object.keys(this.checkQuery(query)).length
+    },
+    showTxSummary() {
+      return !!this.txSummary || this.isWholeTxList
+    },
     lastTransactionLabel() {
-      const lastTx = this.addrTxs?.actions?.[0]
-      if (!lastTx?.date) {
+      if (!this.txSummary?.date) {
         return 'not available'
       }
-      return moment(lastTx.date / 1e6).fromNow()
+      return moment(this.txSummary.date / 1e6).fromNow()
     },
     transactionCountLabel() {
-      if (this.count === undefined || this.count === null) {
+      if (!this.txSummary) {
         return 'Loading transactions'
       }
-      if (this.count < 0) {
+      const { count } = this.txSummary
+      if (!(count >= 0)) {
         return 'Transactions count not available'
       }
-      const label = this.$options.filters.number(this.count, '0,0')
+      const label = this.$options.filters.number(count, '0,0')
       return `${label} transactions total`
     },
     hasTransactionsForExport() {
@@ -589,21 +560,27 @@ export default {
       },
       immediate: true,
     },
+    activeMode() {
+      this.$nextTick(this.showActiveTab)
+    },
   },
   mounted() {
     this.updateLabel(this.address)
-    const { nextPageToken, prevPageToken, page } = this.$route.query
-    this.currentPage = page ? parseInt(page) : 1
-    this.fetchAddressData(
-      this.address,
-      (this.currentPage - 1) * 30,
-      this.limit,
-      nextPageToken,
-      prevPageToken
-    )
+    this.fetchBalances(this.address)
     this.checkIsVault(this.address)
+    this.showActiveTab()
   },
   methods: {
+    // On a phone the tabs scroll sideways; a link can open one out of view
+    showActiveTab() {
+      const tabs = this.$refs.tabs
+      const active = tabs?.querySelector('[aria-pressed="true"]')
+      if (!active) return
+      tabs.scrollLeft +=
+        active.getBoundingClientRect().left -
+        tabs.getBoundingClientRect().left -
+        (tabs.clientWidth - active.clientWidth) / 2
+    },
     isContractAddress(address) {
       if (address.startsWith('thor') || address.startsWith('sthor')) {
         return address.length > 45
@@ -624,22 +601,8 @@ export default {
         ? label.label
         : getRujiraContractLabel(address) || address
     },
-    async fetchAddressData(address, offset = 0, limit = 30) {
-      this.loading = true
+    async fetchBalances(address) {
       try {
-        const params = {
-          address,
-          limit,
-          offset,
-          ...this.checkQuery(this.$route.query),
-        }
-
-        const addrTxs = await this.$api.getActions(params)
-        this.addrTxs = addrTxs.data
-        this.count = addrTxs.data.count
-        this.nextPageToken = addrTxs.data.meta.nextPageToken
-        this.prevPageToken = addrTxs.data.meta.prevPageToken
-
         if (address.match(/^[st]?thor.*/gim)) {
           const balances = (await this.$api.getBalance(address)).data.result
           const synthBalances =
@@ -693,8 +656,6 @@ export default {
       } catch (e) {
         console.error(e)
         this.addressLoading = false
-      } finally {
-        this.loading = false
       }
     },
     onPageChange(newPage) {
@@ -770,6 +731,10 @@ export default {
           this.nextPageToken = res.data.meta.nextPageToken
           this.prevPageToken = res.data.meta.prevPageToken
           this.count = res.data.count
+          if (this.isWholeTxList) {
+            const { actions, count } = res.data
+            this.txSummary = { date: actions?.[0]?.date, count }
+          }
           this.error = false
           this.loading = false
         })
@@ -779,6 +744,10 @@ export default {
             return
           }
           this.error = true
+          // shows the error instead of rows of another filter
+          this.addrTxs = null
+          this.count = undefined
+          this.loading = false
           console.error(error)
         })
     },
@@ -1237,88 +1206,132 @@ export default {
   }
 }
 
-.activity-shell__toolbar {
-  background: color-mix(in srgb, var(--card-bg-color) 94%, transparent);
+// Same tabs as the transactions page
+.tab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 $space-10 $space-10;
   border: 1px solid var(--border-color);
-  border-radius: $radius-xl;
-  padding: $space-18 $space-20;
-  margin: 0 $space-10;
-  margin-bottom: $space-10;
+  border-radius: 10px;
+  background: var(--card-bg-color);
 
   @include lg {
-    margin: 0;
-    margin-bottom: $space-10;
+    margin: 0 0 $space-10;
+  }
+
+  // as tall as the tabs, so the strip doesn't grow when it shows
+  .action-button {
+    min-height: 32px;
+    margin: $space-6 $space-12;
   }
 }
 
-.toolbar-row {
+.tabs {
   display: flex;
-  flex-direction: column;
-  gap: $space-10;
+  gap: $space-2;
+  min-width: 0;
+  padding: 0 $space-12;
+  overflow-x: auto;
+  scrollbar-width: none;
 
-  @include md {
-    flex-direction: row;
-    justify-content: space-between;
-  }
-}
-
-.toolbar-controls {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: $space-8;
-
-  // no controls on this tab: don't leave the row gap behind on mobile
-  &:empty {
+  &::-webkit-scrollbar {
     display: none;
   }
 
-  ::v-deep .advanced-filter {
-    min-height: unset;
-    padding: $space-12 $space-14;
+  button {
+    flex: none;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 $space-14;
+    border: none;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: var(--font-color);
+    font: inherit;
+    font-size: $font-size-sm;
+    font-weight: 500;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--sec-font-color);
+    }
+
+    &[aria-pressed='true'] {
+      border-bottom-color: var(--primary-color);
+      color: var(--sec-font-color);
+      font-weight: 600;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: -2px;
+    }
+  }
+
+  &__count {
+    margin-left: $space-4;
+    padding: $space-2 $space-5;
+    border-radius: 999px;
+    background: var(--chip-on-bg);
+    color: var(--chip-on-text);
+    font-size: 11px;
+    font-weight: 700;
   }
 }
 
-.csv-export-button {
+.table-bar {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  background-color: var(--bgl-color);
+  gap: $space-8;
+  width: 100%;
+
+  &__quick {
+    margin-right: auto;
+  }
+}
+
+// Matches the "More filters" button it sits next to
+.action-button {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-8;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 $space-12;
   border: 1px solid var(--border-color);
   border-radius: $radius-lg;
+  background: var(--bgl-color);
   color: var(--sec-font-color);
-  cursor: pointer;
-  display: inline-flex;
-  font-size: $font-size-sm;
-  font-weight: 450;
-  gap: $space-6;
-  margin: 0;
-  min-height: unset;
-  padding: $space-12 $space-14;
-  transition: 0.2s ease;
+  font: inherit;
+  font-size: $font-size-s;
+  text-decoration: none;
   white-space: nowrap;
-  width: auto;
+  cursor: pointer;
 
   &:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--highlight) 8%, transparent);
-    border-color: color-mix(in srgb, var(--green) 60%, transparent);
-    color: var(--green);
+    border-color: var(--text-faint-color);
+    color: var(--sec-font-color);
+  }
 
-    .csv-export-button__icon {
-      fill: var(--green);
-    }
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
   }
 
   &:disabled {
     cursor: not-allowed;
     opacity: 0.55;
   }
-}
 
-.csv-export-button__icon {
-  fill: currentColor;
-  flex: 0 0 auto;
-  height: 1.2rem;
-  transition: 0.2s ease;
-  width: 1.2rem;
+  &__icon {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    fill: currentColor;
+  }
 }
 
 .csv-modal-overlay {
@@ -1551,93 +1564,6 @@ export default {
   to {
     transform: rotate(360deg);
   }
-}
-
-/* Below md the five modes collapse into a dropdown - the pill rail either
-   overflowed horizontally or wrapped into three cramped lines. Chip styling
-   mirrors the pool select on the depths page, with the border token in place
-   of that page's hard-coded #263238 so it holds up in the light themes. */
-.preset-select {
-  align-items: center;
-  background-color: var(--surface-4-color);
-  border: 1px solid var(--border-color);
-  border-radius: 9px;
-  justify-content: space-between;
-  padding: 7px 13px;
-  width: 100%;
-
-  ::v-deep > span {
-    color: var(--sec-font-color);
-    font-size: 14px;
-    font-weight: 700;
-    text-align: left;
-  }
-
-  ::v-deep .select-caret {
-    margin-left: 9px;
-  }
-
-  // the dropdown defaults to a 250px panel, which reads as detached under a
-  // full-width chip
-  ::v-deep .option-dialog {
-    left: 0;
-    max-width: none;
-    right: 0;
-
-    > .option-item {
-      text-align: left;
-    }
-  }
-
-  @include md {
-    display: none;
-  }
-}
-
-.preset-rail {
-  display: none;
-  gap: $space-10;
-  overflow-x: auto;
-
-  @include md {
-    display: flex;
-  }
-}
-
-.preset-pill {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: $radius-md;
-  color: var(--font-color);
-  cursor: pointer;
-  flex: 0 0 auto;
-  font-size: $font-size-sm;
-  padding: $space-12 $space-14;
-  transition: 0.2s ease;
-
-  &:hover {
-    background: color-mix(in srgb, var(--highlight) 8%, transparent);
-    color: var(--green);
-  }
-
-  &.active {
-    background: color-mix(in srgb, var(--green) 12%, transparent);
-    border-color: color-mix(in srgb, var(--green) 60%, transparent);
-    color: var(--green);
-  }
-
-  &__count {
-    border-radius: $radius-sm;
-    background: color-mix(in srgb, var(--green) 18%, transparent);
-    color: var(--green);
-    font-size: 0.7rem;
-    margin-left: $space-4;
-    padding: 1px $space-5;
-  }
-}
-
-.bond-portfolio-link {
-  text-decoration: none;
 }
 
 .action-components {
