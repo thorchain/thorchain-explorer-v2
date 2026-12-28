@@ -1,5 +1,8 @@
 <template>
   <card>
+    <template v-if="$slots.header" #header>
+      <slot name="header" />
+    </template>
     <TableLoader v-if="loading" :cols="cols" :rows="Array(10).fill({})" />
     <vue-good-table
       v-else
