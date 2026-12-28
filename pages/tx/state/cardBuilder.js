@@ -205,7 +205,10 @@ export function buildActionAccordion(accordionsAction, ctx) {
     {
       key: 'Quantity',
       value: `${action.streaming?.quantity} Swaps`,
-      is: action.streaming?.quantity,
+      // The Stream stack below already shows count / quantity.
+      is:
+        action.streaming?.quantity &&
+        (!action.streaming?.count || action.isLimitOrder),
     },
     {
       key: 'Rate',
