@@ -5,14 +5,17 @@
     <BounceLoader v-if="isLoading" color="var(--font-color)" size="3rem" />
     <template v-else>
       <div
-        v-if="title || $slots.title"
+        v-if="title || $slots.title || ($slots.header && !navs)"
         :class="[
           { 'has-extra': $slots.header },
           'card-header',
           { 'has-image': imgSrc },
         ]"
       >
-        <div class="header-title-section">
+        <div
+          v-if="title || $slots.title || imgSrc"
+          class="header-title-section"
+        >
           <img
             v-if="imgSrc"
             class="stat-image"
