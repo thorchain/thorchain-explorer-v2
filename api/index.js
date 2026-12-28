@@ -65,6 +65,7 @@ import {
   getBorrowers,
   getConstants,
   getStreamingSwap,
+  getAllStreamingSwaps,
   getTxStages,
   getTxStatus,
   getScheduled,
@@ -158,6 +159,7 @@ import {
   getChurn,
   getBondChurns,
   getOutboundsDetail,
+  getBlockDurations,
 } from './infra'
 import endpoints from './endpoints'
 export var $axiosInstace
@@ -334,6 +336,7 @@ export default function ({ $axios }, inject) {
     getPol,
     getBorrowers,
     getStreamingSwap,
+    getAllStreamingSwaps,
     getTxStages,
     getTxStatus,
     getServerTx,
@@ -355,6 +358,7 @@ export default function ({ $axios }, inject) {
     getBorrowersInfo,
     getTHORLastBlock,
     getOutboundsDetail,
+    getBlockDurations,
     getSwapsWeekly,
     getStatsDaily,
     getFeesRewardsMonthly,

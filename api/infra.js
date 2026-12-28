@@ -33,6 +33,13 @@ export function getOutboundsDetail() {
   )
 }
 
+// Duration of every block in the last 24 hours, about 80 KB
+export function getBlockDurations() {
+  return $axiosInstace.get(
+    endpoints[process.env.NETWORK].SERVER_URL + 'api/blockDuration'
+  )
+}
+
 export function getInfraEarnings(params) {
   return $axiosInstace.get(
     endpoints[process.env.NETWORK].SERVER_URL + 'earnings',
