@@ -112,6 +112,66 @@ export function securityMargin(bond, pooled) {
   return { text: `${shown.toFixed(2)}×`, tone, word: tone && 'low' }
 }
 
+// Every external asset in the Asgard vaults, valued in RUNE by THORNode. It is
+// more than the pools hold: trade and secured assets and the unswapped part of
+// swaps in progress sit in the vaults too. Not part of the RUNE supply.
+export function vaultAssets(thorNetwork, pooled) {
+  const value = +thorNetwork?.vaults_liquidity_rune / 1e8
+  if (!(value > 0)) return null
+  return {
+    value,
+    timesPooled: pooled > 0 ? `${(value / pooled).toFixed(1)}×` : null,
+  }
+}
+
+// What the vault assets back, in RUNE. The rest is what is left over (mostly
+// queued outbounds), so one missing list makes it wrong.
+// `total`: vaultAssets().value; `trade` and `secured`: [{ asset, depth }];
+// `streams`: THORNode's streaming swaps
+export function vaultBreakdown({ total, pools, trade, secured, streams }) {
+  if (!(total > 0) || !pools?.length || !trade || !secured || !streams) {
+    return null
+  }
+  const prices = Object.fromEntries(pools.map((p) => [p.asset, +p.assetPrice]))
+  // BTC~BTC and BTC-BTC are priced by the BTC.BTC pool
+  const worth = (list) =>
+    list.reduce((sum, { asset, depth }) => {
+      const price = prices[asset.replace(/[~-]/, '.')] || 0
+      return sum + (depth / 1e8) * price
+    }, 0)
+  // Coins received but not swapped yet, and swapped but not paid out yet. Only
+  // L1 assets: trade and secured ones are counted above, THOR.* is not in vaults
+  const l1Worth = (asset, amount) =>
+    /^(?!THOR\.)[A-Z0-9]+\./.test(asset)
+      ? (amount / 1e8) * (prices[asset] || 0)
+      : 0
+  const streaming = streams.reduce(
+    (sum, s) =>
+      sum +
+      l1Worth(s.source_asset, s.deposit - (s.in || 0)) +
+      l1Worth(s.target_asset, s.out || 0),
+    0
+  )
+  const parts = [
+    {
+      key: 'pools',
+      name: 'Pool assets',
+      // a pool holds equal value on both sides; THOR.* assets are not in vaults
+      value: pools
+        .filter((p) => !p.asset.startsWith('THOR.'))
+        .reduce((sum, p) => sum + +p.runeDepth / 1e8, 0),
+    },
+    { key: 'trade', name: 'Backing trade assets', value: worth(trade) },
+    { key: 'secured', name: 'Backing secured assets', value: worth(secured) },
+    { key: 'streaming', name: 'Streaming swaps', value: streaming },
+  ]
+  parts.sort((a, b) => b.value - a.value)
+  const rest = total - parts.reduce((sum, p) => sum + p.value, 0)
+  if (!(rest >= 0)) return null
+  parts.push({ key: 'rest', name: 'Outbounds and other', value: rest })
+  return parts.map((p) => ({ ...p, share: p.value / total }))
+}
+
 // The summary above the page, or null when nothing is paused.
 // `chains`: [{ name, halts, pausedAssets }]
 export function haltBanner(chains) {
@@ -432,4 +492,51 @@ export function reserveDays(reserve, earnings) {
       net: outboundFee + networkFee - reimbursement,
     }
   })
+}
+
+// ---------------------------------------------------------------------------
+// Block time
+// ---------------------------------------------------------------------------
+
+const BLOCK_BUCKET_MS = 600_000
+
+// The last day of blocks, reduced to 10-minute buckets and the slowest few.
+// `data`: { startHeight, startTime (ns), durations: [seconds] }. The start is
+// the block before the first duration, so heights and times are counted from it.
+export function blockTimes(data, slowestCount = 4) {
+  let height = +data?.startHeight
+  let time = +data?.startTime / 1e6
+  if (!(height > 0) || !(time > 0) || !data.durations?.length) return null
+  const blocks = data.durations.map((duration) => {
+    height += 1
+    time += duration * 1e3
+    return { height, time, seconds: +duration }
+  })
+
+  const sum = (list) => list.reduce((total, b) => total + b.seconds, 0)
+  const slower = (a, b) => (b.seconds > a.seconds ? b : a)
+  const byBucket = new Map()
+  for (const b of blocks) {
+    const start = Math.floor(b.time / BLOCK_BUCKET_MS) * BLOCK_BUCKET_MS
+    if (!byBucket.has(start)) byBucket.set(start, [])
+    byBucket.get(start).push(b)
+  }
+  return {
+    count: blocks.length,
+    from: blocks[0].height,
+    to: blocks[blocks.length - 1].height,
+    average: sum(blocks) / blocks.length,
+    over10: blocks.filter((b) => b.seconds >= 10).length,
+    over30: blocks.filter((b) => b.seconds >= 30).length,
+    slowest: [...blocks]
+      .sort((a, b) => b.seconds - a.seconds)
+      .slice(0, slowestCount),
+    buckets: [...byBucket].map(([start, list]) => ({
+      start,
+      end: start + BLOCK_BUCKET_MS,
+      count: list.length,
+      average: sum(list) / list.length,
+      slowest: list.reduce(slower),
+    })),
+  }
 }

@@ -1,5 +1,5 @@
 <template>
-  <Page class="network-page">
+  <Page class="network-page" :aria-busy="String(!loaded)">
     <div class="nw-title">
       <div>
         <h1>Network</h1>
@@ -11,6 +11,9 @@
         <b class="mono">{{ height | number('0,0') }}</b>
         <span class="faint">· <updated-ago :time="updatedAt" /></span>
       </span>
+      <span v-else-if="!loaded" class="nw-live"
+        ><i class="sk" style="width: 13rem"
+      /></span>
     </div>
 
     <div v-if="banner" :class="['nw-banner', banner.tone]" role="status">
@@ -26,23 +29,236 @@
     <div class="nw-card nw-stats">
       <div v-for="s in stats" :key="s.label" class="nw-stat">
         <span class="label">{{ s.label }}</span>
-        <skeleton-item :loading="s.value === undefined" custom-class="nw-skel">
-          <span :class="['nw-stat__value', 'mono', s.tone]">
+        <span class="nw-stat__value mono">
+          <i v-if="pending(s.value)" class="sk" style="width: 5.5rem" />
+          <template v-else>
             {{ s.value }} <small v-if="s.unit">{{ s.unit }}</small>
-          </span>
-        </skeleton-item>
-        <span class="label">
-          {{ s.note || '—' }}
-          <template v-if="s.word">
-            · <span :class="['word', s.tone]">{{ s.word }}</span>
           </template>
+        </span>
+        <span class="label">
+          <i v-if="pending(s.note)" class="sk" style="width: 8rem" />
+          <template v-else>{{ s.note || '—' }}</template>
         </span>
       </div>
     </div>
 
-    <!-- Reserve and supply -->
-    <div v-if="isMainnet()" class="nw-row nw-row--top">
-      <section class="nw-card nw-pad nw-row__wide">
+    <!-- RUNE supply -->
+    <section v-if="isMainnet()" class="nw-card nw-supply">
+      <div class="nw-supply__top">
+        <div class="nw-head">
+          <div>
+            <h2>RUNE supply</h2>
+            <span class="label">Where all 500M RUNE sit today</span>
+          </div>
+          <span v-if="circulating" class="label">
+            In circulation <b class="mono">{{ compact(circulating) }}</b> · 500M
+            minus burnt
+          </span>
+        </div>
+        <div v-if="supply" class="nw-supply-bar" aria-hidden="true">
+          <div
+            v-for="s in supply"
+            :key="s.key"
+            :class="{ dimmed: activeSupply && activeSupply !== s.key }"
+            :style="{
+              width: `${s.share * 100}%`,
+              background: supplyColors[s.key],
+            }"
+            @mouseenter="activeSupply = s.key"
+            @mouseleave="activeSupply = null"
+          />
+        </div>
+        <p v-else-if="loaded" class="nw-empty">
+          Supply figures are unavailable right now.
+        </p>
+        <div v-else class="nw-supply-bar sk" />
+      </div>
+      <div v-if="supply" class="nw-supply__cells">
+        <component
+          :is="s.to ? 'nuxt-link' : 'div'"
+          v-for="s in supply"
+          :key="s.key"
+          :to="s.to"
+          :class="[
+            'nw-supply-cell',
+            { dimmed: activeSupply && activeSupply !== s.key },
+          ]"
+          @mouseenter.native="activeSupply = s.key"
+          @mouseleave.native="activeSupply = null"
+          @focus.native="activeSupply = s.key"
+          @blur.native="activeSupply = null"
+          v-on="s.to ? {} : rowHover('activeSupply', s.key)"
+        >
+          <span class="nw-supply-cell__name">
+            <i class="swatch" :style="{ background: supplyColors[s.key] }" />
+            {{ s.name }}
+          </span>
+          <span class="nw-stat__value mono">
+            {{ compact(s.value) }} <small>RUNE</small>
+          </span>
+          <span class="label">
+            <b class="mono">{{ s.share | percent(1) }}</b> ·
+            {{ supplyNotes[s.key] }}
+          </span>
+        </component>
+      </div>
+      <div v-else-if="!loaded" class="nw-supply__cells">
+        <div v-for="i in 6" :key="i" class="nw-supply-cell">
+          <span class="nw-supply-cell__name">
+            <i class="swatch sk" /><i class="sk" style="width: 4.5rem" />
+          </span>
+          <span class="nw-stat__value mono"
+            ><i class="sk" style="width: 5.5rem"
+          /></span>
+          <span class="label"
+            ><i class="sk" style="width: 85%" /><br /><i
+              class="sk"
+              style="width: 50%"
+          /></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Security and vault assets -->
+    <div class="nw-row">
+      <section class="nw-card nw-pad">
+        <div class="nw-head">
+          <div>
+            <h2>Security</h2>
+            <span class="label">
+              What nodes have bonded, against what they secure
+            </span>
+          </div>
+          <nuxt-link to="/nodes">See nodes</nuxt-link>
+        </div>
+        <div class="nw-flows nw-flows--three">
+          <div
+            v-for="t in security.tiles"
+            :key="t.label"
+            :class="['nw-flow', 'nw-tile', t.tone, { tinted: t.tinted }]"
+          >
+            <span class="label">{{ t.label }}</span>
+            <span class="nw-stat__value mono">
+              <i v-if="pending(t.value)" class="sk" style="width: 4rem" />
+              <template v-else>{{ t.value }}</template>
+            </span>
+            <span class="label">
+              {{ t.note }}
+              <template v-if="t.word">
+                · <span class="word">{{ t.word }}</span> {{ t.limit }}
+              </template>
+            </span>
+          </div>
+        </div>
+        <div class="nw-bars">
+          <div v-for="b in security.bars" :key="b.key" class="nw-bars__row">
+            <div>
+              <span>{{ b.name }}</span>
+              <span class="label">{{ b.note }}</span>
+            </div>
+            <progress-bar
+              :width="b.width"
+              height="8px"
+              :color="securityColors[b.key]"
+            />
+            <b class="mono">
+              <i v-if="!b.value && !loaded" class="sk" style="width: 2.5rem" />
+              <template v-else>{{ b.value ? compact(b.value) : '—' }}</template>
+            </b>
+          </div>
+        </div>
+        <p class="nw-note label">
+          Bars share one scale. The effective bond should stay above pooled
+          RUNE; vault assets are shown for context.
+        </p>
+      </section>
+
+      <section class="nw-card nw-pad">
+        <div class="nw-head">
+          <div>
+            <h2>Vault assets</h2>
+            <span class="label">
+              External assets held in vaults, valued in RUNE
+            </span>
+          </div>
+          <nuxt-link to="/vaults">See vaults</nuxt-link>
+        </div>
+        <div v-if="vaultTotal" class="nw-total">
+          <span class="nw-total__value mono">
+            {{ compact(vaultTotal.value) }} <small>RUNE</small>
+          </span>
+          <span class="label">{{ vaultTotal.note }}</span>
+        </div>
+        <div v-else-if="!loaded" class="nw-total">
+          <span class="nw-total__value mono"
+            ><i class="sk" style="width: 6rem"
+          /></span>
+          <span class="label"><i class="sk" style="width: 9rem" /></span>
+        </div>
+        <template v-if="vaultParts">
+          <div class="nw-supply-bar" aria-hidden="true">
+            <div
+              v-for="p in vaultParts"
+              :key="p.key"
+              :class="{ dimmed: activeVault && activeVault !== p.key }"
+              :style="{
+                width: `${p.share * 100}%`,
+                background: vaultColors[p.key],
+              }"
+              @mouseenter="activeVault = p.key"
+              @mouseleave="activeVault = null"
+            />
+          </div>
+          <div>
+            <div class="nw-held">Held for</div>
+            <component
+              :is="p.to ? 'nuxt-link' : 'div'"
+              v-for="p in vaultParts"
+              :key="p.key"
+              :to="p.to"
+              :class="[
+                'nw-supply-row',
+                { dimmed: activeVault && activeVault !== p.key },
+              ]"
+              @mouseenter.native="activeVault = p.key"
+              @mouseleave.native="activeVault = null"
+              @focus.native="activeVault = p.key"
+              @blur.native="activeVault = null"
+              v-on="p.to ? {} : rowHover('activeVault', p.key)"
+            >
+              <i class="swatch" :style="{ background: vaultColors[p.key] }" />
+              <span>{{ p.name }}</span>
+              <span class="mono strong">
+                {{ compact(p.value) }}
+                <small>RUNE</small>
+              </span>
+              <span class="mono share">{{ p.share | percent(1) }}</span>
+            </component>
+          </div>
+        </template>
+        <p v-else-if="loaded" class="nw-empty">
+          The breakdown of vault assets is unavailable right now.
+        </p>
+        <template v-else>
+          <div class="nw-supply-bar sk" />
+          <div>
+            <div class="nw-held">Held for</div>
+            <div v-for="i in 5" :key="i" class="nw-supply-row">
+              <i class="swatch sk" />
+              <span><i class="sk" :style="{ width: `${11 - i}rem` }" /></span>
+              <span class="mono"><i class="sk" style="width: 4.5rem" /></span>
+              <span class="mono share"
+                ><i class="sk" style="width: 2.5rem"
+              /></span>
+            </div>
+          </div>
+        </template>
+      </section>
+    </div>
+
+    <!-- Reserve flows and block time -->
+    <div v-if="isMainnet()" class="nw-row nw-row--wide">
+      <section class="nw-card nw-pad">
         <div class="nw-head">
           <h2>Reserve flows</h2>
           <span class="label">Last 30 days · daily</span>
@@ -51,9 +267,13 @@
           <div v-for="f in flows" :key="f.label" class="nw-flow">
             <span class="label">{{ f.label }}</span>
             <span class="nw-flow__value mono" :style="{ color: f.color }">
-              {{ f.value }}
+              <i v-if="pending(f.value)" class="sk" style="width: 4.5rem" />
+              <template v-else>{{ f.value }}</template>
             </span>
-            <span class="label">{{ f.note }}</span>
+            <span class="label">
+              <i v-if="pending(f.note)" class="sk" style="width: 4rem" />
+              <template v-else>{{ f.note }}</template>
+            </span>
           </div>
         </div>
         <div class="nw-legend">
@@ -64,7 +284,7 @@
         </div>
         <VChart
           v-if="reserveChart"
-          class="nw-chart"
+          class="nw-chart nw-chart--fill"
           :option="reserveChart"
           :theme="chartTheme"
           :autoresize="true"
@@ -72,81 +292,120 @@
         <p v-else-if="loaded" class="nw-empty">
           Reserve history is unavailable right now.
         </p>
-        <ChartLoader v-else :bar-count="30" />
-        <span v-if="reserveChart" class="label faint">
+        <div v-else class="nw-chart nw-chart--fill nw-skel-chart">
+          <div v-for="(h, i) in skeletonBars" :key="i">
+            <span><i class="sk" :style="{ height: `${h}%` }" /></span>
+            <span><i class="sk" :style="{ height: `${h * 0.8}%` }" /></span>
+          </div>
+        </div>
+        <span v-if="reserveChart || !loaded" class="label faint">
           Scale in RUNE per day
         </span>
       </section>
 
-      <section class="nw-card nw-pad nw-row__side">
+      <section class="nw-card nw-pad">
         <div class="nw-head">
-          <h2>RUNE supply</h2>
-          <span class="label">500M total</span>
+          <div>
+            <h2>Block time</h2>
+            <span v-if="blockTime" class="label nw-range">
+              Blocks
+              <nuxt-link :to="`/block/${blockTime.from}`" class="mono">{{
+                blockTime.from | number('0,0')
+              }}</nuxt-link>
+              <span aria-label="to">→</span>
+              <nuxt-link :to="`/block/${blockTime.to}`" class="mono">{{
+                blockTime.to | number('0,0')
+              }}</nuxt-link>
+            </span>
+            <span v-else-if="blockTime === undefined" class="label">
+              <i class="sk" style="width: 13rem" />
+            </span>
+          </div>
+          <span class="label">Last 24 hours</span>
         </div>
-        <template v-if="supply">
-          <div class="nw-supply-bar" aria-hidden="true">
+        <template v-if="blockTime">
+          <div class="nw-flows nw-flows--facts">
             <div
-              v-for="s in supply"
-              :key="s.key"
-              :class="{ dimmed: activeSupply && activeSupply !== s.key }"
-              :style="{
-                width: `${s.share * 100}%`,
-                background: supplyColors[s.key],
-              }"
-              @mouseenter="activeSupply = s.key"
-              @mouseleave="activeSupply = null"
-            />
+              v-for="f in blockFacts"
+              :key="f.label"
+              :class="['nw-flow', 'nw-tile', f.tone]"
+            >
+              <span class="label">{{ f.label }}</span>
+              <span class="nw-flow__value mono">{{ f.value }}</span>
+              <span class="label">{{ f.note }}</span>
+            </div>
+          </div>
+          <VChart
+            class="nw-chart nw-chart--short"
+            :option="blockChart"
+            :theme="chartTheme"
+            :autoresize="true"
+          />
+          <div class="nw-legend">
+            <span><i class="nw-line" />Average per 10 min</span>
+            <span><i class="nw-line dashed" />{{ blockTarget }}s target</span>
+            <span v-for="l in blockLevels" :key="l.name">
+              <i class="swatch" :style="{ background: l.color }" />{{ l.name }}
+            </span>
           </div>
           <div>
-            <component
-              :is="s.to ? 'nuxt-link' : 'div'"
-              v-for="s in supply"
-              :key="s.key"
-              :to="s.to"
-              :class="[
-                'nw-supply-row',
-                { dimmed: activeSupply && activeSupply !== s.key },
-              ]"
-              @mouseenter.native="activeSupply = s.key"
-              @mouseleave.native="activeSupply = null"
-              @focus.native="activeSupply = s.key"
-              @blur.native="activeSupply = null"
-              v-on="s.to ? {} : supplyHover(s.key)"
-            >
-              <i class="swatch" :style="{ background: supplyColors[s.key] }" />
-              <span>{{ s.name }}</span>
-              <span class="mono strong">
-                {{ compact(s.value) }}
-                <small>RUNE</small>
+            <div class="nw-held">Slowest blocks</div>
+            <div v-for="b in blockTime.slowest" :key="b.height" class="nw-slow">
+              <i class="dot" :style="{ background: blockColor(b.seconds) }" />
+              <span>
+                <b class="mono">{{ b.seconds | number('0.0') }}s</b>
+                at {{ utcTime(b.time) }}
               </span>
-              <span class="mono share">{{ s.share | percent(1) }}</span>
-            </component>
+              <nuxt-link :to="`/block/${b.height}`" class="mono">
+                {{ b.height | number('0,0') }}
+              </nuxt-link>
+            </div>
           </div>
+          <span class="label faint">Times in UTC</span>
         </template>
-        <div v-if="bondedVsPooled" class="nw-ratio">
-          <div class="nw-ratio__head">
-            <span>Bonded vs pooled</span>
-            <b class="mono">{{ bondedVsPooled.ratio }}</b>
-          </div>
-          <div
-            v-for="b in bondedVsPooled.bars"
-            :key="b.key"
-            class="nw-ratio__row"
-          >
-            <span>{{ b.name }}</span>
-            <progress-bar
-              :width="b.width"
-              height="6px"
-              :color="supplyColors[b.key]"
-            />
-            <span class="mono strong">{{ compact(b.value) }}</span>
-          </div>
-        </div>
-        <p v-if="!supply && loaded" class="nw-empty">
-          Supply figures are unavailable right now.
+        <p v-else-if="blockTime === null" class="nw-empty">
+          Block times are unavailable right now.
         </p>
-        <template v-if="!supply && !loaded">
-          <skeleton-loader v-for="i in 6" :key="i" height="1.6rem" />
+        <template v-else>
+          <div class="nw-flows nw-flows--facts">
+            <div
+              v-for="name in ['Average', 'Slowest', '10s or more']"
+              :key="name"
+              class="nw-flow nw-tile"
+            >
+              <span class="label">{{ name }}</span>
+              <span class="nw-flow__value mono"
+                ><i class="sk" style="width: 3.5rem"
+              /></span>
+              <span class="label"
+                ><i class="sk" style="width: 85%" /><template
+                  v-if="name === 'Slowest'"
+                  ><br /><i class="sk" style="width: 50%" /></template
+              ></span>
+            </div>
+          </div>
+          <div class="nw-chart nw-chart--short nw-skel-chart up">
+            <div v-for="(h, i) in skeletonBars" :key="i">
+              <span
+                ><i class="sk" :style="{ height: `${40 + h / 4}%` }"
+              /></span>
+            </div>
+          </div>
+          <div class="nw-legend">
+            <i class="sk" style="width: 9rem" /><i
+              class="sk"
+              style="width: 5rem"
+            /><i class="sk" style="width: 11rem" />
+          </div>
+          <div>
+            <div class="nw-held">Slowest blocks</div>
+            <div v-for="i in 4" :key="i" class="nw-slow">
+              <i class="dot sk" />
+              <span><i class="sk" style="width: 6rem" /></span>
+              <span class="mono"><i class="sk" style="width: 5rem" /></span>
+            </div>
+          </div>
+          <span class="label faint">Times in UTC</span>
         </template>
       </section>
     </div>
@@ -160,7 +419,10 @@
       <div class="nw-queue">
         <div v-for="q in queueStats" :key="q.label" class="nw-stat">
           <span class="label">{{ q.label }}</span>
-          <span :class="['nw-stat__value', 'mono', q.tone]">{{ q.value }}</span>
+          <span :class="['nw-stat__value', 'mono', q.tone]">
+            <i v-if="pending(q.value)" class="sk" style="width: 3rem" />
+            <template v-else>{{ q.value }}</template>
+          </span>
         </div>
       </div>
       <div class="nw-queue-list">
@@ -200,12 +462,11 @@
           </nuxt-link>
         </div>
         <p class="nw-queue-note">
-          <template v-if="!outbounds">
-            {{
-              loaded
-                ? 'The outbound queue is unavailable right now.'
-                : 'Loading the outbound queue…'
-            }}
+          <template v-if="!outbounds && !loaded"
+            ><i class="sk" style="width: min(26rem, 90%)"
+          /></template>
+          <template v-else-if="!outbounds">
+            The outbound queue is unavailable right now.
           </template>
           <template v-else-if="outbounds.unknown">
             {{ plural(outbounds.unknown, 'payment') }} running late. Mimir is
@@ -251,7 +512,10 @@
         <div class="nw-churn__facts">
           <div v-for="f in churnFacts" :key="f.label" class="nw-fact">
             <span>{{ f.label }}</span>
-            <span class="mono strong">{{ f.value }}</span>
+            <span class="mono strong">
+              <i v-if="pending(f.value)" class="sk" style="width: 4.5rem" />
+              <template v-else>{{ f.value }}</template>
+            </span>
           </div>
         </div>
         <div class="nw-churn__main">
@@ -331,6 +595,9 @@
               </span>
             </div>
           </div>
+          <p v-else-if="!thorNetwork && !loaded" class="nw-idle">
+            <i class="sk" style="width: min(22rem, 90%)" />
+          </p>
           <p v-else class="nw-idle">
             <i class="dot" />
             {{
@@ -343,95 +610,87 @@
       </div>
     </section>
 
-    <!-- Changes and version -->
-    <div
-      :class="[
-        'nw-row',
-        'nw-row--top',
-        { 'nw-row--single': !upgrading && !isMainnet() },
-      ]"
-    >
-      <section class="nw-card nw-pad nw-row__wide nw-changes">
-        <div class="nw-head">
-          <h2>Recent network changes</h2>
-          <nuxt-link to="/network/votes">All Mimir votes</nuxt-link>
-        </div>
-        <template v-if="changes && changes.length">
-          <div v-for="c in changes" :key="c.txID" class="nw-change">
-            <i :class="['swatch', c.tone]" />
-            <div class="nw-change__text">
-              <b>{{ c.title }}</b>
-              <span class="mono">{{ c.key }}={{ c.value }}</span>
-            </div>
-            <div class="nw-change__when">
-              <span>{{ ago(c.time) }}</span>
-              <span>
-                <span class="mono">{{ c.height | number('0,0') }}</span> ·
-                <nuxt-link
-                  :to="`/tx/${c.txID}`"
-                  :aria-label="`Open transaction for ${c.title}`"
-                  >tx</nuxt-link
-                >
-              </span>
-            </div>
-          </div>
-        </template>
-        <p v-else-if="loaded" class="nw-empty">
-          {{
-            changes
-              ? 'No recent changes.'
-              : 'Recent changes are unavailable right now.'
-          }}
-        </p>
-        <skeleton-loader v-for="i in 5" v-else :key="i" height="2.2rem" />
-      </section>
-
-      <div v-if="upgrading || isMainnet()" class="nw-row__side nw-stack">
-        <section v-if="upgrading" class="nw-card nw-pad">
-          <div class="nw-head">
-            <h2>Version upgrade</h2>
-            <span class="pill warn">In progress</span>
-          </div>
-          <template v-if="upgrade">
-            <div class="nw-version">
-              <span class="mono strong">
-                {{ upgrade.done }} <small>/ {{ upgrade.total }} nodes</small>
-              </span>
-              <span class="mono">{{ upgrade.version }}</span>
-            </div>
-            <progress-bar
-              :width="upgrade.pct"
-              height="8px"
-              color="var(--green)"
-            />
-            <span v-if="upgrade.newer" class="label">
-              Version {{ upgrade.newer }} is already running on a standby node.
-            </span>
-          </template>
-          <skeleton-loader v-else height="3rem" />
-        </section>
-
-        <section v-if="isMainnet()" class="nw-card nw-pad">
-          <div class="nw-head">
-            <h2>Rujira</h2>
-            <span v-if="rujira" :class="['pill', rujira.tone]">
-              {{ rujira.label }}
-            </span>
-          </div>
-          <div v-if="rujira">
-            <div v-for="f in rujiraFacts" :key="f.label" class="nw-fact">
-              <span>{{ f.label }}</span>
-              <span :class="['nw-fact__state', f.tone]">{{ f.value }}</span>
-            </div>
-          </div>
-          <p v-else-if="loaded" class="nw-empty">
-            Rujira status is unavailable right now.
-          </p>
-          <skeleton-loader v-else height="5rem" />
-          <span v-if="rujiraNote" class="label">{{ rujiraNote }}</span>
-        </section>
+    <!-- Recent network changes -->
+    <section class="nw-card nw-pad nw-changes">
+      <div class="nw-head">
+        <h2>Recent network changes</h2>
+        <nuxt-link to="/network/votes">All Mimir votes</nuxt-link>
       </div>
-    </div>
+      <template v-if="changes && changes.length">
+        <div v-for="c in changes" :key="c.txID" class="nw-change">
+          <i :class="['swatch', c.tone]" />
+          <div class="nw-change__text">
+            <b>{{ c.title }}</b>
+            <span class="mono">{{ c.key }}={{ c.value }}</span>
+          </div>
+          <div class="nw-change__when">
+            <span>{{ ago(c.time) }}</span>
+            <span>
+              <span class="mono">{{ c.height | number('0,0') }}</span> ·
+              <nuxt-link
+                :to="`/tx/${c.txID}`"
+                :aria-label="`Open transaction for ${c.title}`"
+                >tx</nuxt-link
+              >
+            </span>
+          </div>
+        </div>
+      </template>
+      <p v-else-if="loaded" class="nw-empty">
+        {{
+          changes
+            ? 'No recent changes.'
+            : 'Recent changes are unavailable right now.'
+        }}
+      </p>
+      <template v-else>
+        <div v-for="i in 5" :key="i" class="nw-change">
+          <i class="swatch sk" />
+          <div class="nw-change__text">
+            <b><i class="sk" style="width: 12rem" /></b>
+            <span class="mono"><i class="sk" style="width: 8rem" /></span>
+          </div>
+          <div class="nw-change__when">
+            <span><i class="sk" style="width: 3.5rem" /></span>
+            <span><i class="sk" style="width: 6rem" /></span>
+          </div>
+        </div>
+      </template>
+    </section>
+
+    <!-- Rujira -->
+    <section v-if="isMainnet()" class="nw-card nw-pad">
+      <div class="nw-head">
+        <h2>Rujira</h2>
+        <span v-if="rujira" :class="['pill', rujira.tone]">
+          {{ rujira.label }}
+        </span>
+      </div>
+      <div v-if="rujira">
+        <div v-for="f in rujiraFacts" :key="f.label" class="nw-fact">
+          <span>{{ f.label }}</span>
+          <span :class="['nw-fact__state', f.tone]">{{ f.value }}</span>
+        </div>
+      </div>
+      <p v-else-if="loaded" class="nw-empty">
+        Rujira status is unavailable right now.
+      </p>
+      <div v-else>
+        <div
+          v-for="name in [
+            'Contracts',
+            'Secured asset deposits',
+            'Secured asset withdrawals',
+          ]"
+          :key="name"
+          class="nw-fact"
+        >
+          <span>{{ name }}</span>
+          <i class="sk" style="width: 4rem" />
+        </div>
+      </div>
+      <span v-if="rujiraNote" class="label">{{ rujiraNote }}</span>
+    </section>
 
     <!-- Chains -->
     <section class="nw-card">
@@ -450,12 +709,7 @@
           <span><i class="swatch small bad" />Halted</span>
         </div>
       </div>
-      <TableLoader
-        v-if="!loaded && !chains.length"
-        :cols="chainCols"
-        :rows="Array(10).fill({})"
-      />
-      <p v-else-if="!chains.length" class="nw-empty">
+      <p v-if="loaded && !chains.length" class="nw-empty">
         Chain status is unavailable right now.
       </p>
       <div v-else class="nw-table-wrap">
@@ -472,7 +726,24 @@
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody v-if="!chains.length">
+            <tr v-for="i in 13" :key="i">
+              <th scope="row">
+                <div class="nw-chain">
+                  <i class="sk nw-chain__skel" /><i
+                    class="sk"
+                    style="width: 2.5rem"
+                  />
+                </div>
+              </th>
+              <td><i class="sk nw-skel-pill" /></td>
+              <td><i class="sk" style="width: 15rem" /></td>
+              <td v-for="(w, n) in [5, 4, 7, 3, 4]" :key="n" class="num">
+                <i class="sk" :style="{ width: `${w}rem` }" />
+              </td>
+            </tr>
+          </tbody>
+          <tbody v-else>
             <tr
               v-for="c in chains"
               :key="c.chain"
@@ -536,7 +807,7 @@ import { mapGetters } from 'vuex'
 import moment from 'moment'
 import { use } from 'echarts/core'
 import { SVGRenderer } from 'echarts/renderers'
-import { BarChart } from 'echarts/charts'
+import { BarChart, LineChart } from 'echarts/charts'
 import { TooltipComponent, GridComponent } from 'echarts/components'
 import VChart from 'vue-echarts'
 
@@ -547,6 +818,7 @@ import { HALT_FIELDS, chainHalts } from '~/utils/chainHalts'
 import {
   LATE_AFTER_BLOCKS,
   baseToDecimal,
+  blockTimes,
   blocksDuration,
   chainState,
   churnState,
@@ -561,12 +833,15 @@ import {
   securityMargin,
   shortDuration,
   supplyBreakdown,
+  vaultAssets,
+  vaultBreakdown,
 } from '~/utils/networkOverview'
 import { haltedCodes, rujiraStatus } from '~/utils/rujiraStatus'
 
-use([SVGRenderer, GridComponent, BarChart, TooltipComponent])
+use([SVGRenderer, GridComponent, BarChart, LineChart, TooltipComponent])
 
 const REFRESH_MS = 60_000
+const BLOCK_TIME_REFRESH_MS = 600_000
 // Several votes make one change, so ask for more than the five shown
 const MIMIR_VOTES = 50
 
@@ -585,6 +860,19 @@ const RESERVE_SERIES = [
     color: '#f59e0b',
     below: true,
   },
+]
+
+// Bar heights for the chart skeletons, in %. Fixed, so they don't jump around
+// when the page re-renders
+const SKELETON_BARS = Array.from({ length: 30 }, (_, i) =>
+  Math.round(50 + 25 * Math.sin(i * 0.8) + 15 * Math.sin(i * 2.3))
+)
+
+// Colours for a block's duration, slowest first
+const BLOCK_LEVELS = [
+  { from: 10, name: '10s or more', color: '#f87171' },
+  { from: 8, name: '8–10s', color: '#fbbf24' },
+  { from: 0, name: 'Slowest block per 10 min', color: '#546e7a' },
 ]
 
 export default {
@@ -606,6 +894,11 @@ export default {
       scheduledQueue: undefined,
       mimirVotes: undefined,
       lastChurn: undefined,
+      // null when it could not be loaded
+      blockTime: undefined,
+      tradeAssets: undefined,
+      securedAssets: undefined,
+      streamingSwaps: undefined,
       vaults: undefined,
       vaultsBefore: undefined,
       vaultsBeforeHeight: undefined,
@@ -613,8 +906,12 @@ export default {
       wasmCodes: {},
       // the supply item under the pointer, in the bar or the list
       activeSupply: null,
+      // the same for the vault assets
+      activeVault: null,
       lateAfter: LATE_AFTER_BLOCKS,
       reserveSeries: RESERVE_SERIES,
+      skeletonBars: SKELETON_BARS,
+      blockLevels: [...BLOCK_LEVELS].reverse(),
       supplyColors: {
         free: '#facc15',
         burnt: '#22c55e',
@@ -622,6 +919,27 @@ export default {
         pooled: '#2cbe8c',
         cexs: '#f87171',
         reserve: '#fb923c',
+      },
+      supplyNotes: {
+        free: 'In wallets, not bonded, pooled or on exchanges',
+        burnt: 'Permanently out of supply',
+        bonded: 'Securing the network',
+        pooled: 'Paired with assets in pools',
+        cexs: 'On centralised exchanges',
+        reserve: 'Protocol reserve, pays emissions',
+      },
+      securityColors: {
+        bonded: '#60a5fa',
+        effective: '#93c5fd',
+        pooled: '#2cbe8c',
+        vaults: '#a78bfa',
+      },
+      vaultColors: {
+        pools: '#2cbe8c',
+        trade: '#22d3ee',
+        secured: '#f472b6',
+        streaming: '#fbbf24',
+        rest: '#94a3b8',
       },
       chainCols: [
         { label: 'Chain', field: 'chain' },
@@ -704,10 +1022,6 @@ export default {
         pct: Math.floor((done / active.length) * 100),
         newer: rsort(newer)[0],
       }
-    },
-    // Also while only standby nodes run a newer version
-    upgrading() {
-      return !!this.upgrade && (this.upgrade.pct < 100 || !!this.upgrade.newer)
     },
     churn() {
       return churnState({
@@ -881,11 +1195,8 @@ export default {
       return recentMimirChanges(this.mimirVotes, this.mimir)
     },
     stats() {
-      const bond = +this.thorNetwork?.effective_security_bond / 1e8
-      const pooled = +this.network?.totalPooledRune / 1e8
       const tor = +this.thorNetwork?.tor_price_in_rune / 1e8
       const missing = this.loaded ? '—' : undefined
-      const margin = securityMargin(bond, pooled)
       const { upgrade } = this
       const age = this.height - this.version?.next_since_height
 
@@ -897,7 +1208,8 @@ export default {
             upgrade &&
               (upgrade.pct === 100
                 ? `All ${upgrade.total} nodes`
-                : `${upgrade.done} of ${upgrade.total} on ${upgrade.version}`),
+                : `Upgrading: ${upgrade.done} of ${upgrade.total} on ${upgrade.version}`),
+            upgrade?.newer && `${upgrade.newer} on standby nodes`,
             this.height && age >= 0 && blocksDuration(age),
           ]
             .filter(Boolean)
@@ -911,19 +1223,6 @@ export default {
             `Standby: ${this.nodes.filter((n) => n.status === 'Standby').length}`,
         },
         {
-          label: 'Effective security bond',
-          value: bond ? this.compact(bond) : missing,
-          unit: bond && 'RUNE',
-          note: this.usd(bond),
-        },
-        {
-          label: 'Security margin',
-          value: margin?.text ?? missing,
-          tone: margin?.tone,
-          word: margin?.word,
-          note: pooled && `Bond vs ${this.compact(pooled)} pooled`,
-        },
-        {
           label: 'TOR price',
           value: tor ? this.$options.filters.number(tor, '0.000') : missing,
           unit: tor && 'RUNE',
@@ -935,6 +1234,102 @@ export default {
           note: this.lastChurn && `Last churn ${this.lastChurnAgo}`,
         },
       ]
+    },
+    // Everything the Security card compares, in RUNE
+    bondFigures() {
+      const pooled = +this.network?.totalPooledRune / 1e8 || 0
+      return {
+        bonded: +this.network?.bondMetrics?.totalActiveBond / 1e8 || 0,
+        effective: +this.thorNetwork?.effective_security_bond / 1e8 || 0,
+        pooled,
+        vaults: vaultAssets(this.thorNetwork, pooled)?.value ?? 0,
+      }
+    },
+    security() {
+      const { bonded, effective, pooled, vaults } = this.bondFigures
+      const missing = this.loaded ? '—' : undefined
+      const margin = securityMargin(effective, pooled)
+      const coverage = securityMargin(effective, vaults)
+      const most = Math.max(bonded, effective, pooled, vaults)
+      const bars = [
+        {
+          key: 'bonded',
+          name: 'Bonded',
+          note: 'All active node bond',
+          value: bonded,
+        },
+        {
+          key: 'effective',
+          name: 'Effective security bond',
+          note: 'Bond of the lowest ⅔ of nodes',
+          value: effective,
+        },
+        {
+          key: 'pooled',
+          name: 'Pooled RUNE',
+          note: [this.usd(pooled), 'paired in pools']
+            .filter(Boolean)
+            .join(' · '),
+          value: pooled,
+        },
+        {
+          key: 'vaults',
+          name: 'Vault assets',
+          note: [this.usd(vaults), 'valued in RUNE']
+            .filter(Boolean)
+            .join(' · '),
+          value: vaults,
+        },
+      ]
+      return {
+        tiles: [
+          {
+            label: 'Security margin',
+            value: margin?.text ?? missing,
+            tone: margin?.tone,
+            tinted: !!margin?.tone,
+            note: 'Effective bond ÷ pooled',
+            word: margin?.word,
+            limit: margin?.tone === 'bad' ? 'below 1.0×' : 'below 1.1×',
+          },
+          {
+            label: 'Bonded vs pooled',
+            value:
+              bonded && pooled ? `${(bonded / pooled).toFixed(1)}×` : missing,
+            note: 'All bond ÷ pooled RUNE',
+          },
+          {
+            label: 'Effective bond vs vaults',
+            value: coverage?.text ?? missing,
+            tone: coverage?.tone,
+            note:
+              coverage && effective < vaults
+                ? 'Vaults hold more than the bond'
+                : 'Effective bond ÷ vault assets',
+          },
+        ],
+        bars: bars.map((b) => ({
+          ...b,
+          width: most ? (b.value / most) * 100 : 0,
+        })),
+      }
+    },
+    vaultTotal() {
+      const vaults = vaultAssets(this.thorNetwork, this.bondFigures.pooled)
+      return (
+        vaults && {
+          value: vaults.value,
+          note: [
+            this.usd(vaults.value),
+            vaults.timesPooled && `${vaults.timesPooled} pooled RUNE`,
+          ]
+            .filter(Boolean)
+            .join(' · '),
+        }
+      )
+    },
+    circulating() {
+      return +this.allocation?.runeSupply / 1e8 || 0
     },
     flows() {
       const meta = this.reserve?.meta
@@ -982,18 +1377,19 @@ export default {
         to: links[s.key],
       }))
     },
-    bondedVsPooled() {
-      const part = (key) => this.supply?.find((s) => s.key === key)
-      const [bonded, pooled] = [part('bonded'), part('pooled')]
-      if (!bonded?.value || !pooled?.value) return null
-      const most = Math.max(bonded.value, pooled.value)
-      return {
-        ratio: `${(bonded.value / pooled.value).toFixed(1)}×`,
-        bars: [bonded, pooled].map((s) => ({
-          ...s,
-          width: (s.value / most) * 100,
-        })),
+    vaultParts() {
+      const links = {
+        pools: '/pools',
+        trade: '/thorfi/trades',
+        secured: '/rujira/secured',
       }
+      return vaultBreakdown({
+        total: vaultAssets(this.thorNetwork)?.value,
+        pools: this.pools,
+        trade: this.tradeAssets,
+        secured: this.securedAssets,
+        streams: this.streamingSwaps,
+      })?.map((p) => ({ ...p, to: links[p.key] }))
     },
     reserveChart() {
       const days = reserveDays(this.reserve, this.earnings)
@@ -1060,6 +1456,118 @@ export default {
         })),
       }
     },
+    blockTarget() {
+      return +this.thorNetwork?.block_time_ms / 1e3 || 6
+    },
+    blockFacts() {
+      const { count, average, slowest, over10, over30 } = this.blockTime
+      const number = this.$options.filters.number
+      const [worst] = slowest
+      return [
+        {
+          label: 'Average',
+          value: `${number(average, '0.00')}s`,
+          note: `${number(count, '0,0')} blocks`,
+        },
+        {
+          label: 'Slowest',
+          value: `${number(worst.seconds, '0.0')}s`,
+          note: `at ${this.utcTime(worst.time)} · ${number(worst.seconds / average, '0.0')}× average`,
+          tone: worst.seconds >= 10 ? 'bad' : worst.seconds >= 8 ? 'warn' : '',
+        },
+        {
+          label: '10s or more',
+          value: this.plural(over10, 'block'),
+          note: `${over30} at 30s or more`,
+          tone: over30 ? 'bad' : over10 ? 'warn' : 'faint',
+        },
+      ]
+    },
+    blockChart() {
+      const { buckets } = this.blockTime
+      const line = (name, data, lineStyle) => ({
+        type: 'line',
+        name,
+        data,
+        symbol: 'none',
+        silent: true,
+        lineStyle: { width: 1.5, ...lineStyle },
+      })
+      return {
+        tooltip: {
+          trigger: 'axis',
+          axisPointer: { type: 'shadow' },
+          padding: 0,
+          borderWidth: 0,
+          // echarts sets inline colours, so the theme's need !important
+          extraCssText:
+            'background: var(--card-bg-color) !important;' +
+            'border: 1px solid var(--border-color) !important;' +
+            'border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.35);',
+          // above the chart, so it never hides the bars
+          position: ([x], params, dom, rect, { contentSize, viewSize }) => [
+            Math.min(
+              Math.max(0, x - contentSize[0] / 2),
+              viewSize[0] - contentSize[0]
+            ),
+            -contentSize[1] - 4,
+          ],
+          formatter: ([{ dataIndex }]) => this.blockTooltip(buckets[dataIndex]),
+        },
+        grid: { left: 28, right: 0, top: 8, bottom: 22, containLabel: false },
+        xAxis: {
+          type: 'category',
+          data: buckets.map((b) => this.utcTime(b.start)),
+          axisTick: { show: false },
+          axisLabel: {
+            fontSize: 10,
+            hideOverlap: true,
+            // every 6 hours, leaving out labels the edges would cut off
+            interval: (i) =>
+              i > 5 &&
+              i < buckets.length - 6 &&
+              buckets[i].start % (6 * 3600e3) === 0,
+          },
+        },
+        yAxis: {
+          type: 'value',
+          splitNumber: 3,
+          axisLine: { show: false },
+          axisTick: { show: false },
+          axisLabel: {
+            fontFamily: 'Roboto Mono',
+            fontSize: 10,
+            color: 'var(--text-faint-color)',
+            formatter: '{value}s',
+          },
+          splitLine: {
+            show: true,
+            lineStyle: { type: 'dashed', color: 'var(--border-color)' },
+          },
+        },
+        series: [
+          {
+            type: 'bar',
+            name: 'Slowest',
+            barWidth: '70%',
+            data: buckets.map((b) => ({
+              value: b.slowest.seconds,
+              itemStyle: { color: this.blockColor(b.slowest.seconds) },
+            })),
+          },
+          line(
+            'Target',
+            buckets.map(() => this.blockTarget),
+            { width: 1, type: 'dashed', color: '#2cbe8c' }
+          ),
+          line(
+            'Average',
+            buckets.map((b) => b.average),
+            { color: '#60a5fa' }
+          ),
+        ],
+      }
+    },
   },
   watch: {
     // Only looked up when a code gets halted, not on every refresh
@@ -1077,11 +1585,19 @@ export default {
       this.isMainnet() && this.load('reserve', this.$api.getReserveHistory()),
       this.isMainnet() && this.load('earnings', this.$api.getEarningHistory()),
       this.load('lastChurn', this.$api.getChurn(), (churns) => churns?.[0]),
+      this.load('tradeAssets', this.$api.getTradeAssets()),
+      this.load('securedAssets', this.$api.getSecuredAssets()),
+      this.load(
+        'streamingSwaps',
+        this.$api.getAllStreamingSwaps(),
+        (data) => data ?? []
+      ),
       this.loadMigration(),
       this.refresh(),
     ])
     if (this._isDestroyed) return
     this.loaded = true
+    this.loadBlockTime()
     this.refreshInterval = setInterval(this.tick, REFRESH_MS)
     document.addEventListener('visibilitychange', this.onVisible)
   },
@@ -1097,8 +1613,15 @@ export default {
       if (document.hidden) return
       this.now = Date.now()
       this.refresh()
+      if (this.now - this.blockTimeAt >= BLOCK_TIME_REFRESH_MS) {
+        this.loadBlockTime()
+      }
       const queued = this.outbounds?.migrations
       if (this.thorNetwork?.vaults_migrating || queued) this.loadMigration()
+    },
+    // Still on its way: shown as a skeleton rather than as missing
+    pending(value) {
+      return !this.loaded && (!value || value === '—') && value !== 0
     },
     // Refreshes are skipped in a hidden tab, so catch up when it is shown
     onVisible() {
@@ -1138,6 +1661,49 @@ export default {
       ])
       // the page is as fresh as its oldest part
       if (results.every(Boolean)) this.updatedAt = Date.now()
+    },
+    // Waits for the rest of the page. A new bar starts every 10 minutes, so it
+    // is not refreshed more often than that.
+    async loadBlockTime() {
+      if (!this.isMainnet()) return
+      this.blockTimeAt = Date.now()
+      const request = this.$api.getBlockDurations()
+      const ok = await this.load('blockTime', request, (d) => blockTimes(d))
+      if (!ok && !this.blockTime) this.blockTime = null
+    },
+    // Only numbers and our own labels go in, never text from the chain
+    blockTooltip({ start, end, count, average, slowest }) {
+      const number = this.$options.filters.number
+      const row = (key, name, value) =>
+        `<div class="nw-tip__row">${key}<span>${name}</span><b class="mono">${value}</b></div>`
+      const color = this.blockColor(slowest.seconds)
+      return `
+        <div class="nw-tip">
+          <div class="nw-tip__head">
+            <b>${this.utcTime(start)} – ${this.utcTime(end)}</b>
+            <span>${moment.utc(start).format('MMM D')} · UTC</span>
+          </div>
+          ${row(
+            `<i class="swatch" style="background: ${color}"></i>`,
+            'Slowest',
+            `${number(slowest.seconds, '0.00')}s`
+          )}
+          ${row(
+            '<i class="nw-line"></i>',
+            'Average',
+            `${number(average, '0.00')}s`
+          )}
+          <div class="nw-tip__foot">
+            ${row('', 'Slowest block', number(slowest.height, '0,0'))}
+            ${row('', 'Blocks made', number(count, '0,0'))}
+          </div>
+        </div>`
+    },
+    blockColor(seconds) {
+      return BLOCK_LEVELS.find((l) => seconds >= l.from).color
+    },
+    utcTime(time) {
+      return moment.utc(time).format('HH:mm')
     },
     // Vaults are only fetched while funds are moving between them
     async loadMigration() {
@@ -1199,10 +1765,10 @@ export default {
       }
     },
     // `.native` only reaches the linked rows; plain ones need DOM listeners
-    supplyHover(key) {
+    rowHover(field, key) {
       return {
-        mouseenter: () => (this.activeSupply = key),
-        mouseleave: () => (this.activeSupply = null),
+        mouseenter: () => (this[field] = key),
+        mouseleave: () => (this[field] = null),
       }
     },
     chainFunctions(halts, pausedAssets) {
@@ -1282,7 +1848,7 @@ a:focus-visible {
   outline-offset: 2px;
   border-radius: $radius-sm;
 }
-a:not(.nw-btn):not(.nw-supply-row) {
+a:not(.nw-btn):not(.nw-supply-row):not(.nw-supply-cell) {
   color: var(--primary-color);
   font-size: $font-size-s;
   text-decoration: none;
@@ -1462,11 +2028,8 @@ a:not(.nw-btn):not(.nw-supply-row) {
   }
 }
 .nw-stats {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 
-  @media (max-width: 1100px) {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
   @media (max-width: 600px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1476,12 +2039,6 @@ a:not(.nw-btn):not(.nw-supply-row) {
   flex-direction: column;
   gap: $space-6;
   padding: $space-14 $space-16;
-
-  > .label:first-child {
-    font-size: 11px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-  }
 
   &__value {
     font-size: 1.2rem;
@@ -1496,24 +2053,15 @@ a:not(.nw-btn):not(.nw-supply-row) {
 
 .nw-row {
   display: grid;
-  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: $space-16;
 
-  &--top {
-    align-items: start;
-  }
-  &--single {
-    grid-template-columns: minmax(0, 1fr);
+  &--wide {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
   @media (max-width: 1100px) {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-.nw-stack {
-  display: flex;
-  flex-direction: column;
-  gap: $space-16;
-  min-width: 0;
 }
 .nw-flows {
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1522,6 +2070,16 @@ a:not(.nw-btn):not(.nw-supply-row) {
 
   @media (max-width: 600px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  &--facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  &--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    @media (max-width: 600px) {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 }
 .nw-flow {
@@ -1536,7 +2094,7 @@ a:not(.nw-btn):not(.nw-supply-row) {
   &__value {
     font-size: $font-size-desktop;
     font-weight: 600;
-    color: var(--sec-font-color);
+    color: var(--tone, var(--sec-font-color));
   }
 }
 .nw-legend {
@@ -1554,6 +2112,95 @@ a:not(.nw-btn):not(.nw-supply-row) {
 .nw-card .nw-chart {
   height: 280px !important;
   min-height: 0;
+
+  // takes the height left by a taller card beside it
+  &--fill {
+    flex: 1 0 280px;
+  }
+  &--short {
+    height: 170px !important;
+  }
+}
+.nw-line {
+  width: 14px;
+  border-top: 2px solid #60a5fa;
+
+  &.dashed {
+    border-top: 1px dashed #2cbe8c;
+  }
+}
+.nw-range {
+  white-space: nowrap;
+
+  // the :not() outranks the page's green link style
+  a.mono:not(.nw-btn):not(.nw-supply-row) {
+    font-size: inherit;
+    color: var(--sec-font-color);
+
+    &:hover {
+      color: var(--primary-color);
+    }
+  }
+}
+// echarts writes this markup, so it carries no scope id
+.nw-chart ::v-deep .nw-tip {
+  min-width: 200px;
+  font-family: Montserrat, sans-serif;
+  font-size: $font-size-xs;
+  line-height: 1.4;
+  color: var(--font-color);
+
+  b {
+    color: var(--sec-font-color);
+  }
+  .mono {
+    font-family: 'Roboto Mono', monospace;
+  }
+  .swatch,
+  .nw-line {
+    flex: none;
+    width: 10px;
+  }
+  .swatch {
+    height: 10px;
+    border-radius: $radius-xs;
+  }
+  .nw-line {
+    border-top: 2px solid #60a5fa;
+  }
+  .nw-tip__head,
+  .nw-tip__row {
+    display: flex;
+    align-items: center;
+    gap: $space-8;
+  }
+  .nw-tip__head {
+    justify-content: space-between;
+    margin-bottom: $space-6;
+    padding: $space-8 $space-12;
+    border-bottom: 1px solid var(--border-color);
+  }
+  .nw-tip__row {
+    padding: $space-3 $space-12;
+
+    b {
+      margin-left: auto;
+    }
+  }
+  .nw-tip__foot {
+    margin-top: $space-6;
+    padding: $space-6 $space-0;
+    border-top: 1px solid var(--divider-color);
+  }
+}
+.nw-slow {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: $space-8;
+  padding: $space-8 $space-0;
+  border-bottom: 1px solid var(--divider-color);
+  font-size: $font-size-s;
 }
 
 .nw-supply-bar {
@@ -1593,27 +2240,122 @@ a.nw-supply-row:hover {
   color: var(--primary-color);
 }
 
-.nw-ratio {
+.nw-supply {
+  overflow: hidden;
+
+  &__top {
+    display: flex;
+    flex-direction: column;
+    gap: $space-14;
+    padding: $space-18;
+  }
+  &__cells {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 1px;
+    border-top: 1px solid var(--border-color);
+    background: var(--divider-color);
+
+    @media (max-width: 1100px) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    @media (max-width: 600px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+.nw-supply-cell {
   display: flex;
   flex-direction: column;
-  gap: $space-8;
-  font-size: $font-size-xs;
+  gap: $space-6;
+  padding: $space-14 $space-16;
+  background: var(--card-bg-color);
+  color: var(--font-color);
+  text-decoration: none;
 
-  &__head {
-    display: flex;
-    justify-content: space-between;
-    font-size: $font-size-s;
+  // the cell keeps its background, or the divider colour shows through
+  > * {
+    transition: opacity 0.2s;
   }
-  &__row {
-    display: grid;
-    grid-template-columns: 60px 1fr 52px;
+  &.dimmed > * {
+    opacity: 0.45;
+  }
+  &__name {
+    display: flex;
     align-items: center;
     gap: $space-8;
+    font-size: $font-size-s;
+  }
+}
+a.nw-supply-cell:hover .nw-supply-cell__name {
+  color: var(--primary-color);
+}
 
+.nw-tile {
+  &:last-child {
+    background: var(--card-bg-color);
+  }
+  &.tinted {
+    background: color-mix(in srgb, var(--tone) 8%, var(--card-bg-color));
+  }
+}
+.nw-bars {
+  display: flex;
+  flex-direction: column;
+  gap: $space-16;
+
+  &__row {
+    display: grid;
+    grid-template-columns: 200px 1fr 52px;
+    align-items: center;
+    gap: $space-14;
+    font-size: $font-size-s;
+    color: var(--sec-font-color);
+
+    > :first-child {
+      display: flex;
+      flex-direction: column;
+      gap: $space-2;
+    }
     > :last-child {
       text-align: right;
     }
+    @media (max-width: 600px) {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: $space-6 $space-14;
+
+      // the bar takes its own line under the label and value
+      > :nth-child(2) {
+        grid-row: 2;
+        grid-column: 1 / -1;
+      }
+    }
   }
+}
+.nw-note {
+  margin-top: auto;
+  padding-top: $space-12;
+  border-top: 1px solid var(--divider-color);
+}
+.nw-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: $space-4 $space-10;
+
+  &__value {
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: var(--sec-font-color);
+  }
+}
+.nw-held {
+  padding-bottom: $space-6;
+  border-bottom: 1px solid var(--divider-color);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .nw-queue-list {
@@ -1860,17 +2602,6 @@ a.nw-supply-row:hover {
     white-space: nowrap;
   }
 }
-.nw-version {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-
-  .strong {
-    font-size: $font-size-md;
-    font-weight: 600;
-  }
-}
-
 .nw-table-wrap {
   overflow-x: auto;
 }
@@ -1933,6 +2664,88 @@ a.nw-supply-row:hover {
   .warn {
     color: var(--tone);
     font-weight: 600;
+  }
+}
+
+// Skeletons. They reuse the real markup, so nothing moves when data arrives.
+.sk {
+  display: inline-block;
+  max-width: 100%;
+  height: 0.75em;
+  border-radius: $radius-sm;
+  vertical-align: baseline;
+  // fixed to the viewport, so one highlight sweeps across the whole page
+  background: linear-gradient(
+      100deg,
+      transparent 40%,
+      color-mix(in srgb, var(--sec-font-color) 16%, transparent) 50%,
+      transparent 60%
+    )
+    fixed 0 0 / 200% 100%;
+  background-color: color-mix(in srgb, var(--sec-font-color) 9%, transparent);
+  animation: nw-sweep 1.8s linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+.nw-supply-bar.sk {
+  display: block;
+  height: 12px;
+  border-radius: $radius-full;
+}
+.swatch.sk,
+.dot.sk {
+  height: 10px;
+}
+.dot.sk {
+  height: 7px;
+  border-radius: 50%;
+}
+.nw-chain__skel {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.nw-skel-pill {
+  width: 5rem;
+  height: 1.3em;
+  border-radius: $radius-full;
+  vertical-align: middle;
+}
+.nw-skel-chart {
+  display: flex;
+  gap: 1%;
+  padding: $space-8 $space-0 $space-24;
+
+  > div {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+  }
+  span {
+    display: flex;
+    flex: 3;
+    align-items: flex-end;
+
+    + span {
+      flex: 2;
+      align-items: flex-start;
+    }
+  }
+  .sk {
+    width: 100%;
+    border-radius: $radius-xs;
+  }
+}
+
+@keyframes nw-sweep {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
   }
 }
 </style>

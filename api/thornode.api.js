@@ -254,6 +254,13 @@ export function getConstants() {
   )
 }
 
+// Every streaming swap, straight from the node; null when there are none
+export function getAllStreamingSwaps() {
+  return $axiosInstace.get(
+    endpoints[process.env.NETWORK].THORNODE_URL + 'thorchain/swaps/streaming'
+  )
+}
+
 export function getStreamingSwap(txid) {
   return $axiosInstace.get(
     endpoints[process.env.NETWORK].THORNODE_URL +
