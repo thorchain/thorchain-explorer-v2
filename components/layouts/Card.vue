@@ -173,12 +173,14 @@ export default {
       border-bottom: 2px solid transparent;
       background: none;
       font-family: inherit;
-      font-size: $font-size-sm;
+      // One step below .card-header-title, so several tabs fit in a row
+      font-size: $font-size-mobile;
+      font-weight: 700;
       color: var(--font-color);
       cursor: pointer;
 
       @include lg {
-        font-size: $font-size-mobile;
+        font-size: $font-size-desktop;
       }
 
       &:hover {
@@ -187,7 +189,6 @@ export default {
 
       &.active {
         border-bottom-color: var(--primary-color);
-        font-weight: 600;
         color: var(--sec-font-color);
       }
 
