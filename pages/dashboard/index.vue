@@ -159,18 +159,11 @@
       <info-card :options="statsSettings" />
       <info-card :options="networkSettings" />
     </div>
-    <div v-if="isMainnet()">
-      <h4 style="color: var(--sec-font-color); margin-left: 0.5rem">
-        Affiliate (30D)
-      </h4>
-      <affiliate-tables
-        :affiliate-data="affiliateData"
-        :is-overview="true"
-        :limit="5"
-      />
-    </div>
-    <div class="cards-container">
-      <ChainStatus :inbound-data="inboundInfo" :mimir="mimirInfo" />
+    <div class="cards-container lower-cards">
+      <div class="lower-cards__side">
+        <ChainStatus :inbound-data="inboundInfo" :mimir="mimirInfo" />
+        <AffiliateLeaders v-if="isMainnet()" :affiliates="affiliateData" />
+      </div>
       <LatestTransactions :transactions="txs"></LatestTransactions>
     </div>
   </Page>
@@ -192,10 +185,10 @@ import {
 } from 'echarts/components'
 import VChart from 'vue-echarts'
 import { range, orderBy, fill } from 'lodash'
-import affiliateTables from '../insights/component/affiliateTables.vue'
 import NetworkStats from './NetworkStats.vue'
 import LatestTransactions from './LatestTransactions.vue'
 import ChainStatus from './ChainStatus.vue'
+import AffiliateLeaders from './AffiliateLeaders.vue'
 import {
   blockTime,
   isRealPool,
@@ -241,16 +234,17 @@ export default {
     // eslint-disable-next-line vue/no-unused-components
     ArrowRightIcon,
     TransactionAction,
-    affiliateTables,
     NetworkStats,
     LatestTransactions,
     ChainStatus,
+    AffiliateLeaders,
     ChartLoader,
   },
   layout: 'dashboard',
   data() {
     return {
-      affiliateData: [],
+      // null while loading
+      affiliateData: null,
       oldRunePool: [],
       polOverview: undefined,
       rune: '',
@@ -733,6 +727,7 @@ export default {
         }
       })
       .catch((error) => {
+        this.affiliateData = []
         console.error('Error fetching affiliate swaps by wallet:', error)
       })
 
@@ -2303,6 +2298,17 @@ export default {
         display: none;
       }
     }
+  }
+}
+
+.lower-cards {
+  align-items: start;
+
+  &__side {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
   }
 }
 

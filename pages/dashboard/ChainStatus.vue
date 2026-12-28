@@ -1,117 +1,108 @@
 <template>
-  <card title="Network Status">
-    <template #header>
-      <nuxt-link to="/network" class="more-link">
-        <span
-          v-if="chains.length > 0"
-          :class="[
-            'mini-bubble',
-            { danger: networkStatus === 'Degraded' },
-            { yellow: ['Limited', 'Unknown'].includes(networkStatus) },
-          ]"
-        >
-          {{ networkStatus }}
-        </span>
-      </nuxt-link>
+  <Card class="chain-status">
+    <template #title>
+      <h2 class="cs-title">Network status</h2>
+      <span v-if="chains.length" :class="['cs-pill', state.tone]">
+        <i class="cs-dot" />{{ state.title }}
+      </span>
     </template>
-    <div class="status-table">
-      <template v-if="!inboundData || inboundData.length === 0">
-        <div v-for="index in 5" :key="index" class="status-row">
-          <div class="chain-cell">
-            <skeleton-loader width="80px"></skeleton-loader>
-          </div>
-          <div
-            v-for="(_, itemIndex) in statusFields"
-            :key="itemIndex"
-            class="status-cell"
-          >
-            <skeleton-loader width="30px"></skeleton-loader>
-          </div>
-        </div>
-      </template>
-      <template v-else>
-        <div class="status-row status-header">
-          <span class="chain-cell">Chain</span>
-          <span
-            v-for="status in statusFields"
-            :key="status.field"
-            class="status-cell"
-          >
-            {{ status.label }}
-          </span>
-        </div>
-        <div v-for="chain in chains" :key="chain.chain" class="status-row">
-          <div class="chain-cell">
-            <asset-icon :asset="baseChainAsset(chain.chain)" height="1.2rem" />
-            <span class="chain-name">{{ chain.chain }}</span>
-          </div>
-          <div
-            v-for="status in statusFields"
-            :key="status.field"
-            class="status-cell"
-          >
-            <span
-              v-if="chain[status.field].status === 'halted'"
-              v-tooltip="chain[status.field].reason"
-              class="mini-bubble danger status-bubble"
-            >
-              Paused
-            </span>
-            <span
-              v-else-if="chain[status.field].status === 'scheduled'"
-              v-tooltip="chain[status.field].reason"
-              class="mini-bubble yellow status-bubble"
-            >
-              Scheduled
-            </span>
-            <span
-              v-else-if="chain[status.field].status === 'unknown'"
-              v-tooltip="chain[status.field].reason"
-              class="mini-bubble yellow status-bubble"
-            >
-              Unknown
-            </span>
-            <span v-else class="mini-bubble status-bubble">Available</span>
-          </div>
-        </div>
-      </template>
+    <template #header>
+      <nuxt-link class="cs-link" to="/network">Network page</nuxt-link>
+    </template>
+
+    <p v-if="chains.length" class="cs-summary">
+      <span v-for="p in summary.paused" :key="p.chain">
+        <b>{{ p.chain }}</b> {{ p.text }} ·
+      </span>
+      <span v-if="summary.more">{{ summary.more }} more paused · </span>
+      <span>
+        {{ summary.available }} of {{ chains.length }} chains fully available
+      </span>
+    </p>
+
+    <div class="cs-scroll">
+      <table class="cs-table">
+        <thead>
+          <tr>
+            <th scope="col">Chain</th>
+            <th v-for="f in statusFields" :key="f.field" scope="col">
+              {{ f.label }}
+            </th>
+          </tr>
+        </thead>
+        <tbody v-if="chains.length">
+          <tr v-for="c in chains" :key="c.chain" :class="{ halted: c.halted }">
+            <th scope="row">
+              <span class="cs-chain">
+                <asset-icon :asset="baseChainAsset(c.chain)" height="20px" />
+                {{ c.chain }}
+              </span>
+            </th>
+            <td v-for="f in statusFields" :key="f.field">
+              <i
+                v-if="c.halts[f.field].status === 'ok'"
+                class="cs-dot good"
+                role="img"
+                aria-label="Available"
+              />
+              <span
+                v-else
+                v-tooltip="c.halts[f.field].reason"
+                :class="['cs-pill', cell(c.halts[f.field]).tone]"
+              >
+                <i class="cs-dot" />{{ cell(c.halts[f.field]).label }}
+              </span>
+            </td>
+          </tr>
+        </tbody>
+        <tbody v-else>
+          <tr v-for="i in 13" :key="i">
+            <th scope="row">
+              <span class="cs-chain">
+                <skeleton-loader class="cs-skel" width="20px" height="20px" />
+                <skeleton-loader class="cs-skel" width="3rem" height="0.6rem" />
+              </span>
+            </th>
+            <td v-for="f in statusFields" :key="f.field">
+              <skeleton-loader class="cs-skel" width="8px" height="8px" />
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
+
     <template #footer>
-      <div class="churn-info">
-        <div class="churn-item">
-          <span class="churn-label">Latest Churn</span>
-          <nuxt-link
-            v-if="latestChurn"
-            class="churn-value clickable"
-            :to="`/block/${latestChurn.height}`"
-          >
-            {{ churnDate(latestChurn.date) }}
-          </nuxt-link>
-          <skeleton-loader v-else width="90px"></skeleton-loader>
-        </div>
-        <div class="churn-item">
-          <span class="churn-label">Churn Duration</span>
-          <span v-if="latestChurn" class="churn-value">
-            {{ churnDuration(latestChurn.date) }}
-          </span>
-          <skeleton-loader v-else width="70px"></skeleton-loader>
-        </div>
+      <div class="cs-foot">
+        <span class="cs-key">
+          <span><i class="cs-dot good" />Available</span>
+          <span><i class="cs-dot bad" />Paused</span>
+        </span>
+        <span v-if="latestChurn">
+          Last churn
+          <nuxt-link :to="`/block/${latestChurn.height}`">{{
+            churnDate(latestChurn.date)
+          }}</nuxt-link>
+          · {{ churnAge(latestChurn.date) }}
+        </span>
       </div>
     </template>
-  </card>
+  </Card>
 </template>
 
 <script>
 import moment from 'moment'
 import { mapGetters } from 'vuex'
-import SkeletonLoader from '~/components/SkeletonLoader.vue'
 import { HALT_FIELDS, chainHalts, networkHaltStatus } from '~/utils/chainHalts'
+import { haltBanner, pausedSummary } from '~/utils/networkOverview'
+
+const CELLS = {
+  halted: { label: 'Paused', tone: 'bad' },
+  scheduled: { label: 'Scheduled', tone: 'warn' },
+  unknown: { label: 'Unknown', tone: 'warn' },
+}
 
 export default {
   name: 'ChainStatus',
-  components: {
-    SkeletonLoader,
-  },
   props: {
     inboundData: {
       type: Array,
@@ -132,14 +123,33 @@ export default {
     ...mapGetters({
       chainsHeight: 'getChainsHeight',
     }),
+    // Chains with something paused first, then by name
     chains() {
-      return (this.inboundData ?? []).map((inbound) => ({
-        chain: inbound.chain,
-        ...chainHalts(inbound, this.mimir, this.chainsHeight?.THOR),
-      }))
+      return (this.inboundData ?? [])
+        .map((inbound) => {
+          const halts = chainHalts(inbound, this.mimir, this.chainsHeight?.THOR)
+          const halted = HALT_FIELDS.some(
+            (f) => halts[f.field].status === 'halted'
+          )
+          return { chain: inbound.chain, halts, halted }
+        })
+        .sort((a, b) => b.halted - a.halted || a.chain.localeCompare(b.chain))
     },
-    networkStatus() {
-      return networkHaltStatus(this.chains)
+    summary() {
+      return pausedSummary(this.chains)
+    },
+    state() {
+      const banner = haltBanner(
+        this.chains.map((c) => ({
+          name: c.chain,
+          halts: c.halts,
+          pausedAssets: [],
+        }))
+      )
+      if (banner) return banner
+      return networkHaltStatus(this.chains.map((c) => c.halts)) === 'Unknown'
+        ? { title: 'Partly unknown', tone: 'warn' }
+        : { title: 'All operational', tone: 'good' }
     },
   },
   mounted() {
@@ -157,113 +167,187 @@ export default {
       })
   },
   methods: {
+    cell({ status }) {
+      return CELLS[status]
+    },
     churnDate(timestamp) {
       return moment.unix(timestamp / 1e9).format('MMM D, YYYY')
     },
-    churnDuration(timestamp) {
+    churnAge(timestamp) {
       const days = moment().diff(moment.unix(timestamp / 1e9), 'days')
-      return `${days} day${days === 1 ? '' : 's'}`
+      if (!days) return 'today'
+      return `${days} day${days === 1 ? '' : 's'} ago`
     },
   },
 }
 </script>
 
 <style lang="scss" scoped>
-.more-link {
+.chain-status ::v-deep {
+  .card-body {
+    padding: $space-0;
+  }
+  .header-title-section {
+    flex-wrap: wrap;
+    gap: $space-6 $space-10;
+  }
+}
+.good {
+  --tone: var(--green);
+}
+.warn {
+  --tone: var(--warning-color);
+}
+.bad {
+  --tone: var(--red);
+}
+
+.cs-title {
+  margin: $space-0;
+  font-size: $font-size-desktop;
+  font-weight: 700;
+  color: var(--sec-font-color);
+
+  @include lg {
+    font-size: $font-size-md;
+  }
+}
+.cs-link {
+  font-size: $font-size-s;
+  color: var(--primary-color);
   text-decoration: none;
-}
 
-.churn-info {
-  display: flex;
-  justify-content: space-between;
-  padding: $space-12 $space-16;
-
-  .churn-item {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-
-    &:last-child {
-      align-items: flex-end;
-    }
-
-    .churn-label {
-      color: var(--font-color);
-      font-size: $font-size-xs;
-      text-transform: uppercase;
-      font-weight: 600;
-    }
-
-    .churn-value {
-      color: var(--sec-font-color);
-      font-size: $font-size-sm;
-      font-weight: 600;
-      text-decoration: none;
-    }
+  &:hover {
+    text-decoration: underline;
   }
 }
-
-.status-table {
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+.cs-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
 }
-
-.status-row {
-  display: grid;
-  grid-template-columns: 100px repeat(4, 76px);
-  column-gap: $space-8;
+.cs-pill {
+  display: inline-flex;
   align-items: center;
-  padding: $space-8 $space-0;
+  gap: $space-6;
+  padding: $space-2 $space-9;
+  border-radius: $radius-full;
+  font-size: $font-size-xs;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 15%, transparent);
+
+  .cs-dot {
+    width: 6px;
+    height: 6px;
+  }
+}
+.cs-summary {
+  margin: $space-0;
+  padding: $space-10 $space-16;
   border-bottom: 1px solid var(--border-color);
+  font-size: $font-size-xs;
+  line-height: 1.5;
+  color: var(--font-color);
 
-  @include sm {
-    grid-template-columns: 1.4fr repeat(4, 1fr);
-    column-gap: $space-0;
+  b {
+    color: var(--sec-font-color);
   }
+}
 
-  &:last-child {
-    border-bottom: none;
+.cs-scroll {
+  overflow-x: auto;
+}
+.cs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: $font-size-s;
+
+  th,
+  td {
+    height: 37px;
+    padding: $space-0 $space-8;
+    text-align: center;
   }
-
-  &.status-header {
-    color: var(--font-color);
-    font-size: $font-size-sm;
+  tr + tr,
+  tbody tr {
+    border-top: 1px solid var(--border-color);
+  }
+  thead th {
+    height: 32px;
+    font-size: 11px;
     font-weight: 600;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
-
-    .status-cell {
-      font-size: $font-size-xs;
+    color: var(--font-color);
+  }
+  th:first-child {
+    padding-left: $space-16;
+    text-align: left;
+  }
+  @media (max-width: 600px) {
+    th,
+    td {
+      padding: $space-0 $space-2;
+    }
+    thead th {
+      font-size: 10px;
+      letter-spacing: 0;
+    }
+    .cs-pill {
+      padding: $space-2 $space-7;
+    }
+    .cs-pill .cs-dot {
+      display: none;
     }
   }
+  .halted {
+    background: color-mix(in srgb, var(--red) 6%, transparent);
+  }
+}
+.cs-chain {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-10;
+  font-weight: 600;
+  color: var(--sec-font-color);
+}
+.cs-skel {
+  display: inline-block;
+  margin: $space-0;
+}
 
-  .chain-cell {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    white-space: nowrap;
+.cs-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: $space-6 $space-16;
+  padding: $space-10 $space-16;
+  font-size: $font-size-xs;
+  color: var(--font-color);
 
-    .chain-name {
-      color: var(--sec-font-color);
-      font-weight: 600;
-      font-size: $font-size-sm;
+  a {
+    font-weight: 600;
+    color: var(--sec-font-color);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--primary-color);
     }
   }
+}
+.cs-key {
+  display: inline-flex;
+  gap: $space-12;
 
-  .status-cell {
-    display: flex;
-    justify-content: center;
+  span {
+    display: inline-flex;
     align-items: center;
-
-    .status-bubble {
-      min-width: 4.5rem;
-      text-align: center;
-    }
+    gap: $space-6;
   }
 }
 </style>

@@ -33,20 +33,22 @@
         </div>
         <slot name="header" />
       </div>
-      <div v-else-if="navs" class="card-header" :style="{ padding: '0 1rem' }">
+      <div
+        v-else-if="navs"
+        class="card-header"
+        :style="{ padding: '0 1rem 0 4px' }"
+      >
         <div class="nav-header">
-          <div
+          <button
             v-for="(nav, i) in navs"
             :key="i"
-            :class="[
-              'nav-section',
-              'card-header-title',
-              { active: actNav == nav.value },
-            ]"
+            type="button"
+            :class="['nav-section', { active: actNav == nav.value }]"
+            :aria-pressed="String(actNav == nav.value)"
             @click="$emit('update:actNav', nav.value)"
           >
             {{ nav.title }}
-          </div>
+          </button>
         </div>
         <slot name="header" />
       </div>
@@ -164,15 +166,34 @@ export default {
       }
     }
     .nav-section {
-      cursor: pointer;
+      flex: none;
+      min-height: 52px;
+      padding: $space-0 $space-12;
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: none;
+      font-family: inherit;
+      font-size: $font-size-sm;
       color: var(--font-color);
-      border-bottom: 1px solid transparent;
-      margin-right: $space-16;
-      padding: $space-16 0.1rem;
+      cursor: pointer;
+
+      @include lg {
+        font-size: $font-size-mobile;
+      }
+
+      &:hover {
+        color: var(--sec-font-color);
+      }
 
       &.active {
+        border-bottom-color: var(--primary-color);
+        font-weight: 600;
         color: var(--sec-font-color);
-        border-bottom: 2px solid var(--sec-font-color);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: -2px;
       }
     }
 
