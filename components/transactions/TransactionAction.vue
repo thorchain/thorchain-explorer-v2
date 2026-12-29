@@ -60,10 +60,7 @@
       </template>
 
       <template v-if="hasResult">
-        <stream-icon
-          v-if="what.pending || what.note === 'target'"
-          class="action-type"
-        />
+        <stream-icon v-if="what.pending || what.note" class="action-type" />
         <right-arrow
           v-else-if="what.from.length || what.source"
           class="action-type"

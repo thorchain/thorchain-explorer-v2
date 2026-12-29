@@ -57,9 +57,8 @@ export default {
     fullName() {
       // token factory denoms and unknown assets have no chain to show
       if (!this.parsed || this.parsed.id) return this.ticker
-      return this.showAsset(
-        assetFromString(this.asset) ? this.asset : this.asset.toUpperCase()
-      )
+      // contracts give denoms in lower case
+      return this.showAsset(this.asset.toUpperCase())
     },
     tooltip() {
       const full = `${this.decimalFormat(this.value)} ${this.fullName}`

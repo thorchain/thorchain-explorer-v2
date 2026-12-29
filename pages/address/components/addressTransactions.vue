@@ -26,28 +26,29 @@
             </th>
             <td class="c-type">
               <transaction-status
-                :row="row.action"
+                v-for="step in stepTypes(row.steps)"
+                :key="step.type"
+                :row="step.action"
                 :hovered-type="hoveredType"
+                class="type"
                 @setHoveredType="hoveredType = $event"
                 @removeHoveredType="hoveredType = ''"
               />
             </td>
             <td class="c-what">
-              <transaction-action
-                :row="row.action"
-                :view="row"
+              <action-steps
+                :steps="row.steps"
+                :expanded="!!expanded[row.key]"
                 :hide-recipient="true"
                 :wrap="true"
+                @toggle="$set(expanded, row.key, !expanded[row.key])"
               />
-              <div v-if="row.reason" v-tooltip="row.reason" class="why">
-                {{ row.reason }}
-              </div>
             </td>
             <td class="c-with">
               <span v-if="isScam(row)" class="badge refund">Scam</span>
               <span
                 v-for="side in sides(row)"
-                :key="side.direction"
+                :key="side.direction + side.address"
                 class="with"
               >
                 <span
@@ -92,15 +93,20 @@
 import moment from 'moment'
 import AddressIcon from './addressIcon.vue'
 import Hash from '~/components/transactions/Hash.vue'
-import TransactionAction from '~/components/transactions/TransactionAction.vue'
+import ActionSteps from '~/components/transactions/ActionSteps.vue'
 import TransactionStatus from '~/components/transactions/TransactionStatus.vue'
 import { isScamAddress } from '~/const/scam-addresses'
 import addressMap from '~/utils/address'
-import { poisonedTxs, transactionRows } from '~/utils/addressOverview'
+import {
+  poisonedTxs,
+  stepTypes,
+  transactionRows,
+  visibleSteps,
+} from '~/utils/addressOverview'
 
 export default {
   name: 'AddressTransactions',
-  components: { AddressIcon, Hash, TransactionAction, TransactionStatus },
+  components: { ActionSteps, AddressIcon, Hash, TransactionStatus },
   props: {
     actions: { type: Array, default: () => [] },
     owner: { type: String, required: true },
@@ -108,7 +114,7 @@ export default {
     failed: { type: Boolean, default: false },
   },
   data() {
-    return { hoveredType: '' }
+    return { hoveredType: '', expanded: {} }
   },
   computed: {
     rows() {
@@ -119,17 +125,22 @@ export default {
     },
   },
   methods: {
+    stepTypes,
     isScam(row) {
       return (
         this.poisoned.has(row.hash) ||
-        isScamAddress(row.other ?? '') ||
-        isScamAddress(row.recipient ?? '')
+        this.sides(row, row.steps).some((s) => isScamAddress(s.address ?? ''))
       )
     },
-    sides({ direction, other, recipient }) {
-      const sides = [{ direction, address: other }]
-      if (recipient) sides.push({ direction: 'OUT', address: recipient })
-      return sides
+    sides(row, steps = visibleSteps(row.steps, this.expanded[row.key])) {
+      const sides = new Map()
+      for (const { direction, other, recipient } of steps) {
+        sides.set(direction + other, { direction, address: other })
+        if (recipient) {
+          sides.set('OUT' + recipient, { direction: 'OUT', address: recipient })
+        }
+      }
+      return [...sides.values()]
     },
     name(address) {
       return addressMap[address] || this.addressFormatV2(address)
@@ -160,15 +171,6 @@ tbody td {
 .word {
   color: var(--font-color);
 }
-.why {
-  max-width: 420px;
-  margin-top: $space-4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: $font-size-xs;
-  color: var(--font-color);
-}
-
 .badge,
 .dir {
   --hue: var(--text-faint-color);
@@ -195,6 +197,9 @@ tbody td {
 }
 .with + .with {
   margin-top: $space-6;
+}
+.type + .type {
+  margin-top: $space-4;
 }
 .dir {
   justify-content: center;

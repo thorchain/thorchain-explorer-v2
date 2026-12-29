@@ -21,11 +21,11 @@
     >
       <label v-if="names.length > 1" class="pick">
         THORName
-        <select v-model="selected">
-          <option v-for="name in names" :key="name" :value="name">
-            {{ name }}
-          </option>
-        </select>
+        <Select
+          v-model="selected"
+          :options="names.map((name) => ({ value: name, label: name }))"
+          label="THORName"
+        />
       </label>
       <p v-if="failed" class="message">Couldn't load {{ selected }}.</p>
       <p v-else-if="!details" class="message">Loading…</p>
@@ -190,17 +190,6 @@ export default {
   justify-content: space-between;
   gap: $space-12;
   margin-bottom: $space-12;
-
-  select {
-    min-height: 32px;
-    min-width: 0;
-    padding: 0 $space-8;
-    border: 1px solid var(--border-color);
-    border-radius: $radius-md;
-    background: var(--bgl-color);
-    color: var(--sec-font-color);
-    font: inherit;
-  }
 }
 .message {
   margin: 0;

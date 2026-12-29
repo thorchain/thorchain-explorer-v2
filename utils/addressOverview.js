@@ -228,6 +228,11 @@ export function actionType(action) {
   return { add: 'addLiquidity', withdraw: 'withdraw' }[txType] ?? 'swap'
 }
 
+/** A limit order is cancelled by changing its target to 0. */
+export const isLimitCancel = (action) =>
+  action?.type === 'limitSwapMod' &&
+  Number(action.metadata?.limitSwapMod?.modifiedTargetAmount) === 0
+
 /** The group a type belongs to; each one has its own colour. */
 export const actionKind = (type) =>
   Object.keys(KINDS).find((k) => KINDS[k].includes(type)) ?? 'other'
@@ -265,6 +270,19 @@ function amounts(action, type, owner) {
         ? { from, to: mergeCoins(paid) }
         : { from, to: target ? [target] : [], note: 'target' }
     }
+    case 'limitSwapMod': {
+      const mod = action.metadata?.limitSwapMod
+      if (!mod) return null
+      const cancelled = isLimitCancel(action)
+      const amount = cancelled ? mod.targetAmount : mod.modifiedTargetAmount
+      return {
+        from,
+        to: [{ asset: mod.targetAsset, amount: Number(amount) }],
+        note: cancelled ? 'cancelled' : 'new target',
+      }
+    }
+    case 'reserve':
+      return { from, to: [], target: { text: 'Reserve' } }
     case 'switch':
     case 'trade':
     case 'secure':
@@ -378,10 +396,39 @@ function counterparty(action, owner) {
   }
 }
 
+// Actions THORChain makes by itself all carry this hash
+const isInternal = (hash) => !hash || /^0+$/.test(hash)
+
 /**
- * Rows of the address page's transactions table. A refund whose swap is in the
- * same list becomes part of that swap's row; one whose swap is on another page
- * keeps its own.
+ * Limit orders with their fill in place of the order. Midgard lists both, and
+ * only the fill always says what was paid out.
+ */
+function withFills(actions) {
+  const fills = new Map()
+  for (const a of actions) {
+    if (a.type === 'swap' && !fills.has(txId(a))) fills.set(txId(a), a)
+  }
+  const orders = new Set(
+    actions
+      .filter((a) => a.type === 'limitSwap' && fills.has(txId(a)))
+      .map(txId)
+  )
+  return actions
+    .filter((a) => !(orders.has(txId(a)) && a === fills.get(txId(a))))
+    .map((a) =>
+      a.type === 'limitSwap' && orders.has(txId(a))
+        ? { order: a, action: fills.get(txId(a)) }
+        : { action: a }
+    )
+}
+
+/**
+ * Rows of the address page's transactions table, one per transaction where
+ * Midgard lists several actions of it:
+ * - a refund becomes part of its swap's row
+ * - a limit order and its fill are one row
+ * - other actions of it, like several contract calls, are `steps` of one row
+ * What is on another page of the list keeps its own row.
  */
 export function transactionRows(actions, owner) {
   const list = actions ?? []
@@ -389,20 +436,20 @@ export function transactionRows(actions, owner) {
   const partOfSwap = (a) => a.type === 'refund' && swaps.has(txId(a))
   const refunds = new Map(list.filter(partOfSwap).map((a) => [txId(a), a]))
 
-  return list
-    .filter((a) => !partOfSwap(a))
-    .map((action, i) => {
+  const rows = withFills(list.filter((a) => !partOfSwap(a))).map(
+    ({ action, order }, i) => {
       const hash = txId(action)
       const { type, what, refund } = actionView(action, owner)
       const refundAction = isSwap(action) ? refunds.get(hash) : undefined
       const reason = refundAction?.metadata?.refund?.reason
+      const { height, date } = order ?? action
       return {
-        key: `${hash}-${action.height}-${i}`,
-        action,
+        key: `${hash}-${height}-${i}`,
+        action: order ? { ...action, type: order.type } : action,
         hash,
-        height: Number(action.height),
-        date: Number(action.date) / 1e6,
-        type,
+        height: Number(height),
+        date: Number(date) / 1e6,
+        type: order ? order.type : type,
         what,
         reason:
           type === 'refund' ? (action.metadata?.refund?.reason ?? '') : '',
@@ -418,8 +465,39 @@ export function transactionRows(actions, owner) {
             : null,
         ...counterparty(action, owner),
       }
-    })
+    }
+  )
+  return groupSteps(rows)
 }
+
+function groupSteps(rows) {
+  const byTx = new Map()
+  for (const row of rows) {
+    const id = isInternal(row.hash) ? row.key : row.hash
+    if (byTx.has(id)) byTx.get(id).push(row)
+    else byTx.set(id, [row])
+  }
+  // What moved coins says more than a call that only changed a setting. A
+  // payment to the reserve is a side effect, and its sender is a contract.
+  const rank = ({ type, what }) => {
+    if (type === 'reserve') return 2
+    return what?.from.length || what?.to.length ? 0 : 1
+  }
+  return [...byTx.values()].map((group) => {
+    const steps = [...group].sort((a, b) => rank(a) - rank(b))
+    return { ...steps[0], steps }
+  })
+}
+
+const MAX_STEPS = 3
+
+/** A transaction with many steps starts with the first few. */
+export const visibleSteps = (steps, expanded) =>
+  expanded ? steps : steps.slice(0, MAX_STEPS)
+
+/** One step per type, for the badges of a transaction. */
+export const stepTypes = (steps) =>
+  steps.filter((s, i) => steps.findIndex((o) => o.type === s.type) === i)
 
 /**
  * Hashes of incoming transfers from an address made to look like one `owner`
