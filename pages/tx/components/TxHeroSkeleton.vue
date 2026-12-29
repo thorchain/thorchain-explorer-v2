@@ -1,10 +1,7 @@
 <template>
   <div class="tx-detail-page">
     <div class="tx-detail-back">
-      <nuxt-link to="/txs" class="tx-back-link">
-        <ArrowIcon class="tx-back-icon" />
-        All Transactions
-      </nuxt-link>
+      <tx-back-link />
     </div>
 
     <div class="tx-detail-meta">
@@ -173,7 +170,7 @@
 </template>
 
 <script>
-import ArrowIcon from '~/assets/images/arrow.svg?inline'
+import TxBackLink from './TxBackLink.vue'
 
 // Structural placeholder for the hero transaction-detail layout — mirrors
 // the shipped hero's own DOM shape (tx-swap-head/tx-metric-strip/
@@ -184,7 +181,7 @@ import ArrowIcon from '~/assets/images/arrow.svg?inline'
 // bond etc. — it approximates the swap layout since that's the most common
 // case, rather than serving a page's worth of an old-UI-only spinner.
 export default {
-  components: { ArrowIcon },
+  components: { TxBackLink },
   data() {
     return {
       detailRowWidths: [

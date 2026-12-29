@@ -136,6 +136,7 @@ export default {
     '@/plugins/vgt',
     '@/api/index.js',
     '@/plugins/router-guard.js',
+    '@/plugins/tx-origin.js',
   ],
 
   // Auto import components: https://go.nuxtjs.dev/config-components

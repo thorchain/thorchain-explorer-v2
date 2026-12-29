@@ -62,19 +62,22 @@
       />
     </template>
     <TxHeroSkeleton v-else-if="isLoading && !isError" />
-    <div v-else class="tx-header">
-      <div class="item tx-id">
-        <span class="mono">
-          {{ $route.params.txhash }}
-        </span>
+    <template v-else>
+      <div class="tx-back"><tx-back-link /></div>
+      <div class="tx-header">
+        <div class="item tx-id">
+          <span class="mono">
+            {{ $route.params.txhash }}
+          </span>
+        </div>
+        <div class="item">
+          <Copy :str-copy="$route.params.txhash" />
+        </div>
+        <div id="qrcode" class="item">
+          <qr-btn :qrcode="$route.params.txhash"></qr-btn>
+        </div>
       </div>
-      <div class="item">
-        <Copy :str-copy="$route.params.txhash" />
-      </div>
-      <div id="qrcode" class="item">
-        <qr-btn :qrcode="$route.params.txhash"></qr-btn>
-      </div>
-    </div>
+    </template>
     <template v-if="!isError && !isLoading && pools && !hasNewHeroUi">
       <template v-if="cards && cards.length > 0">
         <tx-card v-for="(c, i) in visibleCards" :key="i" :tx-data="c.details">
@@ -185,6 +188,7 @@ import MultiOutboundHero from './components/hero/MultiOutboundHero.vue'
 import StreamingSwapHero from './components/hero/StreamingSwapHero.vue'
 import PendingSwapHero from './components/hero/PendingSwapHero.vue'
 import SwapHero from './components/hero/SwapHero.vue'
+import TxBackLink from './components/TxBackLink.vue'
 import TxHeroSkeleton from './components/TxHeroSkeleton.vue'
 import DisconnectIcon from '~/assets/images/disconnect.svg?inline'
 import { isVoteWithdrawal } from '~/utils/mimir'
@@ -223,6 +227,7 @@ export default {
     StreamingSwapHero,
     PendingSwapHero,
     SwapHero,
+    TxBackLink,
     TxHeroSkeleton,
   },
   data() {
@@ -6347,6 +6352,17 @@ export default {
 // out of this file's own template. What's left below is only what the
 // remaining template above actually renders: the plain tx-header fallback
 // shown before any hero/legacy-card data has loaded.
+// in line with the hash and card of this view
+.tx-back {
+  max-width: 680px;
+  margin: $space-0 $space-10;
+
+  @include lg {
+    margin: $space-0 auto;
+    width: 100%;
+  }
+}
+
 .tx-header {
   display: flex;
   max-width: 680px;
