@@ -129,12 +129,12 @@
       </label>
       <label class="mv-sort">
         <span>Sort:</span>
-        <select v-model="sortBy" aria-label="Sort votes">
-          <option value="latest">latest vote</option>
-          <option value="threshold">closest to threshold</option>
-          <option value="votes">most votes</option>
-          <option value="name">key name</option>
-        </select>
+        <Select
+          v-model="sortBy"
+          :options="sortOptions"
+          label="Sort votes"
+          bare
+        />
       </label>
     </div>
 
@@ -540,6 +540,12 @@ export default {
       searchQuery: this.$route.query.search || '',
       typeFilter: 'all',
       sortBy: 'latest',
+      sortOptions: [
+        { value: 'latest', label: 'latest vote' },
+        { value: 'threshold', label: 'closest to threshold' },
+        { value: 'votes', label: 'most votes' },
+        { value: 'name', label: 'key name' },
+      ],
       pageCount: 1,
       openKeys: {},
       allVoters: {},
@@ -1483,21 +1489,6 @@ $red: #ff7b7b;
     font: inherit;
   }
 }
-.mv-sort {
-  select {
-    border: 0;
-    outline: 0;
-    background: transparent;
-    color: var(--sec-font-color);
-    font: inherit;
-    cursor: pointer;
-
-    option {
-      background: var(--card-bg-color);
-    }
-  }
-}
-
 /* Table */
 .mv-table {
   background: var(--card-bg-color);

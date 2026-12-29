@@ -847,11 +847,7 @@
           </label>
           <label v-if="!byMonth" class="bp-sort">
             <span class="dim">Sort:</span>
-            <select v-model="sort">
-              <option v-for="o in sortOptions" :key="o.value" :value="o.value">
-                {{ o.label }}
-              </option>
-            </select>
+            <Select v-model="sort" :options="sortOptions" label="Sort" bare />
           </label>
           <button
             class="bp-btn"
@@ -2487,6 +2483,11 @@ $refund: #e0559a;
   margin: $space-0 $space-8;
   overflow: hidden;
 
+  // with few churns the open sort list is taller than the card
+  &:has(.select__panel) {
+    overflow: visible;
+  }
+
   &__head {
     display: flex;
     flex-wrap: wrap;
@@ -3240,17 +3241,6 @@ $refund: #e0559a;
   border-radius: $radius-md;
   padding: $space-8 $space-12;
   font-size: 0.85rem;
-  select {
-    background: transparent;
-    border: none;
-    outline: none;
-    color: var(--sec-font-color);
-    font-weight: 600;
-    cursor: pointer;
-    option {
-      background: var(--card-bg-color);
-    }
-  }
 }
 .pending-row td {
   background: color-mix(in srgb, var(--warning-color) 5%, transparent);
@@ -3336,7 +3326,7 @@ $refund: #e0559a;
         overflow: hidden;
         clip-path: inset(50%);
       }
-      select {
+      .select {
         flex: 1;
         min-width: 0;
       }
