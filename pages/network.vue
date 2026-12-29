@@ -1,7 +1,6 @@
 <template>
   <Page>
-    <!-- the overview page has its own title row -->
-    <Header v-if="route && route.link !== '/network'" :title="route.text" />
+    <Header v-if="route && !route.ownTitle" :title="route.text" />
     <div>
       <nuxt-child />
     </div>
@@ -12,10 +11,12 @@
 export default {
   data() {
     return {
+      // ownTitle: the page draws its own title row
       routes: [
         {
           text: 'Network',
           link: '/network',
+          ownTitle: true,
         },
         {
           text: 'Network Settings',
@@ -26,12 +27,14 @@ export default {
           link: '/network/votes',
         },
         {
-          text: 'Churn & Pool countdown',
-          link: '/network/churn',
-        },
-        {
           text: 'Pendulum',
           link: '/network/pendulum',
+          ownTitle: true,
+        },
+        {
+          text: 'Earnings',
+          link: '/network/earnings',
+          ownTitle: true,
         },
         {
           name: 'Outbound Fees',

@@ -91,6 +91,30 @@ export default {
         {
           path: '/assets',
           redirect: '/thorfi/synths',
+        },
+        {
+          path: '/charts/earnings',
+          redirect: '/network/earnings',
+        },
+        {
+          path: '/network/churn',
+          redirect: '/network#churn',
+        },
+        {
+          path: '/pools/main',
+          redirect: '/pools',
+        },
+        {
+          path: '/thorfi/trades',
+          redirect: '/pools?tab=trade',
+        },
+        {
+          path: '/thorfi/secured',
+          redirect: '/pools?tab=secured',
+        },
+        {
+          path: '/rujira/secured',
+          redirect: '/pools?tab=secured',
         }
       )
     },

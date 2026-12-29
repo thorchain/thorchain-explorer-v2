@@ -20,14 +20,6 @@ export default {
           text: 'Synths',
         },
         {
-          name: 'Secured',
-          link: '/thorfi/secured',
-        },
-        {
-          link: '/thorfi/trades',
-          text: 'Trade Assets',
-        },
-        {
           name: 'Denoms',
           link: '/thorfi/denom',
         },

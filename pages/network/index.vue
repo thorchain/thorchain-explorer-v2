@@ -486,7 +486,7 @@
     </section>
 
     <!-- Churn and migration -->
-    <section class="nw-card">
+    <section id="churn" class="nw-card">
       <div class="nw-head nw-head--line">
         <div class="nw-head__group">
           <h2>Churn &amp; vault migration</h2>
@@ -494,7 +494,6 @@
             {{ churnLabel.text }}
           </span>
         </div>
-        <nuxt-link to="/network/churn">Churn details</nuxt-link>
       </div>
       <ol class="nw-steps">
         <li v-for="(s, i) in churnSteps" :key="s.title" :class="s.state">
@@ -1380,8 +1379,8 @@ export default {
     vaultParts() {
       const links = {
         pools: '/pools',
-        trade: '/thorfi/trades',
-        secured: '/rujira/secured',
+        trade: '/pools?tab=trade',
+        secured: '/pools?tab=secured',
       }
       return vaultBreakdown({
         total: vaultAssets(this.thorNetwork)?.value,
@@ -2453,6 +2452,10 @@ a.nw-supply-cell:hover .nw-supply-cell__name {
   }
 }
 
+#churn {
+  // clears the sticky site header when a link scrolls here
+  scroll-margin-top: 80px;
+}
 .nw-churn {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);

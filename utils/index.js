@@ -2435,3 +2435,13 @@ export const blueElectraTheme = {
     },
   },
 }
+
+// "52.17M", "4.47K": two decimals, so figures compared side by side line up
+const compactFormat = new Intl.NumberFormat('en-US', {
+  notation: 'compact',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+export function compactNumber(value) {
+  return compactFormat.format(value).replace('-', '−')
+}

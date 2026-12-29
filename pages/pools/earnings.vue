@@ -151,7 +151,7 @@ export default {
     if (process.env.NETWORK === 'mainnet') {
       return
     }
-    return redirect('/pools/main')
+    return redirect('/pools')
   },
   data() {
     return {

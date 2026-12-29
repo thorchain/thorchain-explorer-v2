@@ -31,12 +31,12 @@ export const stagenetNav = {
           link: '/network/votes',
         },
         {
-          name: 'Churn',
-          link: '/network/churn',
-        },
-        {
           name: 'Pendulum',
           link: '/network/pendulum',
+        },
+        {
+          name: 'Earnings',
+          link: '/network/earnings',
         },
         {
           name: 'Outbound Fees',
@@ -72,7 +72,7 @@ export const stagenetNav = {
       submenu: [
         {
           name: 'Pools',
-          link: '/pools/main',
+          link: '/pools',
         },
         {
           name: 'TVL by Chain',
@@ -98,10 +98,6 @@ export const stagenetNav = {
           name: 'Synths',
           link: '/thorfi/synths',
         },
-        {
-          name: 'Trade Assets',
-          link: '/thorfi/trades',
-        },
       ],
     },
     {
@@ -116,10 +112,6 @@ export const stagenetNav = {
       icon: 'chartSelected',
       link: '/rujira',
       submenu: [
-        {
-          name: 'Secured Assets',
-          link: '/rujira/secured',
-        },
         {
           name: 'Contracts',
           link: '/rujira/contracts',

@@ -279,7 +279,7 @@ export default {
             (+p.earnings * this.runePrice) / 1e8
           this.totalInfo[period].swapCount += +p.swapCount
           this.totalInfo[period].liquidityFees +=
-            +p.totalLiquidityFeesRune / 1e8
+            (+p.totalLiquidityFeesRune * this.runePrice) / 1e8
         })
 
         const ve =
