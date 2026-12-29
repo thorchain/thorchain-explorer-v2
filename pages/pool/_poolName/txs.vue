@@ -27,6 +27,8 @@
 import { assetToTrade } from '~/utils'
 
 export default {
+  // the pool page passes its data to every tab
+  inheritAttrs: false,
   asyncData({ params }) {
     return { poolName: params.poolName }
   },

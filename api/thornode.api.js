@@ -1,4 +1,5 @@
 import endpoints from './endpoints'
+import { withCache } from './midgard.api'
 // axios instance
 import { $axiosInstace } from './index'
 
@@ -122,10 +123,13 @@ export function getMimirVotes() {
   )
 }
 
+// Close to 1 MB for the largest pools, and used by two tabs of the pool page
 export function getLpPositions(poolName) {
-  return $axiosInstace.get(
-    endpoints[process.env.NETWORK].THORNODE_URL +
-    `thorchain/pool/${poolName}/liquidity_providers`
+  return withCache(`lpPositions:${poolName}`, () =>
+    $axiosInstace.get(
+      endpoints[process.env.NETWORK].THORNODE_URL +
+        `thorchain/pool/${poolName}/liquidity_providers`
+    )
   )
 }
 

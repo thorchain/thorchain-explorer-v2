@@ -7,7 +7,7 @@ import { withActionTypes } from '~/utils/actionTypes'
 
 const _cache = {}
 
-function withCache(key, fn, ttl = 60_000) {
+export function withCache(key, fn, ttl = 60_000) {
   const entry = _cache[key]
   const now = Date.now()
 
@@ -86,8 +86,8 @@ export function getPools(period) {
   )
 }
 
-export function getPoolStats(poolName) {
-  return $axiosInstace.get(`pool/${poolName}/stats?period=all`)
+export function getPoolStats(poolName, period = 'all') {
+  return $axiosInstace.get(`pool/${poolName}/stats?period=${period}`)
 }
 
 export function getPoolDepth(
