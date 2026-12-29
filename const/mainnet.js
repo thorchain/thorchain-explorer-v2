@@ -23,7 +23,7 @@ export const mainnetNav = {
           link: '/network',
         },
         {
-          name: 'Constants',
+          name: 'Network Settings',
           link: '/network/settings',
         },
         {
