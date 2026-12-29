@@ -1,5 +1,8 @@
 <template>
-  <div :class="['form-group', { 'chip-mode': chip }]">
+  <div
+    :class="['form-group', { 'chip-mode': chip }]"
+    @keydown.esc="closeOnEscape"
+  >
     <label v-if="!chip">{{ label }}</label>
     <div ref="dropdownButton" class="custom-dropdown">
       <div
@@ -13,9 +16,11 @@
         @keydown.space.prevent="toggleDropdown"
       >
         <div class="selected-options">
-          <span v-if="chip && selectedOptions.length === 0" class="chip-label">{{
-            label
-          }}</span>
+          <span
+            v-if="chip && selectedOptions.length === 0"
+            class="chip-label"
+            >{{ label }}</span
+          >
           <span v-if="selectedOptions.length <= 3">
             <span
               v-for="option in selectedOptions"
@@ -113,6 +118,13 @@ export default {
         this.isOpen = false
       }
     },
+    closeOnEscape(event) {
+      if (!this.isOpen) return
+      // only this list, not the dialog around it
+      event.stopPropagation()
+      this.isOpen = false
+      this.$refs.dropdownButton.firstElementChild.focus()
+    },
     toggleDropdown() {
       this.isOpen = !this.isOpen
       if (this.isOpen) {
@@ -188,8 +200,7 @@ export default {
     height: 0.5rem;
   }
   .dropdown-option.selected {
-    border-radius: $radius-s;
-    color: var(--primary-color);
+    font-weight: 600;
   }
   label {
     display: block;
@@ -228,36 +239,44 @@ export default {
   }
 
   .dropdown-options {
-    background-color: var(--bg-color);
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+    // looks the same as the list in Select.vue
+    border: 1px solid var(--border-color);
+    background-color: var(--card-bg-color);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     z-index: 1000;
-    border-radius: $radius-md;
-    margin-top: $space-8;
-    padding: $space-8 $space-0;
+    border-radius: $radius-lg;
+    margin-top: $space-6;
+    padding: $space-6;
     box-sizing: border-box;
-    max-height: 200px;
+    max-height: 280px;
     min-width: 160px;
     overflow: auto;
   }
   .dropdown-option {
     position: relative;
-    padding: $space-12 34px;
-    font-size: $font-size-desktop;
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: $space-0 34px $space-0 $space-10;
+    border-radius: $radius-md;
+    font-size: $font-size-sm;
     color: var(--sec-font-color);
     cursor: pointer;
-    transition: background-color 0.3s ease;
 
-    &:hover {
+    &:hover,
+    &:focus-visible {
+      outline: none;
       background-color: var(--active-bg-color);
-      border-radius: $radius-s;
-      color: var(--primary-color);
+    }
+    @media (max-width: 640px) {
+      min-height: 44px;
     }
 
     .checkmark {
       width: 0.8rem;
       height: 0.8rem;
       position: absolute;
-      left: 12px;
+      right: 10px;
       top: calc(50% - 0.4rem);
       fill: var(--primary-color);
       border: none;

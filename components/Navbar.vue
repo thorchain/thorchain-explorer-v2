@@ -100,7 +100,11 @@
             :class="{ rotated: isDropdownOpen }"
           ></span>
         </div>
-        <div class="dropdown-menu" :class="{ open: isDropdownOpen }">
+        <div
+          class="dropdown-menu"
+          :class="{ open: isDropdownOpen }"
+          @click.stop
+        >
           <div id="theme-wrapper" class="dropdown-item">
             <div class="settings-container">
               <div

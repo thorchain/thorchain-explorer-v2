@@ -58,58 +58,93 @@
           @expand-search="handleExpandSearch"
         />
       </div>
-      <div v-show="innerWidth >= 990" id="theme-wrapper">
-        <div
-          ref="themeContainer"
-          class="theme-container"
-          @click="toggleSettings"
-        >
-          <MoonIcon v-if="theme === 'dark'" class="menu-icon" />
-          <SunIcon v-else-if="theme === 'light'" class="menu-icon" />
-          <BlueElectra v-else-if="theme === 'BlueElectra'" class="menu-icon" />
+      <div
+        v-show="innerWidth >= 990"
+        ref="settings"
+        class="settings"
+        @keydown.esc="closeMenu(true)"
+        @focusout="onFocusOut"
+      >
+        <div class="settings__item">
+          <button
+            ref="themeButton"
+            type="button"
+            class="settings__button"
+            aria-label="Theme"
+            aria-controls="theme-menu"
+            :aria-expanded="String(openMenu === 'theme')"
+            @click="toggleMenu('theme')"
+          >
+            <component :is="currentTheme.icon" class="menu-icon" />
+          </button>
+          <transition name="fade">
+            <div
+              v-if="openMenu === 'theme'"
+              id="theme-menu"
+              class="settings__menu"
+              role="group"
+              aria-label="Theme"
+            >
+              <button
+                v-for="t in themes"
+                :key="t.value"
+                type="button"
+                class="settings__option"
+                :aria-pressed="String(theme === t.value)"
+                @click="setTheme(t.value)"
+              >
+                <component :is="t.icon" class="theme-icon" />
+                {{ t.label }}
+                <CheckIcon v-if="theme === t.value" class="settings__check" />
+              </button>
+            </div>
+          </transition>
         </div>
-        <transition name="fade">
-          <div v-show="showSettings" ref="themeDialog" class="theme-dialog">
-            <a :class="{ active: theme === 'dark' }" @click="setTheme('dark')">
-              <MoonIcon class="theme-icon" /> Dark
-            </a>
-            <a
-              :class="{ active: theme === 'light' }"
-              @click="setTheme('light')"
+        <div class="settings__item">
+          <button
+            ref="networkButton"
+            type="button"
+            class="settings__button"
+            aria-label="Network"
+            aria-controls="network-menu"
+            :aria-expanded="String(openMenu === 'network')"
+            @click="toggleMenu('network')"
+          >
+            <SettingsIcon class="menu-icon" />
+          </button>
+          <transition name="fade">
+            <div
+              v-if="openMenu === 'network'"
+              id="network-menu"
+              class="settings__menu"
+              role="group"
+              aria-label="Network"
             >
-              <SunIcon class="theme-icon" /> Light
-            </a>
-            <a
-              :class="{ active: theme === 'BlueElectra' }"
-              @click="setTheme('BlueElectra')"
-            >
-              <BlueElectra class="theme-icon" /> BlueElectra
-            </a>
-          </div>
-        </transition>
-      </div>
-      <div v-show="innerWidth >= 990" id="network-wrapper">
-        <div ref="network" class="network-container" @click="toggleDialog">
-          <SettingsIcon class="menu-icon" />
+              <template v-for="n in networks">
+                <button
+                  v-if="n.value === networkEnv"
+                  :key="n.value"
+                  type="button"
+                  class="settings__option"
+                  aria-current="true"
+                  @click="closeMenu(true)"
+                >
+                  {{ n.label }}
+                  <CheckIcon class="settings__check" />
+                </button>
+                <a
+                  v-else
+                  :key="n.value"
+                  class="settings__option"
+                  :href="n.link"
+                  @click="closeMenu()"
+                >
+                  {{ n.label }}
+                </a>
+              </template>
+            </div>
+          </transition>
         </div>
-        <transition name="fade">
-          <div v-show="showDialog" ref="netDialog" class="network-dialog">
-            <a
-              :class="{ active: networkEnv === 'mainnet' }"
-              :disabled="networkEnv === 'mainnet'"
-              :href="gotoInstance('mainnet', networkEnv === 'mainnet')"
-            >
-              Mainnet
-            </a>
-            <a
-              :class="{ active: networkEnv === 'stagenet' }"
-              :disabled="networkEnv === 'stagenet'"
-              :href="gotoInstance('stagenet', networkEnv === 'stagenet')"
-            >
-              Stagenet
-            </a>
-          </div>
-        </transition>
       </div>
     </div>
   </div>
@@ -119,14 +154,26 @@
 import { mapGetters } from 'vuex'
 import MoonIcon from '~/assets/images/moon-icon.svg?inline'
 import SunIcon from '~/assets/images/sun-icon.svg?inline'
+import CheckIcon from '~/assets/images/check.svg?inline'
 import SettingsIcon from '~/assets/images/settings.svg?inline'
 import links from '~/const/links'
 import BlueElectra from '~/assets/images/blueelectra.svg?inline'
 import SearchComponent from '~/components/SearchComponent.vue'
 
+const THEMES = [
+  { value: 'dark', label: 'Dark', icon: 'MoonIcon' },
+  { value: 'light', label: 'Light', icon: 'SunIcon' },
+  { value: 'BlueElectra', label: 'BlueElectra', icon: 'BlueElectra' },
+]
+const NETWORKS = [
+  { value: 'mainnet', label: 'Mainnet', link: links.mainnet },
+  { value: 'stagenet', label: 'Stagenet', link: links.stagenet },
+]
+
 export default {
   name: 'SearchBar',
   components: {
+    CheckIcon,
     SunIcon,
     MoonIcon,
     SettingsIcon,
@@ -136,8 +183,10 @@ export default {
   data() {
     return {
       isSearch: false,
-      showDialog: false,
-      showSettings: false,
+      // 'theme', 'network' or null: opening one closes the other
+      openMenu: null,
+      themes: THEMES,
+      networks: NETWORKS,
       innerWidth: window.innerWidth,
       isScrolled: false,
     }
@@ -154,6 +203,9 @@ export default {
     }),
     isOverviewPage() {
       return this.$route.path === '/dashboard'
+    },
+    currentTheme() {
+      return THEMES.find((t) => t.value === this.theme) ?? THEMES[0]
     },
     networkEnv() {
       return process.env.NETWORK
@@ -177,25 +229,24 @@ export default {
       this.animate('header-info-3', 'animate')
     },
     innerWidth(newWidth) {
-      if (newWidth < 900) {
-        this.showDialog = false
-        this.showSettings = false
-      }
+      if (newWidth < 990) this.closeMenu()
+    },
+    $route() {
+      this.closeMenu()
     },
   },
   mounted() {
     if (this.isOverviewPage) {
       window.addEventListener('scroll', this.handleScroll)
     }
-    this.createListener('network', 'netDialog', { topM: 35 })
-    this.createListener('themeContainer', 'themeDialog', {
-      topM: 35,
-    })
+    // capture: also hears clicks that the page stops from bubbling
+    document.addEventListener('click', this.onDocumentClick, true)
     this.$nextTick(() => {
       window.addEventListener('resize', this.onResize)
     })
   },
   beforeDestroy() {
+    document.removeEventListener('click', this.onDocumentClick, true)
     window.removeEventListener('resize', this.onResize)
     if (this.isOverviewPage) {
       window.removeEventListener('scroll', this.handleScroll)
@@ -230,29 +281,25 @@ export default {
       } else {
         this.$store.commit('setTheme', theme === 'dark')
       }
+      this.closeMenu(true)
     },
-    toggleDialog() {
-      this.showDialog = !this.showDialog
+    toggleMenu(name) {
+      this.openMenu = this.openMenu === name ? null : name
     },
-    toggleSettings() {
-      this.showSettings = !this.showSettings
+    closeMenu(refocus = false) {
+      if (!this.openMenu) return
+      if (refocus) this.$refs[`${this.openMenu}Button`].focus()
+      this.openMenu = null
     },
-    gotoInstance(instance, disabled) {
-      if (disabled) return
-      return links[instance]
+    onDocumentClick(event) {
+      if (!this.$refs.settings.contains(event.target)) this.closeMenu()
     },
-    followContainer(parentContainer, childContainer, { leftM, topM }) {
-      if (this.$refs[parentContainer]) {
-        const rect = this.$refs[parentContainer].getBoundingClientRect()
-        this.$refs[childContainer].style.right = `0px`
-        this.$refs[childContainer].style.top = `${rect.top + topM}px`
+    // Tabbing out of the menus closes them. Without a new target, focus went
+    // nowhere, as on a click; that is handled above.
+    onFocusOut({ relatedTarget }) {
+      if (relatedTarget && !this.$refs.settings.contains(relatedTarget)) {
+        this.closeMenu()
       }
-    },
-    createListener(parentContainer, childContainer, styles) {
-      window.addEventListener('resize', () => {
-        this.followContainer(parentContainer, childContainer, styles)
-      })
-      this.followContainer(parentContainer, childContainer, styles)
     },
   },
 }
@@ -450,39 +497,6 @@ export default {
     justify-content: end;
     gap: 0 8px;
     flex: 1;
-
-    #network-wrapper,
-    #theme-wrapper {
-      position: relative;
-
-      .network-container,
-      .theme-container {
-        width: 38px;
-        height: 38px;
-
-        border-radius: $radius-lg;
-        background-color: var(--card-bg-color);
-        border: 1px solid var(--border-color);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        transition: background-color 0.3s ease;
-
-        .menu-icon {
-          width: 20px;
-        }
-
-        span {
-          text-align: center;
-          color: var(--primary-color);
-        }
-
-        &:hover {
-          background-color: var(--darker-bg);
-        }
-      }
-    }
   }
   .search-wrapper {
     display: flex;
@@ -500,50 +514,87 @@ export default {
   }
 }
 
-.network-dialog,
-.theme-dialog {
-  position: absolute;
-  z-index: 1000;
+.settings {
   display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border-color);
-  border-radius: $radius-lg;
-  width: 155px;
-  background: var(--card-bg-color);
+  gap: $space-8;
 
-  a {
-    cursor: pointer;
-    background: var(--card-bg-color);
-    color: var(--font-color);
-    border: none;
-    padding: $space-8 $space-16;
-    text-decoration: none;
-    text-align: center;
+  &__item {
+    position: relative;
+  }
+  &__button {
     display: flex;
     align-items: center;
-    gap: 10px;
-    transition: background-color 0.3s ease;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--border-color);
+    border-radius: $radius-lg;
+    background-color: var(--card-bg-color);
+    color: var(--sec-font-color);
+    cursor: pointer;
 
-    &:first-of-type {
-      border-radius: $radius-lg $radius-lg 0 0;
+    .menu-icon {
+      width: 20px;
     }
-
-    &:last-of-type {
-      border-radius: 0 0 $radius-lg $radius-lg;
+    &:hover {
+      background-color: var(--darker-bg);
     }
+    &[aria-expanded='true'] {
+      border-color: var(--text-faint-color);
+    }
+  }
+  &__button:focus-visible,
+  &__option:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+  // looks the same as the list in Select.vue
+  &__menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 1000;
+    width: 170px;
+    padding: $space-6;
+    border: 1px solid var(--border-color);
+    border-radius: $radius-lg;
+    background: var(--card-bg-color);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+  &__option {
+    display: flex;
+    align-items: center;
+    gap: $space-10;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 36px;
+    margin: 0;
+    padding: $space-0 $space-10;
+    border: none;
+    border-radius: $radius-md;
+    background: none;
+    color: var(--sec-font-color);
+    font: inherit;
+    font-size: $font-size-sm;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
 
     &:hover {
-      background: var(--darker-bg);
-      color: var(--primary-color);
+      background: var(--active-bg-color);
     }
-
-    &.active {
-      color: var(--primary-color);
-
-      &:hover {
-        background-color: var(--card-bg-color);
-      }
+    &[aria-pressed='true'],
+    &[aria-current='true'] {
+      font-weight: 600;
     }
+  }
+  &__check {
+    width: 0.8rem;
+    height: 0.8rem;
+    margin-left: auto;
+    fill: var(--primary-color);
   }
 }
 

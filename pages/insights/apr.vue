@@ -3,19 +3,11 @@
     <div class="pool-nav-wrapper">
       <div>
         <span>Pool:</span>
-        <Select :options="poolOptions" :option.sync="poolOption" name="pool">
-          <template>
-            <span class="overflow-label">{{ poolOption.label }}</span>
-          </template>
-        </Select>
+        <Select v-model="pool" :options="poolOptions" label="Pool" />
       </div>
       <div>
         <span>Period:</span>
-        <Select
-          :options="periodOptions"
-          :option.sync="periodOption"
-          name="period"
-        />
+        <Select v-model="period" :options="periodOptions" label="Period" />
       </div>
     </div>
     <div class="chart-wrapper">
@@ -61,10 +53,7 @@ export default {
   },
   data() {
     return {
-      periodOption: {
-        label: '30 days',
-        value: 30,
-      },
+      period: 30,
       periodOptions: [
         {
           label: '30 days',
@@ -83,22 +72,15 @@ export default {
           value: 180,
         },
       ],
-      poolOption: {
-        label: 'BTC.BTC',
-        value: 'BTC.BTC',
-      },
+      pool: 'BTC.BTC',
       poolOptions: [],
       aprChart: undefined,
       aprLoading: true,
     }
   },
   watch: {
-    poolOption(val) {
-      this.calPoolAPR()
-    },
-    periodOption(val) {
-      this.calPoolAPR()
-    },
+    pool: 'calPoolAPR',
+    period: 'calPoolAPR',
   },
   mounted() {
     this.$api.getPools().then(({ data }) => {
@@ -109,7 +91,8 @@ export default {
           }
           return {
             value: p.asset,
-            label: p.asset,
+            label: this.showAsset(p.asset),
+            asset: p.asset,
           }
         })
       )
@@ -120,12 +103,10 @@ export default {
   methods: {
     calPoolAPR() {
       this.aprLoading = true
-      this.getDepth(this.poolOption.value, this.periodOption.value).then(
-        (result) => {
-          this.aprLoading = false
-          this.aprFormat(result)
-        }
-      )
+      this.getDepth(this.pool, this.period).then((result) => {
+        this.aprLoading = false
+        this.aprFormat(result)
+      })
     },
     async getDepth(p, c) {
       let now = (await this.$api.getPoolDepth(p, 365)).data.intervals
@@ -239,12 +220,5 @@ export default {
 
 .chart-wrapper {
   padding: $space-16 $space-0;
-}
-
-.overflow-label {
-  max-width: 300px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 </style>
