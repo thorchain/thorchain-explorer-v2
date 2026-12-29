@@ -2,11 +2,12 @@
   <div>
     <label class="at-sort">
       Sort by
-      <select v-model="sortKey" @change="descending = isNumber(sortKey)">
-        <option v-for="c in columns" :key="c.key" :value="c.key">
-          {{ c.label }}
-        </option>
-      </select>
+      <Select
+        v-model="sortKey"
+        :options="columns.map((c) => ({ value: c.key, label: c.label }))"
+        label="Sort by"
+        @input="descending = isNumber($event)"
+      />
     </label>
     <div class="at-scroll">
       <table :style="{ '--min-width': minWidth }">
@@ -34,6 +35,8 @@
             v-for="(row, i) in shown"
             :key="row.asset"
             :class="{ marked: row.asset === marked }"
+            @mouseenter="$emit('hover', row)"
+            @mouseleave="$emit('hover', null)"
           >
             <td class="rank mono">{{ i + 1 }}</td>
             <component
@@ -76,9 +79,9 @@
         v-if="shown.length < rows.length"
         type="button"
         class="at-more"
-        @click="all = true"
+        @click="showMore"
       >
-        Show all {{ rows.length }}
+        {{ step ? `Show ${step} more` : `Show all ${rows.length}` }}
       </button>
       <slot name="note" />
     </div>
@@ -97,25 +100,31 @@ export default {
     noun: { type: String, required: true },
     // rows shown before "Show all"; 0 shows everything
     limit: { type: Number, default: 0 },
+    // rows added per click, for lists too long to show at once
+    step: { type: Number, default: 0 },
     // the asset whose row is highlighted
     marked: { type: String, default: null },
     minWidth: { type: String, default: '0' },
     loading: Boolean,
   },
   data() {
-    return { sortKey: this.initialSort, descending: true, all: false }
+    return { sortKey: this.initialSort, descending: true, extra: 0 }
   },
   computed: {
     shown() {
       const sorted = sortRows(this.rows, this.sortKey, this.descending)
-      return this.limit && !this.all ? sorted.slice(0, this.limit) : sorted
+      return this.limit ? sorted.slice(0, this.limit + this.extra) : sorted
     },
     sortLabel() {
       const { label } = this.columns.find((c) => c.key === this.sortKey)
-      return label.charAt(0).toLowerCase() + label.slice(1)
+      // "Pool depth" in a sentence is "pool depth", but TVL stays TVL
+      return label.replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())
     },
   },
   methods: {
+    showMore() {
+      this.extra += this.step || this.rows.length
+    },
     isNumber(key) {
       return !!this.columns.find((c) => c.key === key).num
     },
@@ -246,10 +255,6 @@ select:focus-visible {
     gap: $space-8;
     padding: $space-10 $space-14;
     font-size: $font-size-xs;
-
-    select {
-      min-height: 44px;
-    }
   }
   .at-more {
     min-height: 44px;

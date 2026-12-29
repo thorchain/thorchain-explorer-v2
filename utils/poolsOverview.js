@@ -86,6 +86,8 @@ export function poolRows({
     const assetDepth = +p.assetDepth / 1e8
     const runeDepth = +p.runeDepth / 1e8
     const depth = assetDepth * price
+    // both sides of a pool are worth the same
+    const bothSides = depth * 2
     const volume = (+p.volume24h / 1e8) * runePrice
     const vault = isNative(p.asset) ? null : held && (held[p.asset] ?? 0)
     const earned = day?.find((d) => d.pool === p.asset)?.earnings
@@ -107,8 +109,8 @@ export function poolRows({
       runeDepth,
       depth,
       volume,
-      volumeDepth: depth ? volume / depth : 0,
-      feesDepth: thor && cycleFeesDepth(thor),
+      volumeDepth: bothSides ? volume / bothSides : 0,
+      feesDepth: thor && cycleFeesDepth(thor) / 2,
       held: vault,
       heldShare: vault && assetDepth ? vault / assetDepth : vault,
       positions,

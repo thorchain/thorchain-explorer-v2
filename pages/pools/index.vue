@@ -371,12 +371,17 @@ export default {
         },
         { key: 'volume', label: 'Volume 24h', num: true },
         { key: 'assetDepth', label: 'Balances', num: true },
-        { key: 'volumeDepth', label: 'Volume / depth', num: true },
+        {
+          key: 'volumeDepth',
+          label: 'Volume / depth',
+          num: true,
+          tip: 'Volume in 24 hours, divided by the value of both sides of the pool.',
+        },
         {
           key: 'feesDepth',
           label: 'Fees / depth',
           num: true,
-          tip: 'Liquidity fees collected this pool cycle, divided by the RUNE depth. Resets to zero every cycle.',
+          tip: 'Liquidity fees collected this pool cycle, divided by the value of both sides of the pool. Resets to zero every cycle.',
         },
         HELD,
         {
