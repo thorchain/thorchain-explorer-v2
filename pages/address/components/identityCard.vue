@@ -2,9 +2,7 @@
   <section class="identity">
     <div class="top">
       <div class="who">
-        <span class="badge mono" aria-hidden="true">
-          {{ address.slice(0, 2).toUpperCase() }}
-        </span>
+        <Avatar :name="address" class="avatar" aria-hidden="true" />
         <div class="who__text">
           <div class="title">
             <h1>Address</h1>
@@ -105,17 +103,11 @@ export default {
     min-width: 0;
   }
 }
-.badge {
-  display: flex;
+.who .avatar {
   flex: none;
-  align-items: center;
-  justify-content: center;
   width: 44px;
   height: 44px;
   border-radius: $radius-lg;
-  background: var(--active-bg-color);
-  color: var(--sec-font-color);
-  font-weight: 600;
 }
 .title {
   display: flex;

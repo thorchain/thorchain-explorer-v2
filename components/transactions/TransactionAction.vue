@@ -1,92 +1,135 @@
 <template>
-  <div>
+  <div v-if="row">
     <div
-      v-if="
-        row && (type === 'swap' || type === 'switch' || type === 'swap event')
-      "
-      :class="['action-cell', { 'no-border': noBorder }]"
+      v-if="what"
+      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
-      <span
-        v-for="(ops, i) in coinIns"
-        :key="'in-' + i"
-        v-tooltip="!showInlineUsd && getInUSD(row, ops)"
-        class="asset-cell"
-      >
-        <asset-icon
-          :asset="ops.coins[0].asset"
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
+      <info-icon
+        v-if="failure"
+        v-tooltip="failure"
+        class="action-type red reason"
+      />
+      <div v-if="type === 'contract'" class="contract-action-stack">
+        <product-badge
+          v-if="getProductLabelForRow(row)"
+          :label="getProductLabelForRow(row)"
+          tone="purple"
         />
-        <div class="asset-info">
-          <span class="asset-name">{{
-            decimalFormat(getEffectiveInAmount(row, ops) / 1e8)
-          }}</span>
-          <span v-if="getInUSD(row, ops) && showInlineUsd" class="asset-usd">
-            {{ getInUSD(row, ops) }}
-          </span>
-        </div>
-      </span>
-      <stream-icon v-if="isPendingSwap" class="action-type"> ~ </stream-icon>
-      <right-arrow v-else class="action-type" />
-      <span
-        v-for="(coin, i) in groupedOutCoins"
-        :key="'out-' + i"
-        v-tooltip="!showInlineUsd && getOutUSD(row, coin)"
-        class="asset-cell"
-      >
-        <asset-icon
-          :asset="coin.asset"
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
-        ></asset-icon>
-        <div class="asset-info">
-          <span class="asset-name">{{ decimalFormat(coin.amount / 1e8) }}</span>
-          <span v-if="getOutUSD(row, coin) && showInlineUsd" class="asset-usd">
-            {{ getOutUSD(row, coin) }}
-          </span>
-        </div>
-      </span>
-      <template v-if="isPendingSwap">
+        <span v-if="getContractActionType(row)" class="contract-action-label">
+          {{ getContractActionType(row) }}
+        </span>
         <span
-          v-if="
-            pools &&
-            row.metadata.swap &&
-            row.metadata.swap.streamingSwapMeta &&
-            row.metadata.swap.streamingSwapMeta.outEstimation
-          "
-          :class="['asset-cell', { 'pending-dots': !noBorder }]"
+          v-else-if="!getProductLabelForRow(row) && !hasCoins"
+          class="contract-msg"
         >
-          <asset-icon
-            :asset="getOutAssetFromMemo(row.metadata.swap.memo, pools)"
-            :height="'1.2rem'"
-            :chain-height="'0.8rem'"
-          ></asset-icon>
-          <span class="asset-name">
-            {{
-              decimalFormat(
-                row.metadata.swap &&
-                  row.metadata.swap.streamingSwapMeta.outEstimation / 1e8
-              )
-            }}
-          </span>
+          {{ row.metadata.contract.msg }}
         </span>
-        <span v-else class="pending-cell">
-          <span class="pending-dots">
-            <asset-icon
-              v-if="pendingOutAsset"
-              :asset="pendingOutAsset"
-              :height="'1.2rem'"
-              :chain-height="'0.8rem'"
-            ></asset-icon>
-            <span class="pending-text">Pending</span>
+      </div>
+
+      <template v-if="what.source">
+        <span v-if="what.source.node" class="asset-cell">
+          <node-icon class="active-icon" />
+          <nuxt-link class="node mono" :to="`/node/${what.source.node}`">
+            {{ addressFormatV2(what.source.node) }}
+          </nuxt-link>
+        </span>
+        <span v-else v-tooltip="placeName(what.source)" class="asset-cell">
+          <asset-icon
+            :asset="what.source.pool || 'THOR.RUNE'"
+            height="1.2rem"
+            chain-height="0.8rem"
+          />
+          <span v-if="what.source.share" class="share mono">
+            {{ what.source.share | percent(2) }}
           </span>
+          <span v-else class="word">{{ placeName(what.source) }}</span>
         </span>
       </template>
-      <template v-if="hasAffiliate(row)">
-        <span>|</span>
+
+      <template v-for="(coin, i) in what.from">
+        <span v-if="i" :key="`f+${i}`" class="word">+</span>
+        <coin-amount
+          :key="`f${i}`"
+          :class="['asset-cell', { returned: type === 'refund' }]"
+          v-bind="coin"
+          :usd="usd(coin, 'in')"
+          :inline-usd="showInlineUsd"
+        >
+          <component :is="leadIcon" v-if="leadIcon" class="active-icon" />
+        </coin-amount>
+      </template>
+
+      <template v-if="hasResult">
+        <stream-icon
+          v-if="what.pending || what.note === 'target'"
+          class="action-type"
+        />
+        <right-arrow
+          v-else-if="what.from.length || what.source"
+          class="action-type"
+        />
+        <template v-if="type === 'trade' || type === 'secure'">
+          <vault-icon class="action-icon" />
+          <right-arrow class="action-type" />
+        </template>
+      </template>
+
+      <template v-for="(coin, i) in what.to">
+        <span v-if="i" :key="`t+${i}`" class="word">+</span>
+        <coin-amount
+          :key="`t${i}`"
+          class="asset-cell"
+          v-bind="coin"
+          :usd="usd(coin, 'out')"
+          :inline-usd="showInlineUsd"
+        />
+      </template>
+
+      <template v-if="what.target">
+        <span v-if="what.target.node" class="asset-cell">
+          <node-icon class="active-icon" />
+          <nuxt-link class="node mono" :to="`/node/${what.target.node}`">
+            {{ addressFormatV2(what.target.node) }}
+          </nuxt-link>
+        </span>
+        <span v-else class="asset-cell">
+          <asset-icon
+            :asset="what.target.pool || 'THOR.RUNE'"
+            height="1.2rem"
+            chain-height="0.8rem"
+          />
+          <span class="word">{{ placeName(what.target) }}</span>
+        </span>
+      </template>
+
+      <template v-if="showRecipients">
+        <span v-for="(ops, i) in row.out" :key="'out-' + i" class="asset-cell">
+          <wallet-icon class="active-icon" />
+          <Address :address="ops.address" :show-copy-icon="false" />
+        </span>
+      </template>
+
+      <span v-if="what.pending" class="pending-dots">
+        <coin-amount
+          v-if="estimatedOut"
+          v-tooltip="'Estimated output'"
+          v-bind="estimatedOut"
+        />
+        <asset-icon
+          v-else-if="pendingOutAsset"
+          :asset="pendingOutAsset"
+          height="1.2rem"
+          chain-height="0.8rem"
+        />
+        <span class="pending-text">Pending</span>
+      </span>
+      <span v-if="what.note" class="word">{{ what.note }}</span>
+
+      <template v-if="affiliateAddress">
+        <span class="separator">|</span>
         <div class="asset-cell">
           <affiliate
-            :affiliate-address="getAffiliateAddress(row)"
+            :affiliate-address="affiliateAddress"
             :use-new-icons="true"
           />
         </div>
@@ -94,274 +137,7 @@
     </div>
 
     <div
-      v-if="row && type === 'limitSwap'"
-      :class="['action-cell', { 'no-border': noBorder }]"
-    >
-      <span
-        v-if="row.in && row.in.length > 0 && row.in[0].coins[0]"
-        class="asset-cell"
-      >
-        <asset-icon
-          :asset="row.in[0].coins[0].asset"
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
-        />
-        <span class="asset-name">{{
-          decimalFormat(row.in[0].coins[0].amount / 1e8)
-        }}</span>
-      </span>
-      <stream-icon class="action-type"> ~ </stream-icon>
-      <span
-        v-if="row.out && row.out.length > 0 && row.out[0].coins.length > 0"
-        class="asset-cell"
-      >
-        <asset-icon
-          :asset="row.out[0].coins[0].asset"
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
-        ></asset-icon>
-        <span class="asset-name">{{
-          decimalFormat(row.out[0].coins[0].amount / 1e8)
-        }}</span>
-      </span>
-    </div>
-
-    <div
-      v-else-if="row && (type === 'withdraw' || type === 'runePoolWithdraw')"
-      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
-    >
-      <div v-if="row.metadata.withdraw" class="asset-cell">
-        <asset-icon
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
-          :asset="withdrawAsset"
-        />
-        <span class="mini-bubble yellow">
-          <template v-if="row.metadata.withdraw.basisPoints">
-            {{ (row.metadata.withdraw.basisPoints / 1e4) | percent(2) }}
-          </template>
-          <template v-else>
-            {{ withdrawAsset }}
-          </template>
-        </span>
-      </div>
-      <right-arrow v-if="row.metadata.withdraw" class="action-type" />
-      <span v-for="(ops, i) in coinOuts" :key="'out-' + i" class="asset-cell">
-        <subtract-icon class="active-icon"></subtract-icon>
-        <asset-icon
-          :asset="ops.coins[0].asset"
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
-        ></asset-icon>
-        <span class="asset-name">
-          {{ decimalFormat(ops.coins[0].amount / 1e8) }}
-        </span>
-        <span v-if="i + 1 !== coinOuts.length"> + </span>
-      </span>
-    </div>
-    <div
-      v-else-if="row && (type === 'addLiquidity' || type === 'runePoolDeposit')"
-      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
-    >
-      <span v-for="(ops, i) in coinIns" :key="'in-' + i" class="asset-cell">
-        <asset-icon
-          :asset="ops.coins[0].asset"
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
-        ></asset-icon>
-        <span class="asset-name">{{
-          decimalFormat(ops.coins[0].amount / 1e8)
-        }}</span>
-        <span v-if="i + 1 !== coinIns.length"> + </span>
-      </span>
-      <right-arrow class="action-type" />
-      <div class="asset-cell">
-        <asset-icon
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
-          :asset="depositAsset"
-        />
-        <span>
-          {{ showAsset(depositAsset) }}
-        </span>
-      </div>
-      <template v-if="hasAffiliate(row)">
-        <span>|</span>
-        <div class="asset-cell">
-          <affiliate
-            :affiliate-address="getAffiliateAddress(row)"
-            :use-new-icons="true"
-          />
-        </div>
-      </template>
-    </div>
-
-    <div
-      v-else-if="row && type === 'refund'"
-      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
-    >
-      <span
-        v-for="(ops, i) in row.in"
-        :key="'in-' + i"
-        class="asset-cell yellow-type"
-      >
-        <redo-icon class="active-icon"></redo-icon>
-        <template v-if="ops.coins[0]">
-          <asset-icon
-            :asset="ops.coins[0].asset"
-            :height="'1.2rem'"
-            :chain-height="'0.8rem'"
-          ></asset-icon>
-          <span class="asset-name">{{
-            decimalFormat(ops.coins[0].amount / 1e8)
-          }}</span>
-        </template>
-      </span>
-    </div>
-
-    <div
-      v-else-if="row && type === 'send'"
-      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
-    >
-      <div v-if="row.status === 'failed'" class="asset-cell">
-        <info-icon
-          v-tooltip="row.metadata.send.reason"
-          class="action-type red reason"
-        />
-      </div>
-      <span v-for="(ops, i) in row.in" :key="'in-' + i" class="asset-cell">
-        <template v-if="ops.coins.length > 0">
-          <asset-icon
-            :asset="ops.coins[0].asset"
-            :height="'1.2rem'"
-            :chain-height="'0.8rem'"
-          />
-          <span class="asset-name">{{
-            decimalFormat(+ops.coins[0].amount / 1e8)
-          }}</span>
-        </template>
-        <template v-else>
-          <asset-icon
-            :asset="'THOR.RUNE'"
-            :height="'1.2rem'"
-            :chain-height="'0.8rem'"
-          />
-          <span class="asset-name">{{ decimalFormat(0) }}</span>
-        </template>
-      </span>
-      <right-arrow class="action-type" />
-      <span v-for="(ops, i) in row.out" :key="'out-' + i" class="asset-cell">
-        <wallet-icon class="active-icon"></wallet-icon>
-        <Address :address="ops.address" :show-copy-icon="false" />
-      </span>
-    </div>
-
-    <div
-      v-else-if="row && (type === 'tcyClaim' || type === 'bondYield')"
-      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
-    >
-      <div v-for="(ops, i) in coinOuts" :key="'out-' + i" class="asset-cell">
-        <add-icon class="active-icon"></add-icon>
-        <asset-icon
-          :asset="ops.coins[0].asset"
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
-        ></asset-icon>
-        <span class="asset-name">{{
-          decimalFormat(ops.coins[0].amount / 1e8)
-        }}</span>
-      </div>
-    </div>
-
-    <div
-      v-else-if="row && type === 'tcyUnstake'"
-      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
-    >
-      <div v-for="(ops, i) in coinOuts" :key="'out-' + i" class="asset-cell">
-        <subtract-icon class="active-icon"></subtract-icon>
-        <asset-icon
-          :asset="ops.coins[0].asset"
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
-        ></asset-icon>
-        <span class="asset-name">{{
-          decimalFormat(ops.coins[0].amount / 1e8)
-        }}</span>
-      </div>
-    </div>
-
-    <div
-      v-else-if="row && type === 'tcyStake'"
-      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
-    >
-      <div v-for="(ops, i) in coinIns" :key="'in-' + i" class="asset-cell">
-        <add-icon class="active-icon"></add-icon>
-        <asset-icon
-          :asset="ops.coins[0].asset"
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
-        ></asset-icon>
-        <span class="asset-name">{{
-          decimalFormat(ops.coins[0].amount / 1e8)
-        }}</span>
-      </div>
-    </div>
-
-    <div
-      v-else-if="row && type === 'bond'"
-      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
-    >
-      <span v-for="(ops, i) in coinIns" :key="'in-' + i" class="asset-cell">
-        <add-icon class="active-icon"></add-icon>
-        <asset-icon
-          :asset="ops.coins[0].asset"
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
-        ></asset-icon>
-        <span class="asset-name">{{
-          decimalFormat(ops.coins[0].amount / 1e8)
-        }}</span>
-      </span>
-      <right-arrow v-if="coinIns.length" class="action-type" />
-      <div class="asset-cell">
-        <node-icon class="active-icon"></node-icon>
-        <nuxt-link
-          class="clickable mono"
-          :to="`/node/${row.metadata.bond.nodeAddress}`"
-        >
-          {{ addressFormatV2(row.metadata.bond.nodeAddress) }}
-        </nuxt-link>
-      </div>
-    </div>
-
-    <div
-      v-else-if="row && type === 'unbond'"
-      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
-    >
-      <div class="asset-cell">
-        <node-icon class="active-icon"></node-icon>
-        <nuxt-link
-          class="clickable mono"
-          :to="`/node/${row.metadata.bond.nodeAddress}`"
-        >
-          {{ addressFormatV2(row.metadata.bond.nodeAddress) }}
-        </nuxt-link>
-      </div>
-      <right-arrow class="action-type" />
-      <div v-for="(ops, i) in coinOuts" :key="'out-' + i" class="asset-cell">
-        <asset-icon
-          :asset="ops.coins[0].asset"
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
-        ></asset-icon>
-        <span class="asset-name">{{
-          decimalFormat(ops.coins[0].amount / 1e8)
-        }}</span>
-      </div>
-    </div>
-
-    <div
-      v-else-if="row && type === 'leave' && row.metadata.leave"
+      v-else-if="type === 'leave' && row.metadata.leave"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
       <div class="asset-cell">
@@ -384,9 +160,7 @@
     </div>
 
     <div
-      v-else-if="
-        row && type === 'toggleMaintenance' && row.metadata.toggleMaintenance
-      "
+      v-else-if="type === 'toggleMaintenance' && row.metadata.toggleMaintenance"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
       <div class="asset-cell">
@@ -409,7 +183,7 @@
     </div>
 
     <div
-      v-else-if="row && type === 'setVersion' && row.metadata.setVersion"
+      v-else-if="type === 'setVersion' && row.metadata.setVersion"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
       <div class="asset-cell">
@@ -430,7 +204,7 @@
     </div>
 
     <div
-      v-else-if="row && type === 'setIPAddress' && row.metadata.setIPAddress"
+      v-else-if="type === 'setIPAddress' && row.metadata.setIPAddress"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
       <div class="asset-cell">
@@ -451,38 +225,7 @@
     </div>
 
     <div
-      v-else-if="(row && type === 'trade') || type === 'secure'"
-      :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
-    >
-      <span v-for="(ops, i) in coinIns" :key="'in-' + i" class="asset-cell">
-        <asset-icon
-          :asset="ops.coins[0].asset"
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
-        ></asset-icon>
-        <span class="asset-name">{{
-          decimalFormat(ops.coins[0].amount / 1e8)
-        }}</span>
-      </span>
-      <right-arrow class="action-type" />
-      <div>
-        <vault-icon class="action-icon" />
-      </div>
-      <right-arrow class="action-type" />
-      <span v-for="(ops, i) in coinOuts" :key="'out-' + i" class="asset-cell">
-        <asset-icon
-          :asset="ops.coins[0].asset"
-          :height="'1.2rem'"
-          :chain-height="'0.8rem'"
-        ></asset-icon>
-        <span class="asset-name">{{
-          decimalFormat(ops.coins[0].amount / 1e8)
-        }}</span>
-      </span>
-    </div>
-
-    <div
-      v-else-if="row && type === 'failed'"
+      v-else-if="type === 'failed'"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
       <div v-if="row.metadata && row.metadata.failed" class="asset-cell">
@@ -499,7 +242,7 @@
     </div>
 
     <div
-      v-else-if="row && type === 'thorname'"
+      v-else-if="type === 'thorname'"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
       <template v-if="row.metadata && row.metadata.thorname">
@@ -522,59 +265,34 @@
     </div>
 
     <div
-      v-else-if="row && type === 'contract' && row.metadata.contract"
+      v-else-if="type === 'contract' && row.metadata.contract"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
-      <div v-if="hasContractFailure(row)" class="asset-cell">
-        <info-icon
-          v-tooltip="getContractFailureReason(row)"
-          class="action-type red reason"
+      <info-icon
+        v-if="failure"
+        v-tooltip="failure"
+        class="action-type red reason"
+      />
+      <div class="asset-cell">
+        <asset-icon
+          :height="'1.2rem'"
+          :asset="parseCosmosAsset(row.metadata.contract.funds)"
         />
+        <span class="asset-name">{{
+          decimalFormat(row.metadata.contract.attributes.amount / 1e8)
+        }}</span>
       </div>
-      <template
-        v-if="
-          row.metadata.contract.contractType === 'wasm-rujira-merge/deposit'
-        "
-      >
-        <div class="asset-cell">
-          <asset-icon
-            :height="'1.2rem'"
-            :asset="parseCosmosAsset(row.metadata.contract.funds)"
-          />
-          <span class="asset-name">{{
-            decimalFormat(row.metadata.contract.attributes.amount / 1e8)
-          }}</span>
-        </div>
-        <right-arrow class="action-type" />
-        <div class="asset-cell">
-          <span style="margin-right: 0.5rem">Shares:</span>
-          <span class="asset-name">{{
-            decimalFormat(row.metadata.contract.attributes.shares / 1e8)
-          }}</span>
-        </div>
-      </template>
-      <template v-else>
-        <div class="contract-action-stack">
-          <product-badge
-            v-if="getProductLabelForRow(row)"
-            :label="getProductLabelForRow(row)"
-            tone="blue"
-          />
-          <span v-if="getContractActionType(row)" class="contract-action-label">
-            {{ getContractActionType(row) }}
-          </span>
-          <span
-            v-if="!getContractActionType(row) && !getProductLabelForRow(row)"
-            class="asset-cell"
-          >
-            {{ row.metadata.contract.msg }}
-          </span>
-        </div>
-      </template>
+      <right-arrow class="action-type" />
+      <div class="asset-cell">
+        <span style="margin-right: 0.5rem">Shares:</span>
+        <span class="asset-name">{{
+          decimalFormat(row.metadata.contract.attributes.shares / 1e8)
+        }}</span>
+      </div>
     </div>
 
     <div
-      v-else-if="row && type === 'mimir' && row.metadata.mimir"
+      v-else-if="type === 'mimir' && row.metadata.mimir"
       :class="['action-cell', { 'no-border': noBorder, wrap: wrap }]"
     >
       <div class="asset-cell">
@@ -585,6 +303,29 @@
       <div class="asset-cell">
         <span class="mini-bubble info">{{ row.metadata.mimir.value }}</span>
       </div>
+    </div>
+
+    <div
+      v-if="current.refund"
+      :class="[
+        'action-cell refund-line',
+        { 'no-border': noBorder, wrap: wrap },
+      ]"
+    >
+      <coin-amount
+        v-for="(coin, i) in current.refund.coins"
+        :key="i"
+        class="asset-cell returned"
+        v-bind="coin"
+        :usd="usd(coin, 'in')"
+      >
+        <redo-icon class="active-icon" />
+      </coin-amount>
+      <span v-tooltip="current.refund.reason" class="word">
+        returned<template v-if="current.refund.partial">
+          · partial fill</template
+        >
+      </span>
     </div>
   </div>
 </template>
@@ -602,19 +343,19 @@ import WalletIcon from '~/assets/images/wallet.svg?inline'
 import SubtractIcon from '~/assets/images/subtract.svg?inline'
 import StreamIcon from '~/assets/images/stream.svg?inline'
 import GearIcon from '~/assets/images/settings.svg?inline'
-import { assetFromString, parseMemoToTxType } from '~/utils'
-import {
-  getRujiraContractLabel,
-  getRujiraContractProduct,
-} from '~/utils/rujiraContracts'
+import { parseMemoToTxType } from '~/utils'
+import { actionView } from '~/utils/addressOverview'
+import { getRujiraContractProduct } from '~/utils/rujiraContracts'
 import { contractActionType } from '~/utils/contractActions'
 import Address from '~/components/transactions/Address.vue'
+import CoinAmount from '~/components/transactions/CoinAmount.vue'
 import ProductBadge from '~/components/ProductBadge.vue'
 
 export default {
   components: {
     RightArrow,
     Address,
+    CoinAmount,
     ProductBadge,
     VaultIcon,
     InfoIcon,
@@ -631,6 +372,16 @@ export default {
     row: {
       type: Object,
       default: () => {},
+    },
+    // The result of `actionView`, when the table has it already
+    view: {
+      type: Object,
+      default: null,
+    },
+    // For tables with a column that names the other side
+    hideRecipient: {
+      type: Boolean,
+      default: false,
     },
     showMiniBubble: {
       type: Boolean,
@@ -651,43 +402,49 @@ export default {
   },
   computed: {
     ...mapGetters({
-      theme: 'getTheme',
       pools: 'getPools',
     }),
+    current() {
+      return this.view ?? actionView(this.row)
+    },
     type() {
-      if (this.row.type === 'swap') {
-        const txType = this.row.metadata?.swap?.txType
-        if (txType === 'add') {
-          return 'addLiquidity'
-        }
-        if (txType === 'withdraw') {
-          return 'withdraw'
-        }
-        return this.row?.type
+      return this.current.type
+    },
+    what() {
+      return this.current.what
+    },
+    hasCoins() {
+      return this.what.from.length + this.what.to.length > 0
+    },
+    showRecipients() {
+      return this.type === 'send' && !this.hideRecipient
+    },
+    hasResult() {
+      const { to, target, pending } = this.what
+      return to.length > 0 || !!target || !!pending || this.showRecipients
+    },
+    leadIcon() {
+      return {
+        bond: AddIcon,
+        rebond: AddIcon,
+        tcyStake: AddIcon,
+        tcyClaim: AddIcon,
+        bondYield: AddIcon,
+        tcyUnstake: SubtractIcon,
+        refund: RedoIcon,
+      }[this.type]
+    },
+    failure() {
+      if (this.type === 'send' && this.row.status === 'failed') {
+        return this.row.metadata?.send?.reason || 'The transfer failed'
       }
-      return this.row?.type
+      return this.type === 'contract' && this.hasContractFailure(this.row)
+        ? this.getContractFailureReason(this.row)
+        : ''
     },
-    // Some actions move no coins (e.g. a bond that only sets the operator
-    // fee), so `coins` can be empty; lists that draw an amount use these.
-    coinIns() {
-      return (this.row?.in ?? []).filter((ops) => ops.coins?.[0])
-    },
-    coinOuts() {
-      return (this.row?.out ?? []).filter((ops) => ops.coins?.[0])
-    },
-    withdrawAsset() {
-      return this.row?.pools?.[0] || this.coinOuts[0]?.coins[0].asset
-    },
-    depositAsset() {
-      return this.row?.pools?.[0] || this.coinIns[0]?.coins[0].asset
-    },
-    // Affiliate payouts settle in the swap's own block, long before the
-    // user's outbound leaves THORChain, so row.out can be non-empty while the
-    // leg everyone actually cares about is still queued. groupedOutCoins
-    // already drops affiliate legs, so it — not row.out — is what says
-    // whether the swap landed.
-    isPendingSwap() {
-      return this.row?.status === 'pending' || this.groupedOutCoins.length === 0
+    affiliateAddress() {
+      const { swap, addLiquidity } = this.row.metadata ?? {}
+      return swap?.affiliateAddress || addLiquidity?.affiliateAddress || ''
     },
     // A pending swap has no out coin to draw yet, but its inbound memo names
     // the destination asset, so the row can still say what it is swapping to
@@ -705,89 +462,28 @@ export default {
       }
       return this.getOutAssetFromMemo(memo, this.pools)
     },
-    groupedOutCoins() {
-      if (!this.row || !this.row.out) {
-        return []
-      }
-
-      const nonAffiliateOuts = this.row.out.filter((o) => !o.affiliate)
-      const grouped = {}
-
-      nonAffiliateOuts.forEach((ops) => {
-        if (ops.coins && ops.coins.length > 0) {
-          const coin = ops.coins[0]
-          const asset = coin.asset
-
-          const { trade, secure } = assetFromString(asset)
-
-          if (grouped[asset]) {
-            if (trade || secure) {
-              return
-            }
-            grouped[asset].amount += +coin.amount
-          } else {
-            grouped[asset] = {
-              asset,
-              amount: +coin.amount,
-            }
-          }
-        }
-      })
-
-      return Object.values(grouped)
+    estimatedOut() {
+      const amount = Number(
+        this.row.metadata?.swap?.streamingSwapMeta?.outEstimation ?? 0
+      )
+      const asset = this.pendingOutAsset
+      return amount && asset ? { asset, amount } : null
     },
   },
   methods: {
     parseMemoToTxType(memo) {
       return parseMemoToTxType(memo)
     },
-    hasAffiliate(row) {
-      return (
-        row.metadata?.swap?.affiliateAddress ||
-        row.metadata?.addLiquidity?.affiliateAddress
-      )
+    placeName({ pool, text }) {
+      return text || this.showAsset(pool)
     },
-    getAffiliateAddress(row) {
-      return (
-        row.metadata?.swap?.affiliateAddress ||
-        row.metadata?.addLiquidity?.affiliateAddress ||
-        ''
-      )
-    },
-    getEffectiveInAmount(row, ops) {
-      const amount = +ops?.coins?.[0]?.amount || 0
-      const streamingInCoin =
-        +row?.metadata?.swap?.streamingSwapMeta?.depositedCoin?.amount || 0
-      return streamingInCoin > amount ? streamingInCoin : amount
-    },
-    getInUSD(row, ops) {
-      if (!row?.metadata?.swap?.inPriceUSD || !ops?.coins?.[0]) {
-        return null
-      }
-      const inPriceUSD = row.metadata.swap.inPriceUSD
-      const inAmount = this.getEffectiveInAmount(row, ops)
-      const inUSD = (inPriceUSD * inAmount) / 1e8
-      return this.$options.filters.currency(inUSD)
-    },
-    getOutUSD(row, coin) {
-      if (!coin) {
-        return null
-      }
-      // Refund coins (same asset as inbound) should use inPriceUSD
-      const inAsset = row?.in?.[0]?.coins?.[0]?.asset
-      const isRefund = inAsset && coin.asset === inAsset
-      if (isRefund) {
-        const inPriceUSD = row?.metadata?.swap?.inPriceUSD
-        if (!inPriceUSD) return null
-        const outUSD = (inPriceUSD * coin.amount) / 1e8
-        return this.$options.filters.currency(outUSD)
-      }
-      if (!row?.metadata?.swap?.outPriceUSD) {
-        return null
-      }
-      const outPriceUSD = row.metadata.swap.outPriceUSD
-      const outUSD = (outPriceUSD * coin.amount) / 1e8
-      return this.$options.filters.currency(outUSD)
+    /** Value at the time of the swap; Midgard only prices swaps. */
+    usd(coin, side) {
+      const { inPriceUSD, outPriceUSD } = this.row.metadata?.swap ?? {}
+      const price = Number(side === 'in' ? inPriceUSD : outPriceUSD)
+      return price
+        ? this.$options.filters.currency((price * coin.amount) / 1e8)
+        : null
     },
     hasContractFailure(row) {
       const code = +(row?.metadata?.contract?.code ?? 0)
@@ -815,21 +511,20 @@ export default {
       return this.getContractLogs(row) || 'Contract call failed'
     },
     getContractActionType: contractActionType,
-    getContractTypeTone(type) {
-      if (type === 'Limit Order') return 'gold'
-      if (type === 'Market Order') return 'blue'
-      if (type === 'CALC Strategy') return 'purple'
-      if (type === 'Cancel Strategy') return 'red'
-      if (type === 'CCL Range') return 'green'
-      if (type === 'Claim Yield') return 'green'
-      if (type === 'Transfer CCL') return 'blue'
-      return 'green'
-    },
     getProductLabelForRow(row) {
       const addr = row?.out?.[0]?.address || ''
       const product = getRujiraContractProduct(addr) || ''
-      const stakingTypes = ['Liquid Stake', 'Liquid Unstake', 'Yielding Stake', 'Yielding Unstake', 'Claim Rewards']
-      if (product === 'Utilities' && stakingTypes.includes(this.getContractActionType(row))) {
+      const stakingTypes = [
+        'Liquid Stake',
+        'Liquid Unstake',
+        'Yielding Stake',
+        'Yielding Unstake',
+        'Claim Rewards',
+      ]
+      if (
+        product === 'Utilities' &&
+        stakingTypes.includes(this.getContractActionType(row))
+      ) {
         return 'Staking'
       }
       // Every FIN action belongs to RUJI Trade. The detail page defaults to
@@ -849,12 +544,6 @@ export default {
         return 'RUJI Trade'
       }
       return product
-    },
-    getContractLabelForRow(row) {
-      const addr = row?.out?.[0]?.address || ''
-      return (
-        getRujiraContractLabel(addr) || getRujiraContractProduct(addr) || ''
-      )
     },
   },
 }
@@ -876,9 +565,12 @@ export default {
   white-space: nowrap;
   text-overflow: ellipsis;
   border-radius: $radius-sm;
-  &.no-border {
-    display: flex;
+  &.no-border,
+  &.wrap {
     flex-wrap: wrap;
+  }
+  &.refund-line {
+    margin-top: $space-6;
   }
   .action-type {
     box-sizing: content-box;
@@ -945,12 +637,14 @@ export default {
       gap: 2px;
     }
 
-    &.yellow-type {
+    &.returned {
       border-style: dashed;
-      border-color: #f39d1256;
-    }
+      border-color: color-mix(in srgb, var(--hue-yellow) 45%, transparent);
 
-    cursor: pointer;
+      .active-icon {
+        fill: var(--hue-yellow);
+      }
+    }
 
     &:hover {
       background-color: rgba(33, 193, 135, 0.04);
@@ -963,6 +657,32 @@ export default {
       border: none;
       background-color: transparent;
       padding: 0;
+    }
+  }
+
+  .node {
+    color: var(--sec-font-color);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--primary-color);
+      text-decoration: underline;
+    }
+  }
+  .word {
+    font-size: $font-size-s;
+    color: var(--font-color);
+  }
+  .share {
+    font-size: 0.9rem;
+    color: var(--sec-font-color);
+  }
+  .separator {
+    color: var(--border-color);
+
+    // the cells wrap there, which leaves it dangling at a line's end
+    @media (max-width: 640px) {
+      display: none;
     }
   }
 
@@ -988,7 +708,7 @@ export default {
 
   .pending-text {
     font-weight: bold;
-    color: #d86e58;
+    color: var(--hue-amber);
   }
 
   .pending-dots {
@@ -1007,7 +727,7 @@ export default {
       left: 0;
       right: 0;
       bottom: 0;
-      border: 1px solid #d86e58;
+      border: 1px solid var(--hue-amber);
       border-radius: $radius-sm;
       transition: all 0.5s;
       animation: clippath 3s infinite linear;
@@ -1075,6 +795,12 @@ export default {
   display: flex;
   flex-direction: column;
   gap: $space-4;
+}
+
+.contract-msg {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .contract-action-label {

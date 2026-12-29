@@ -1,10 +1,5 @@
 // Address page: what an address holds and how its transactions read.
-import {
-  contractActionType,
-  contractReceived,
-  parseCoins,
-} from './contractActions.js'
-import { ACTION_TYPES } from './txFilters.js'
+import { contractReceived, parseCoins } from './contractActions.js'
 
 const E8 = 1e8
 const DAY = 86400
@@ -209,29 +204,6 @@ function splitSwap(action) {
   }
 }
 
-const RAPID_SINCE = 25400000
-
-function label(action, type) {
-  if (type === 'contract') {
-    const name = contractActionType(action)
-    // "Liquid Stake" -> "Liquid stake", but not "CCL Range" -> "cCL"
-    return name
-      ? name.replace(/ ([A-Z])(?=[a-z])/g, (m) => m.toLowerCase())
-      : 'Contract'
-  }
-  if (type === 'swap') {
-    const interval = action.metadata?.swap?.streamingSwapMeta?.interval
-    const rapid = String(interval) === '0' && action.height > RAPID_SINCE
-    return rapid ? 'Rapid swap' : 'Swap'
-  }
-  if (type === 'limitSwap') return 'Limit order'
-  if (type === 'failed') return 'Failed'
-  const saver = action.pools?.some((p) => p?.includes('/'))
-  if (type === 'addLiquidity') return saver ? 'Savers deposit' : 'Add liquidity'
-  if (type === 'withdraw') return saver ? 'Savers withdraw' : 'Withdraw'
-  return ACTION_TYPES[type] ?? type
-}
-
 const KINDS = {
   swap: ['swap', 'limitSwap', 'limitSwapMod', 'trade', 'secure'],
   liquidity: [
@@ -242,12 +214,22 @@ const KINDS = {
     'runePoolWithdraw',
   ],
   transfer: ['send', 'switch'],
-  refund: ['refund', 'failed'],
+  refund: ['refund'],
+  failed: ['failed'],
   contract: ['contract'],
   tcy: ['tcyClaim', 'tcyStake', 'tcyUnstake'],
   bond: ['bond', 'unbond', 'rebond', 'bondYield', 'leave', 'operatorRotate'],
 }
-const kindOf = (type) =>
+
+/** The type to show: Midgard reports a synth deposit or withdrawal as a swap. */
+export function actionType(action) {
+  if (action?.type !== 'swap') return action?.type
+  const txType = action.metadata?.swap?.txType
+  return { add: 'addLiquidity', withdraw: 'withdraw' }[txType] ?? 'swap'
+}
+
+/** The group a type belongs to; each one has its own colour. */
+export const actionKind = (type) =>
   Object.keys(KINDS).find((k) => KINDS[k].includes(type)) ?? 'other'
 
 /**
@@ -276,8 +258,13 @@ function amounts(action, type, owner) {
         action.status === 'pending' || (!to.length && !refunded.length)
       return { from, to, pending }
     }
-    case 'limitSwap':
-      return { verb: 'Sell', from, to, joiner: 'for', note: 'target' }
+    case 'limitSwap': {
+      // the first out is the order's target; what it paid out follows it
+      const [target, ...paid] = to
+      return paid.length
+        ? { from, to: mergeCoins(paid) }
+        : { from, to: target ? [target] : [], note: 'target' }
+    }
     case 'switch':
     case 'trade':
     case 'secure':
@@ -285,6 +272,10 @@ function amounts(action, type, owner) {
     case 'refund':
       return { from, to: [], note: 'returned' }
     case 'send':
+      return {
+        from: from.length ? from : [{ asset: 'THOR.RUNE', amount: 0 }],
+        to: [],
+      }
     case 'tcyStake':
       return { from, to: [] }
     case 'tcyClaim':
@@ -292,12 +283,14 @@ function amounts(action, type, owner) {
     case 'bondYield':
       return { from: to, to: [] }
     case 'addLiquidity':
+    case 'donate':
       return { from, to: [], target: { pool: action.pools?.[0] } }
     case 'runePoolDeposit':
       return { from, to: [], target: { text: 'RUNEPool' } }
     case 'withdraw':
     case 'runePoolWithdraw': {
-      const points = Number(action.metadata?.withdraw?.basisPoints ?? 0)
+      const { withdraw, runePoolWithdraw } = action.metadata ?? {}
+      const points = Number((withdraw ?? runePoolWithdraw)?.basisPoints ?? 0)
       const pool = action.pools?.[0]
       return {
         source: {
@@ -318,10 +311,11 @@ function amounts(action, type, owner) {
       return node ? { source: { node }, from: [], to } : null
     case 'contract': {
       const contract = action.metadata?.contract
-      if (!contract) return null
-      const order = /order$/i.test(contractActionType(action) ?? '')
+      // a merge pays out shares, which are not a coin
+      if (!contract || contract.contractType === 'wasm-rujira-merge/deposit') {
+        return null
+      }
       return {
-        verb: order ? 'Sell' : undefined,
         from: parseCoins(contract.funds),
         to: contractReceived(action, owner),
       }
@@ -331,7 +325,34 @@ function amounts(action, type, owner) {
   }
 }
 
-/** Who is on the other side, as seen from `owner`. */
+/**
+ * One action as the tables draw it, for the address `owner` (by default the
+ * sender): what moved, and the part of a swap that was sent back.
+ */
+export function actionView(action, owner = action?.in?.[0]?.address) {
+  const type = actionType(action)
+  const what = amounts(action, type, owner)
+  const refunded = type === 'swap' ? mergeCoins(splitSwap(action).refunded) : []
+  return {
+    type,
+    what,
+    refund: refunded.length
+      ? {
+          coins: refunded,
+          partial: !!what?.to?.length,
+          reason:
+            action.metadata?.swap?.streamingSwapMeta?.failedSwapReasons?.[0] ??
+            '',
+        }
+      : null,
+  }
+}
+
+/**
+ * Who is on the other side, as seen from `owner`. A swap that only paid
+ * `owner` an affiliate fee is between two others: `other` sent it and
+ * `recipient` got it.
+ */
 function counterparty(action, owner) {
   const ins = (action.in ?? []).map((l) => l.address).filter(Boolean)
   // the refund leg returns to the sender: it would make every one "self"
@@ -347,7 +368,14 @@ function counterparty(action, owner) {
       ? { direction: 'OUT', other }
       : { direction: 'SELF', other: null }
   }
-  return { direction: 'IN', other: ins[0] ?? null }
+  const affiliateOnly =
+    !outs.some((a) => same(a, owner)) &&
+    (action.out ?? []).some((l) => l.affiliate && same(l.address, owner))
+  return {
+    direction: 'IN',
+    other: ins[0] ?? null,
+    recipient: affiliateOnly ? (outs[0] ?? null) : null,
+  }
 }
 
 /**
@@ -365,38 +393,29 @@ export function transactionRows(actions, owner) {
     .filter((a) => !partOfSwap(a))
     .map((action, i) => {
       const hash = txId(action)
-      const txType = action.metadata?.swap?.txType
-      const type =
-        action.type === 'swap'
-          ? ({ add: 'addLiquidity', withdraw: 'withdraw' }[txType] ?? 'swap')
-          : action.type
+      const { type, what, refund } = actionView(action, owner)
       const refundAction = isSwap(action) ? refunds.get(hash) : undefined
-      const refunded = isSwap(action) ? splitSwap(action).refunded : []
-      const coins = refunded.length ? refunded : coinsOf(refundAction?.in)
-      const what = amounts(action, type, owner)
+      const reason = refundAction?.metadata?.refund?.reason
       return {
         key: `${hash}-${action.height}-${i}`,
         action,
         hash,
         height: Number(action.height),
         date: Number(action.date) / 1e6,
-        label: label(action, type),
-        kind: kindOf(type),
         type,
         what,
         reason:
           type === 'refund' ? (action.metadata?.refund?.reason ?? '') : '',
-        refund: coins.length
-          ? {
-              coins: mergeCoins(coins),
-              partial: !!what?.to?.length,
-              reason:
-                refundAction?.metadata?.refund?.reason ??
-                action.metadata?.swap?.streamingSwapMeta
-                  ?.failedSwapReasons?.[0] ??
-                '',
-            }
-          : null,
+        refund: refund
+          ? { ...refund, reason: reason ?? refund.reason }
+          : refundAction
+            ? {
+                coins: mergeCoins(coinsOf(refundAction.in)),
+                // an open limit order's out is its target, not a fill
+                partial: what.to.length > 0 && what.note !== 'target',
+                reason: reason ?? '',
+              }
+            : null,
         ...counterparty(action, owner),
       }
     })

@@ -25,127 +25,51 @@
               <Hash :param="row.hash" />
             </th>
             <td class="c-type">
-              <span class="badge" :class="row.kind">
-                <address-icon :name="icon(row)" :size="12" />
-                {{ row.label }}
-              </span>
+              <transaction-status
+                :row="row.action"
+                :hovered-type="hoveredType"
+                @setHoveredType="hoveredType = $event"
+                @removeHoveredType="hoveredType = ''"
+              />
             </td>
             <td class="c-what">
-              <div v-if="row.what" class="what">
-                <span
-                  v-if="failure(row)"
-                  v-tooltip="failure(row)"
-                  class="badge refund"
-                >
-                  Failed
-                </span>
-                <span v-if="row.what.verb" class="word">{{
-                  row.what.verb
-                }}</span>
-                <template v-if="row.what.source">
-                  <nuxt-link
-                    v-if="row.what.source.node"
-                    class="link-2 mono"
-                    :to="`/node/${row.what.source.node}`"
-                    >{{ addressFormatV2(row.what.source.node) }}</nuxt-link
-                  >
-                  <span v-else class="word">
-                    <template v-if="row.what.source.share">
-                      {{ row.what.source.share | percent(2) }} of
-                    </template>
-                    {{
-                      row.what.source.text || showAsset(row.what.source.pool)
-                    }}
-                  </span>
-                </template>
-                <template v-for="(coin, i) in row.what.from">
-                  <span v-if="i" :key="`f+${i}`" class="word">+</span>
-                  <coin-amount :key="`f${i}`" v-bind="coin" />
-                </template>
-                <template v-if="hasResult(row)">
-                  <span v-if="row.what.joiner" class="word">
-                    {{ row.what.joiner }}
-                  </span>
-                  <address-icon
-                    v-else-if="row.what.from.length || row.what.source"
-                    name="arrow"
-                    class="arrow"
-                  />
-                </template>
-                <template v-for="(coin, i) in row.what.to">
-                  <span v-if="i" :key="`t+${i}`" class="word">+</span>
-                  <coin-amount :key="`t${i}`" v-bind="coin" />
-                </template>
-                <template v-if="row.what.target">
-                  <nuxt-link
-                    v-if="row.what.target.node"
-                    class="link-2 mono"
-                    :to="`/node/${row.what.target.node}`"
-                    >{{ addressFormatV2(row.what.target.node) }}</nuxt-link
-                  >
-                  <span v-else class="word">
-                    {{
-                      row.what.target.text || showAsset(row.what.target.pool)
-                    }}
-                  </span>
-                </template>
-                <template v-if="row.what.pending">
-                  <span v-if="!row.what.to.length" class="word">
-                    {{ pendingAsset(row) }}
-                  </span>
-                  <span class="badge pending">Pending</span>
-                </template>
-                <span v-if="row.what.note" class="word">{{
-                  row.what.note
-                }}</span>
-                <span v-if="product(row)" class="word"
-                  >{{ hasCoins(row) ? '· ' : '' }}{{ product(row) }}</span
-                >
-                <span v-if="affiliate(row)" class="word via">
-                  · via
-                  <affiliate :affiliate-address="affiliate(row)" />
-                </span>
-              </div>
-              <transaction-action v-else :row="row.action" :no-border="true" />
+              <transaction-action
+                :row="row.action"
+                :view="row"
+                :hide-recipient="true"
+                :wrap="true"
+              />
               <div v-if="row.reason" v-tooltip="row.reason" class="why">
                 {{ row.reason }}
               </div>
-              <div v-if="row.refund" class="what refunded">
-                <span v-tooltip="row.refund.reason" class="badge refund">
-                  <address-icon name="refund" :size="12" />
-                  Refund
-                </span>
-                <coin-amount
-                  v-for="(coin, i) in row.refund.coins"
-                  :key="i"
-                  v-bind="coin"
-                />
-                <span class="word">
-                  returned<template v-if="row.refund.partial">
-                    · partial fill</template
-                  >
-                </span>
-              </div>
             </td>
             <td class="c-with">
-              <span class="with">
-                <span v-if="isScam(row)" class="badge refund">Scam</span>
-                <span v-else class="dir" :class="row.direction.toLowerCase()">
+              <span v-if="isScam(row)" class="badge refund">Scam</span>
+              <span
+                v-for="side in sides(row)"
+                :key="side.direction"
+                class="with"
+              >
+                <span
+                  v-if="!isScam(row)"
+                  class="dir"
+                  :class="side.direction.toLowerCase()"
+                >
                   <address-icon
-                    :name="row.direction.toLowerCase()"
+                    :name="side.direction.toLowerCase()"
                     :size="11"
                   />
-                  {{ row.direction }}
+                  {{ side.direction }}
                 </span>
-                <span v-if="row.direction === 'SELF'" class="word">
+                <span v-if="side.direction === 'SELF'" class="word">
                   This address
                 </span>
                 <nuxt-link
-                  v-else-if="row.other"
-                  v-tooltip="row.other"
+                  v-else-if="side.address"
+                  v-tooltip="side.address"
                   class="link-2 mono"
-                  :to="`/address/${row.other}`"
-                  >{{ name(row.other) }}</nuxt-link
+                  :to="`/address/${side.address}`"
+                  >{{ name(side.address) }}</nuxt-link
                 >
               </span>
             </td>
@@ -166,37 +90,27 @@
 
 <script>
 import moment from 'moment'
-import { mapGetters } from 'vuex'
 import AddressIcon from './addressIcon.vue'
-import CoinAmount from './coinAmount.vue'
 import Hash from '~/components/transactions/Hash.vue'
 import TransactionAction from '~/components/transactions/TransactionAction.vue'
+import TransactionStatus from '~/components/transactions/TransactionStatus.vue'
 import { isScamAddress } from '~/const/scam-addresses'
 import addressMap from '~/utils/address'
 import { poisonedTxs, transactionRows } from '~/utils/addressOverview'
-import { getRujiraContractProduct } from '~/utils/rujiraContracts'
-
-const ICONS = {
-  swap: 'swap',
-  liquidity: 'liquidity',
-  transfer: 'transfer',
-  refund: 'refund',
-  contract: 'contract',
-  tcy: 'tcy',
-  bond: 'bond',
-}
 
 export default {
   name: 'AddressTransactions',
-  components: { AddressIcon, CoinAmount, Hash, TransactionAction },
+  components: { AddressIcon, Hash, TransactionAction, TransactionStatus },
   props: {
     actions: { type: Array, default: () => [] },
     owner: { type: String, required: true },
     loading: { type: Boolean, default: false },
     failed: { type: Boolean, default: false },
   },
+  data() {
+    return { hoveredType: '' }
+  },
   computed: {
-    ...mapGetters({ pools: 'getPools' }),
     rows() {
       return transactionRows(this.actions, this.owner)
     },
@@ -205,46 +119,17 @@ export default {
     },
   },
   methods: {
-    icon(row) {
-      if (/order$/i.test(row.label)) return 'clock'
-      return ICONS[row.kind] ?? 'list'
-    },
     isScam(row) {
-      return this.poisoned.has(row.hash) || isScamAddress(row.other ?? '')
-    },
-    hasCoins({ what }) {
-      return what.from.length + what.to.length > 0
-    },
-    hasResult({ what }) {
-      return what.to.length > 0 || !!what.target || !!what.pending
-    },
-    failure({ action, type }) {
-      if (type === 'send' && action.status === 'failed') {
-        return action.metadata?.send?.reason || 'The transfer failed'
-      }
-      return type === 'contract' && Number(action.metadata.contract.code)
-        ? 'The contract call failed'
-        : ''
-    },
-    pendingAsset({ action }) {
-      const memo = action.metadata?.swap?.memo ?? ''
-      const isSwapMemo = ['=', 's', 'swap'].includes(
-        memo.split(':')[0].toLowerCase()
+      return (
+        this.poisoned.has(row.hash) ||
+        isScamAddress(row.other ?? '') ||
+        isScamAddress(row.recipient ?? '')
       )
-      return isSwapMemo && this.pools
-        ? this.showAsset(this.getOutAssetFromMemo(memo, this.pools), true)
-        : ''
     },
-    product(row) {
-      if (row.type !== 'contract') return ''
-      const product = getRujiraContractProduct(row.action.out?.[0]?.address)
-      if (product) return product === 'Utilities' ? '' : product
-      // new pairs are deployed ahead of the contract registry
-      return /order$/i.test(row.label) ? 'RUJI Trade' : ''
-    },
-    affiliate({ action }) {
-      const { swap, addLiquidity } = action.metadata ?? {}
-      return swap?.affiliateAddress || addLiquidity?.affiliateAddress || ''
+    sides({ direction, other, recipient }) {
+      const sides = [{ direction, address: other }]
+      if (recipient) sides.push({ direction: 'OUT', address: recipient })
+      return sides
     },
     name(address) {
       return addressMap[address] || this.addressFormatV2(address)
@@ -262,30 +147,18 @@ export default {
 <style lang="scss" scoped>
 @import '~assets/styles/address-sections';
 
-th,
-td {
-  vertical-align: top;
+tbody th,
+tbody td {
+  vertical-align: middle;
 }
-.what,
 .with {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: $space-4 $space-6;
 }
-.refunded {
-  margin-top: $space-6;
-}
 .word {
   color: var(--font-color);
-}
-.via {
-  display: inline-flex;
-  align-items: center;
-  gap: $space-4;
-}
-.arrow {
-  color: var(--text-faint-color);
 }
 .why {
   max-width: 420px;
@@ -296,7 +169,6 @@ td {
   color: var(--font-color);
 }
 
-// one hue per type; the mix keeps the text readable in the light theme too
 .badge,
 .dir {
   --hue: var(--text-faint-color);
@@ -311,25 +183,18 @@ td {
   font-size: $font-size-xs;
   font-weight: 600;
 
-  &.swap,
-  &.bond {
-    --hue: var(--hue-blue);
-  }
-  &.liquidity,
   &.in {
     --hue: var(--primary-color);
   }
   &.refund {
     --hue: var(--hue-red);
   }
-  &.contract {
-    --hue: var(--hue-purple);
-  }
-  &.tcy,
-  &.pending,
   &.out {
     --hue: var(--hue-amber);
   }
+}
+.with + .with {
+  margin-top: $space-6;
 }
 .dir {
   justify-content: center;
