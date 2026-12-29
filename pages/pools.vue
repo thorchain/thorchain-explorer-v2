@@ -1,6 +1,6 @@
 <template>
-  <!-- the overview draws its own title and activity figures -->
-  <nuxt-child v-if="isOverview" />
+  <!-- these pages draw their own title and figures -->
+  <nuxt-child v-if="ownTitle" />
   <Page v-else>
     <Header :title="routes.find((e) => e.link === $route.path).text" />
     <div class="pools-page-container">
@@ -23,14 +23,6 @@ export default {
           link: '/pools/earnings',
         },
         {
-          text: 'TVL by Chain',
-          link: '/pools/tvl',
-        },
-        {
-          text: 'Pool Depths',
-          link: '/pools/depths',
-        },
-        {
           text: 'Rune Pool',
           link: '/pools/runepool',
         },
@@ -38,8 +30,9 @@ export default {
     }
   },
   computed: {
-    isOverview() {
-      return this.$route.path.replace(/\/+$/, '') === '/pools'
+    ownTitle() {
+      const path = this.$route.path.replace(/\/+$/, '')
+      return ['/pools', '/pools/tvl', '/pools/depths'].includes(path)
     },
   },
 }

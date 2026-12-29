@@ -1,678 +1,508 @@
 <template>
-  <div class="container-page depths-page">
-    <div class="depths-controls">
-      <div class="control-item">
-        <span class="control-label">Pool :</span>
-        <Select
-          :options="poolOptions"
-          :option="poolOption"
-          name="pool"
-          @update:option="onPoolChange"
-        >
-          <template>
-            <div class="pool-label">
-              <AssetIcon :asset="poolName" :height="'22px'" />
-              <span class="pool-ticker">{{ poolOption.label }}</span>
-              <span v-if="poolStatus" class="pool-status">{{
-                poolStatus
-              }}</span>
-            </div>
-          </template>
-          <template #option="{ option }">
-            <div class="pool-label">
-              <AssetIcon :asset="option.value" :height="'1.25rem'" />
-              <span class="overflow-label">{{ option.label }}</span>
-            </div>
-          </template>
-        </Select>
+  <Page class="ov-page">
+    <div class="ov-title">
+      <div>
+        <span class="ov-crumbs">
+          <nuxt-link to="/pools">Pools</nuxt-link> / Pool depth
+        </span>
+        <h1>Pool depth</h1>
+        <p>How much of each coin a pool holds. Deeper pools give less slip.</p>
       </div>
-      <Nav
-        :active-mode="chartPeriod"
-        :nav-items="chartPeriods"
-        pre-text="Period :"
-        @update:activeMode="onPeriodChange"
-      />
+      <span v-if="height" class="ov-live">
+        <i />Live · block <b class="mono">{{ height | number('0,0') }}</b>
+      </span>
     </div>
 
-    <cards-header :table-general-stats="depthStats" />
+    <div class="dp-controls">
+      <div class="dp-pool">
+        <span class="label">Pool</span>
+        <Select
+          :value="pool"
+          :options="options"
+          label="Pool"
+          @input="setQuery('pool', $event)"
+        />
+      </div>
+      <nuxt-link class="ov-link" :to="`/pool/${pool}`">
+        Open {{ ticker }} pool
+      </nuxt-link>
+      <div class="ov-options" role="group" aria-label="Period">
+        <button
+          v-for="p in periods"
+          :key="p.mode"
+          type="button"
+          :aria-pressed="String(period.mode === p.mode)"
+          @click="setQuery('period', p.mode)"
+        >
+          {{ p.text }}
+        </button>
+      </div>
+    </div>
 
-    <Card :title="'Pool depth \u00b7 both sides'" extra-class="depth-card">
-      <template #header>
-        <div class="depth-pills">
-          <div v-for="pill in seriesPills" :key="pill.name" class="depth-pill">
-            <span
-              class="pill-dot"
-              :style="{ backgroundColor: pill.color }"
-            ></span>
-            <span class="pill-name" :style="{ color: pill.color }">{{
-              pill.name
-            }}</span>
-            <span class="pill-value">{{ pill.value }}</span>
-          </div>
+    <p v-if="!loading && !points.length" class="ov-card ov-empty">
+      {{
+        failed
+          ? 'Pool depth is unavailable right now.'
+          : 'This pool held nothing in this period.'
+      }}
+    </p>
+    <template v-else>
+      <section class="ov-cells ov-stats">
+        <div v-for="s in stats" :key="s.label">
+          <span class="label">
+            <i v-if="s.color" class="swatch" :style="{ background: s.color }" />
+            {{ s.label }}
+          </span>
+          <span class="ov-value mono">
+            <i v-if="loading" class="sk" style="width: 6rem" />
+            <template v-else>
+              {{ s.value }} <small v-if="s.unit">{{ s.unit }}</small>
+            </template>
+          </span>
+          <span class="label">
+            <template v-if="!loading">
+              <b v-if="s.change" :class="['mono dp-change', s.tone]">{{
+                s.change
+              }}</b>
+              {{ s.note }}
+            </template>
+          </span>
         </div>
-      </template>
+      </section>
 
-      <div class="chart-caption">{{ chartCaption }}</div>
-      <VChart
-        v-if="depthChart && !loading"
-        :option="depthChart"
-        :autoresize="true"
-        :theme="chartTheme"
-      />
-      <ChartLoader v-if="!depthChart || loading" :bar-count="60" />
-    </Card>
-  </div>
+      <div class="dp-row">
+        <section class="ov-card">
+          <div class="ov-head">
+            <div>
+              <h2>Change in depth</h2>
+              <span class="label">
+                Each side against its own start<template v-if="points.length"
+                  >, {{ date(points[0].time, true) }}</template
+                >
+              </span>
+            </div>
+            <div class="ov-legend label">
+              <span>
+                <i class="swatch" :style="{ background: colors.asset }" />{{
+                  ticker
+                }}
+              </span>
+              <span>
+                <i class="swatch" :style="{ background: colors.rune }" />RUNE
+              </span>
+            </div>
+          </div>
+          <div v-if="loading" class="dp-chart sk" />
+          <VChart
+            v-else
+            class="dp-chart"
+            :option="depthChart"
+            :theme="chartTheme"
+            :autoresize="true"
+          />
+          <span class="label">
+            The sides part when the price moves, and move together when
+            liquidity is added or taken out.
+          </span>
+        </section>
+
+        <section class="ov-card">
+          <div class="ov-head">
+            <div>
+              <h2>Pool value</h2>
+              <span class="label">Both sides, at the prices of the time</span>
+            </div>
+          </div>
+          <div v-if="loading" class="dp-chart sk" />
+          <VChart
+            v-else
+            class="dp-chart"
+            :option="valueChart"
+            :theme="chartTheme"
+            :autoresize="true"
+          />
+        </section>
+      </div>
+    </template>
+  </Page>
 </template>
 
 <script>
+import { mapGetters } from 'vuex'
 import moment from 'moment'
 import { use } from 'echarts/core'
 import { SVGRenderer } from 'echarts/renderers'
 import { LineChart } from 'echarts/charts'
 import {
-  TitleComponent,
   TooltipComponent,
-  LegendComponent,
   GridComponent,
   MarkLineComponent,
 } from 'echarts/components'
 import VChart from 'vue-echarts'
-import { assetFromString } from '@xchainjs/xchain-util'
-import { compact, orderBy } from 'lodash'
-import { mapGetters } from 'vuex'
-import ChartLoader from '~/components/ChartLoader.vue'
-import CardsHeader from '~/components/CardsHeader.vue'
+import { assetFromString, compactNumber } from '~/utils'
+import {
+  changeOf,
+  depthHistory,
+  liquidityMoves,
+  poolNow,
+  swapAtSlip,
+} from '~/utils/poolHistory'
 
 use([
   SVGRenderer,
-  GridComponent,
   LineChart,
-  TitleComponent,
   TooltipComponent,
-  LegendComponent,
+  GridComponent,
   MarkLineComponent,
 ])
 
 const DEFAULT_POOL = 'BTC.BTC'
-
-// fixed pair rather than getChainColor() - several chain colours
-// (ETH's #87e9b5, BCH's #4DCA48) sit right on top of the RUNE green
-const ASSET_COLOR = '#f1b90a'
-
-// a both-sides move this large is an LP entering or leaving, which is
-// the thing worth calling out on a year-long view
-const EVENT_THRESHOLD = 0.25
-const MAX_EVENTS = 2
-
-// midgard caps a depth request at 400 points, so anything past a
-// year of dailies has to step up to a coarser bucket
-const CHART_PERIODS = [
-  { text: '90 Days', mode: '90d', interval: 'day', count: 90 },
-  { text: '180 Days', mode: '180d', interval: 'day', count: 180 },
-  { text: '1 Year', mode: '1y', interval: 'day', count: 365 },
-  { text: '2 Years', mode: '2y', interval: 'week', count: 104 },
+// Midgard gives at most 400 points, so longer periods use wider steps
+const PERIODS = [
+  { text: '90 days', mode: '90d', interval: 'day', count: 90 },
+  { text: '180 days', mode: '180d', interval: 'day', count: 180 },
+  { text: '1 year', mode: '1y', interval: 'day', count: 365 },
+  { text: '2 years', mode: '2y', interval: 'week', count: 104 },
   { text: 'All', mode: 'all', interval: 'month', count: 100 },
 ]
+const short = new Intl.NumberFormat('en-US', { notation: 'compact' })
+const COLORS = { asset: '#fbbf24', rune: 'var(--primary-color)' }
 
 export default {
-  name: 'PoolDepths',
-  components: {
-    VChart,
-    ChartLoader,
-    CardsHeader,
-  },
+  components: { VChart },
   data() {
     return {
-      chartPeriods: CHART_PERIODS,
-      poolOptions: [],
-      depthChart: undefined,
-      seriesPills: [],
-      chartCaption: '',
+      periods: PERIODS,
+      colors: COLORS,
       loading: true,
-      depthStats: [
-        { name: 'Asset Depth', value: '-' },
-        { name: 'RUNE Depth', value: '-' },
-        { name: 'Pool Value', value: '-' },
-        { name: 'Members', value: '-' },
-      ],
+      failed: false,
+      intervals: undefined,
     }
   },
+  head() {
+    return { title: `THORChain Network Explorer | ${this.ticker} pool depth` }
+  },
   computed: {
-    ...mapGetters({
-      pools: 'getPools',
-    }),
-    chartPeriod() {
-      const { period } = this.$route.query
-      return CHART_PERIODS.some((p) => p.mode === period) ? period : '1y'
+    ...mapGetters({ pools: 'getPools', chainsHeight: 'getChainsHeight' }),
+    height() {
+      return +this.chainsHeight?.THOR || 0
     },
-    periodConfig() {
-      return CHART_PERIODS.find((p) => p.mode === this.chartPeriod)
-    },
-    poolName() {
+    pool() {
       return this.$route.query.pool || DEFAULT_POOL
     },
-    poolOption() {
-      return { label: this.showAsset(this.poolName), value: this.poolName }
+    period() {
+      const { period } = this.$route.query
+      return PERIODS.find((p) => p.mode === period) ?? PERIODS[2]
     },
-    poolStatus() {
-      const status = (this.pools ?? []).find(
-        (p) => p.asset === this.poolName
-      )?.status
-      return status ? status.charAt(0).toUpperCase() + status.slice(1) : ''
+    ticker() {
+      return assetFromString(this.pool)?.ticker || this.pool
     },
-    assetTicker() {
-      return assetFromString(this.poolName)?.ticker ?? 'Asset'
+    // Deepest first; the open pool is listed even when it isn't active
+    options() {
+      const list = (this.pools ?? [])
+        .filter((p) => p.status === 'available')
+        .sort((a, b) => b.runeDepth - a.runeDepth)
+        .map((p) => p.asset)
+      if (!list.includes(this.pool)) list.unshift(this.pool)
+      return list.map((value) => ({
+        value,
+        label: this.showAsset(value),
+        asset: value,
+      }))
+    },
+    points() {
+      return depthHistory(this.intervals)
+    },
+    // The live pool, or the last of the history for one that isn't listed
+    now() {
+      const pool = this.pools?.find((p) => p.asset === this.pool)
+      return pool ? poolNow(pool) : this.points[this.points.length - 1]
+    },
+    stats() {
+      const { now, points } = this
+      const first = points[0]
+      if (!first || !now) {
+        return [
+          'Pool value',
+          `${this.ticker} in the pool`,
+          'RUNE in the pool',
+          'Swap size at 1% slip',
+        ].map((label) => ({ label, value: '—' }))
+      }
+      const side = (label, color, value, start) => {
+        const change = changeOf(value, start)
+        return {
+          label,
+          color,
+          value: this.amount(value),
+          change: this.signed(change),
+          tone: change < 0 ? 'bad' : change > 0 ? 'good' : '',
+          note: `since ${this.date(first.time, true)}`,
+        }
+      }
+      const swap = swapAtSlip(now.rune, 0.01)
+      const members = points[points.length - 1].members
+      return [
+        {
+          label: 'Pool value',
+          value: now.usd ? this.usd(now.usd) : '—',
+          note: `${members.toLocaleString('en-US')} liquidity providers`,
+        },
+        side(
+          `${this.ticker} in the pool`,
+          COLORS.asset,
+          now.asset,
+          first.asset
+        ),
+        side('RUNE in the pool', COLORS.rune, now.rune, first.rune),
+        {
+          label: 'Swap size at 1% slip',
+          // half of the pool's value is its RUNE
+          value: now.usd ? this.usd((swap / now.rune / 2) * now.usd) : '—',
+          note: `${compactNumber(swap)} RUNE in one swap, not streamed`,
+        },
+      ]
+    },
+    depthChart() {
+      const { points } = this
+      const line = (name, key, color) => ({
+        name,
+        type: 'line',
+        data: points.map((p) => p[key] * 100),
+        // the theme smooths lines, and these are exact
+        smooth: false,
+        showSymbol: false,
+        lineStyle: { width: 2, color },
+        itemStyle: { color },
+      })
+      const series = [
+        line(this.ticker, 'assetChange', COLORS.asset),
+        line('RUNE', 'runeChange', COLORS.rune),
+      ]
+      series[0].markLine = {
+        silent: true,
+        symbol: 'none',
+        lineStyle: { type: 'dashed', color: 'var(--font-color)' },
+        label: {
+          fontFamily: 'Montserrat',
+          fontSize: 11,
+          color: 'var(--font-color)',
+          formatter: ({ data }) => data.text,
+        },
+        data: liquidityMoves(points).map((m) => ({
+          xAxis: m.index,
+          text: `Both sides ${this.signed(m.change, 0)}`,
+          // near an edge the text has to run inwards or it is cut off
+          label: {
+            align:
+              m.index > points.length * 0.8
+                ? 'right'
+                : m.index < points.length * 0.2
+                  ? 'left'
+                  : 'center',
+          },
+        })),
+      }
+      return this.chartOption({
+        series,
+        // a pool that grew many times over has no use for a negative axis
+        min: Math.max(...points.map((p) => p.runeChange)) > 5 ? 0 : undefined,
+        axis: (v) =>
+          v > 0 ? `+${short.format(v)}%` : `${v}%`.replace('-', '−'),
+        rows: (p) => [
+          [
+            this.ticker,
+            `${this.amount(p.asset)} (${this.signed(p.assetChange)})`,
+            COLORS.asset,
+          ],
+          [
+            'RUNE',
+            `${this.amount(p.rune)} (${this.signed(p.runeChange)})`,
+            COLORS.rune,
+          ],
+        ],
+      })
+    },
+    valueChart() {
+      const color = 'var(--c-nodes)'
+      return this.chartOption({
+        series: [
+          {
+            name: 'Pool value',
+            type: 'line',
+            data: this.points.map((p) => p.usd),
+            smooth: false,
+            showSymbol: false,
+            lineStyle: { width: 2, color },
+            itemStyle: { color },
+            areaStyle: { color, opacity: 0.12 },
+          },
+        ],
+        min: 0,
+        axis: (v) => `$${short.format(v)}`,
+        rows: (p) => [
+          ['Pool value', p.usd === null ? '—' : this.usd(p.usd), color],
+        ],
+      })
     },
   },
   watch: {
-    pools: {
-      handler(pools) {
-        this.poolOptions = compact(
-          (pools ?? []).map((p) =>
-            p.status === 'available'
-              ? { label: this.showAsset(p.asset), value: p.asset }
-              : false
-          )
-        )
-      },
-      immediate: true,
-    },
-    poolName() {
-      this.updateDatum()
-    },
-    chartPeriod() {
-      this.updateDatum()
-    },
+    pool: 'load',
+    'period.mode': 'load',
   },
   mounted() {
-    this.updateDatum()
+    this.load()
   },
   methods: {
-    onPoolChange({ value }) {
-      if (value === this.poolName) {
-        return
-      }
-      this.$router.push({ query: { ...this.$route.query, pool: value } })
-    },
-    onPeriodChange(period) {
-      if (period === this.chartPeriod) {
-        return
-      }
-      this.$router.push({ query: { ...this.$route.query, period } })
-    },
-    dateFormat(interval) {
-      const mid = Math.floor((~~interval.endTime + ~~interval.startTime) / 2)
-      return moment(mid * 1e3).format(
-        this.periodConfig.interval === 'month' ? 'YY/MM' : 'YY/MM/DD'
-      )
-    },
-    // echarts paints series colors into SVG presentation attributes,
-    // where `var(--x)` is not a valid value - resolve it to a real
-    // color before handing it over
-    themeColor(name, fallback) {
-      if (typeof window === 'undefined') {
-        return fallback
-      }
-      const value = getComputedStyle(document.documentElement)
-        .getPropertyValue(name)
-        .trim()
-      return value || fallback
-    },
-    amountFormat(value, suffix) {
-      return `${this.$options.filters.number(+value, '0,0.00 a')} ${suffix}`
-    },
-    compactFormat(value) {
-      // vue2-filters cannot parse numeral's optional-decimal syntax
-      // ('0,0.[00] a') - it throws inside parseFormat
-      return this.$options.filters.number(+value, '0,0.0a')
-    },
-    // echarts writes series colours into SVG presentation attributes,
-    // so a fill needs a real rgba() - `var(--x)` never paints
-    fadeColor(hex, alpha) {
-      const parsed = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex)
-      if (!parsed) {
-        return hex
-      }
-      const [r, g, b] = parsed.slice(1).map((c) => parseInt(c, 16))
-      return `rgba(${r}, ${g}, ${b}, ${alpha})`
-    },
-    // 160 BTC against 26M RUNE cannot share a linear axis - the small
-    // side flatlines on zero. Rebase both to 100 at the first non-zero
-    // point so the axis carries relative movement, and keep the real
-    // amounts in the tooltip and the pills.
-    seriesBase(data) {
-      return data.find((v) => v > 0) ?? 0
-    },
-    // pull a series onto another's scale by anchoring both at their
-    // first non-zero point. Plotting RUNE against the asset's base
-    // keeps the shared baseline while leaving the axis in asset units,
-    // so echarts still picks round ticks.
-    rebase(data, targetBase) {
-      const base = this.seriesBase(data)
-      if (!base) {
-        return data.map(() => 0)
-      }
-      return data.map((v) => (v / base) * targetBase)
-    },
-    depthSeries(name, data, color, suffix) {
-      return {
-        type: 'line',
-        name,
-        suffix,
-        showSymbol: false,
-        symbol: 'circle',
-        symbolSize: 6,
-        smooth: false,
-        lineStyle: { color, width: 2 },
-        itemStyle: { color },
-        emphasis: { focus: 'none' },
-        areaStyle: {
-          color: {
-            type: 'linear',
-            x: 0,
-            y: 0,
-            x2: 0,
-            y2: 1,
-            colorStops: [
-              { offset: 0, color: this.fadeColor(color, 0.28) },
-              { offset: 1, color: this.fadeColor(color, 0) },
-            ],
-          },
-        },
-        data,
-      }
-    },
-    // a single interval where both sides move together by a lot is an
-    // LP entering or leaving - worth a marker on a year-long view
-    findEvents(assetDepth, runeDepth) {
-      const moves = []
-      for (let i = 1; i < assetDepth.length; i++) {
-        const prevAsset = assetDepth[i - 1]
-        const prevRune = runeDepth[i - 1]
-        if (!prevAsset || !prevRune) {
-          continue
-        }
-        const assetChange = (assetDepth[i] - prevAsset) / prevAsset
-        const runeChange = (runeDepth[i] - prevRune) / prevRune
-        if (Math.sign(assetChange) !== Math.sign(runeChange)) {
-          continue
-        }
-        const size = Math.min(Math.abs(assetChange), Math.abs(runeChange))
-        if (size >= EVENT_THRESHOLD) {
-          moves.push({ index: i, size, up: assetChange > 0 })
-        }
-      }
-      return orderBy(moves, ['size'], ['desc']).slice(0, MAX_EVENTS)
-    },
-    buildChart(xAxis, assetDepth, runeDepth, poolValueUSD) {
-      const runeColor = this.themeColor('--primary-color', '#2cbe8c')
-      const axisColor = this.themeColor('--font-color', '#9f9f9f')
-      const gridColor = this.themeColor('--border-color', '#2b2f35')
-      // the rails should frame the plot, not compete with the series
-      const railColor = this.fadeColor(axisColor, 0.35)
-      const ticker = this.assetTicker
-
-      const real = [assetDepth, runeDepth]
-      const assetBase = this.seriesBase(assetDepth)
-      const series = [
-        this.depthSeries(`${ticker} depth`, assetDepth, ASSET_COLOR, ticker),
-        this.depthSeries(
-          'RUNE depth',
-          this.rebase(runeDepth, assetBase),
-          runeColor,
-          'RUNE'
-        ),
-      ]
-
-      const events = this.findEvents(assetDepth, runeDepth)
-      if (events.length) {
-        series[0].markLine = {
-          silent: true,
-          symbol: ['none', 'circle'],
-          symbolSize: 5,
-          lineStyle: { color: axisColor, type: 'dashed', width: 1 },
-          label: {
-            show: true,
-            position: 'end',
-            distance: 8,
-            color: axisColor,
-            fontSize: 11,
-            fontFamily: 'ProductSans',
-            formatter: ({ data }) => data.eventLabel,
-          },
-          data: events.map((e) => ({
-            xAxis: e.index,
-            eventLabel: `Both sides ${e.up ? '+' : '-'}${Math.round(
-              e.size * 100
-            )}%`,
-            // near the right edge the label has to run leftwards or it
-            // gets clipped by the grid
-            label: {
-              align: e.index > assetDepth.length * 0.8 ? 'right' : 'left',
-            },
-          })),
-        }
-      }
-
-      this.seriesPills = series.map((serie, i) => ({
-        name: serie.suffix,
-        color: serie.lineStyle.color,
-        value: this.compactFormat(
-          (i === 0 ? assetDepth : runeDepth)[assetDepth.length - 1]
-        ),
-      }))
-
-      this.depthChart = {
-        title: { show: false },
-        legend: { show: false },
-        tooltip: {
-          confine: true,
-          trigger: 'axis',
-          axisPointer: {
-            type: 'line',
-            lineStyle: { color: axisColor, type: 'dashed', width: 1 },
-          },
-          formatter: (param) => `
-            <div class="tooltip-header">${param[0].axisValue}</div>
-            ${param
-              .map(
-                (p) => `
-              <div class="tooltip-body">
-                <div class="tooltip-item">
-                  <div class="data-color" style="background-color: ${
-                    p.color
-                  }"></div>
-                  <span>${p.seriesName}</span>
-                </div>
-                <b>${this.compactFormat(
-                  real[p.seriesIndex][p.dataIndex]
-                )} <small>${series[p.seriesIndex].suffix}</small></b>
-              </div>
-            `
-              )
-              .join('')}
-            <hr>
-            <div class="tooltip-body">
-              <span>Pool value</span>
-              <b>$${this.compactFormat(poolValueUSD[param[0].dataIndex])}</b>
-            </div>
-          `,
-        },
-        xAxis: {
-          type: 'category',
-          data: xAxis,
-          boundaryGap: false,
-          splitLine: { show: false },
-          axisTick: { show: false },
-          axisLine: { show: true, lineStyle: { color: railColor } },
-          axisLabel: {
-            fontFamily: 'ProductSans',
-            color: axisColor,
-            // a year of dailies otherwise crams ~25 ticks along the axis
-            interval: Math.max(0, Math.ceil(xAxis.length / 8) - 1),
-          },
-        },
-        yAxis: {
-          type: 'value',
-          // both series share one axis, so anchoring at zero keeps the
-          // two sides visually comparable
-          min: 0,
-          // the shared theme turns split lines off and the ticks on;
-          // keep the rail, drop the tick stubs
-          axisLine: { show: true, lineStyle: { color: railColor } },
-          axisTick: { show: false },
-          axisLabel: {
-            fontFamily: 'ProductSans',
-            color: axisColor,
-            formatter: (value) => this.compactFormat(value),
-          },
-          splitLine: {
-            show: true,
-            lineStyle: { color: gridColor, type: 'solid' },
-          },
-        },
-        grid: {
-          left: 0,
-          right: 12,
-          // headroom for the event labels sitting on top of the lines
-          top: events.length ? 40 : 16,
-          bottom: 0,
-          containLabel: true,
-        },
-        series,
-      }
-    },
-    async updateDatum() {
-      const { interval, count } = this.periodConfig
+    async load() {
+      const { pool } = this
+      const { mode, count, interval } = this.period
       this.loading = true
-
+      let intervals
+      let failed = false
       try {
-        const {
-          data: { intervals = [] },
-        } = await this.$api.getPoolDepth(
-          this.poolName,
+        const { data } = await this.$api.getPoolDepth(
+          pool,
           count,
           undefined,
           interval
         )
-
-        const xAxis = []
-        const assetDepth = []
-        const runeDepth = []
-        const poolValueUSD = []
-
-        intervals.forEach((it) => {
-          xAxis.push(this.dateFormat(it))
-          assetDepth.push(+it.assetDepth / 1e8)
-          runeDepth.push(+it.runeDepth / 1e8)
-          poolValueUSD.push((+it.assetDepth / 1e8) * +it.assetPriceUSD * 2)
-        })
-
-        this.chartCaption = xAxis.length
-          ? `Axis in ${this.assetTicker} \u00B7 RUNE rebased to the same ` +
-            `start \u00B7 ${xAxis[0]} \u2192 ${xAxis[xAxis.length - 1]} ` +
-            `\u00B7 hover for both amounts`
-          : ''
-
-        this.buildChart(xAxis, assetDepth, runeDepth, poolValueUSD)
-        this.setStats(intervals)
+        intervals = data.intervals
       } catch (error) {
-        console.error('Error fetching pool depth history:', error)
-        this.depthChart = undefined
-        this.seriesPills = []
-      } finally {
-        this.loading = false
+        console.warn(`Failed to load the depth of ${pool}:`, error)
+        failed = true
+      }
+      // another pool or period was picked while this one loaded
+      if (pool !== this.pool || mode !== this.period.mode) return
+      this.intervals = intervals
+      this.failed = failed
+      this.loading = false
+    },
+    setQuery(key, value) {
+      if (value === this.$route.query[key]) return
+      this.$router.replace({ query: { ...this.$route.query, [key]: value } })
+    },
+    chartOption({ series, axis, rows, min }) {
+      const { points } = this
+      const label = {
+        fontFamily: 'Roboto Mono',
+        fontSize: 11,
+        color: 'var(--text-faint-color)',
+      }
+      return {
+        tooltip: {
+          confine: true,
+          trigger: 'axis',
+          formatter: ([{ dataIndex }]) => `
+            <div class="tooltip-header">
+              ${this.date(points[dataIndex].time, true)}
+            </div>
+            <div class="tooltip-body">
+              ${rows(points[dataIndex])
+                .map(
+                  ([name, value, color]) =>
+                    `<div class="tooltip-item space"><span class="tooltip-item"><div class="data-color" style="background-color: ${color}"></div>${name}</span><b>${value}</b></div>`
+                )
+                .join('')}
+            </div>`,
+        },
+        grid: { left: 4, right: 22, top: 26, bottom: 10, containLabel: true },
+        xAxis: {
+          type: 'category',
+          boundaryGap: false,
+          data: points.map((p) => this.date(p.time)),
+          axisLine: {
+            onZero: false,
+            lineStyle: { color: 'var(--border-color)' },
+          },
+          axisTick: { show: false },
+          axisLabel: { ...label, hideOverlap: true },
+        },
+        yAxis: {
+          type: 'value',
+          min,
+          splitNumber: 4,
+          axisLine: { show: false },
+          axisTick: { show: false },
+          axisLabel: { ...label, formatter: axis },
+          splitLine: {
+            show: true,
+            lineStyle: { type: 'dashed', color: 'var(--border-color)' },
+          },
+        },
+        series,
       }
     },
-    setStats(intervals) {
-      const last = intervals[intervals.length - 1]
-      const first = intervals[0]
-      if (!last) {
-        return
-      }
-
-      const asset = +last.assetDepth / 1e8
-      const startAsset = +first.assetDepth / 1e8
-      const change = startAsset ? ((asset - startAsset) / startAsset) * 100 : 0
-
-      this.depthStats = [
-        {
-          name: 'Asset Depth',
-          value: this.amountFormat(asset, this.assetTicker),
-          // CardsHeader renders ProgressIcon without its `filter` prop,
-          // so the unit has to travel with the value
-          change: `${Math.abs(change).toFixed(2)}%`,
-          isDown: change < 0,
-          description: `Change over the selected period, from ${this.amountFormat(
-            startAsset,
-            this.assetTicker
-          )}`,
-        },
-        {
-          name: 'RUNE Depth',
-          value: this.amountFormat(+last.runeDepth / 1e8, 'RUNE'),
-        },
-        {
-          name: 'Pool Value',
-          value: `$${this.$options.filters.number(
-            (+last.assetDepth / 1e8) * +last.assetPriceUSD * 2,
-            '0,0.00 a'
-          )}`,
-          description: 'Both sides of the pool at the latest asset price',
-        },
-        {
-          name: 'Members',
-          value: this.$options.filters.number(+last.membersCount, '0,0'),
-        },
-      ]
+    date(time, exact = false) {
+      const day = moment.utc(time)
+      if (this.period.interval === 'month') return day.format('MMM YYYY')
+      return day.format(exact ? 'MMM D, YYYY' : 'MMM D')
     },
-  },
-  head() {
-    return {
-      title: `THORChain Network Explorer | ${this.poolName} Depth`,
-    }
+    amount(value) {
+      return value >= 1e5
+        ? compactNumber(value)
+        : value.toLocaleString('en-US', { maximumFractionDigits: 2 })
+    },
+    usd(value) {
+      return `$${compactNumber(value)}`
+    },
+    signed(share, decimals = 1) {
+      if (share === null || share === undefined) return ''
+      // past ten times, a percentage is hard to read
+      if (share >= 9) return `${(share + 1).toFixed(0)}×`
+      const pct = (Math.abs(share) * 100).toFixed(decimals)
+      return `${share < 0 ? '−' : '+'}${pct}%`
+    },
   },
 }
 </script>
 
 <style lang="scss" scoped>
-.depths-page {
-  .depths-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: $space-16;
-    margin-bottom: $space-10;
-  }
+@import '~assets/styles/overview-cards';
 
-  .control-item {
-    display: flex;
-    align-items: center;
-    gap: $space-8;
-  }
+small {
+  font-size: 11px;
+  color: var(--font-color);
+}
+.dp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-12 $space-16;
 
-  .control-label {
-    color: var(--sec-font-color);
-  }
+  .ov-options {
+    margin-left: auto;
 
-  .pool-label {
-    display: flex;
-    align-items: center;
-  }
-
-  .overflow-label {
-    max-width: 150px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .depth-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: $space-8;
-  }
-
-  .depth-pill {
-    display: flex;
-    align-items: center;
-    gap: $space-6;
-    padding: $space-5 $space-10;
-    border: 1px solid var(--border-color);
-    border-radius: $radius-full;
-    background-color: var(--darker-bg);
-    font-size: $font-size-sm;
-
-    .pill-dot {
-      width: 0.5rem;
-      height: 0.5rem;
-      border-radius: $radius-full;
+    @media (max-width: 640px) {
+      margin-left: 0;
     }
-
-    .pill-name {
-      color: var(--sec-font-color);
-      font-weight: 700;
-    }
-
-    .pill-value {
-      color: var(--font-color);
-    }
-  }
-
-  .chart-caption {
-    color: var(--font-color);
-    font-size: $font-size-xs;
-    margin-bottom: $space-12;
-    padding-left: $space-12;
-  }
-
-  .echarts {
-    width: 100%;
-    // other pages leak a global `.echarts { min-height: 400px }`, so
-    // pin both here to keep the height the same however you got here
-    height: 400px;
-    min-height: 400px;
   }
 }
-</style>
+.dp-pool {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-8;
+}
+.dp-change {
+  color: var(--tone, inherit);
+}
+.dp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+  gap: $space-16;
 
-<style lang="scss">
-.depths-page {
-  // pool chip, per spec section 2. `.option-dialog` lives inside
-  // `.option-wrapper`, so every rule here is direct-child scoped to
-  // keep it off the dropdown rows.
-  .option-wrapper {
-    align-items: center;
-    padding: 7px 13px 7px 9px;
-    border-radius: 9px;
-    background-color: var(--surface-4-color);
-    // spec #263238 - no repo token for it yet
-    border: 1px solid #263238;
-
-    > .pool-label {
-      align-items: center;
-
-      .icon-asset-container {
-        margin-right: 9px;
-      }
-    }
-
-    .pool-ticker {
-      font-weight: 700;
-      font-size: 14px;
-      color: var(--sec-font-color);
-    }
-
-    .pool-status {
-      margin-left: 9px;
-      font-weight: 400;
-      font-size: 11px;
-      color: var(--text-dim-color);
-    }
-
-    .select-caret {
-      margin-left: 9px;
-    }
+  @media (max-width: 1000px) {
+    grid-template-columns: minmax(0, 1fr);
   }
+}
+.dp-chart {
+  // other pages set a min-height on every chart
+  min-height: 0;
+  width: 100%;
+  height: 320px;
 
-  // the reference runs title, caption and plot together as one block -
-  // Card's default header rule draws a divider between them
-  .depth-card {
-    .card-header {
-      border-bottom: none;
-      padding-bottom: $space-0;
-    }
-
-    .card-body {
-      padding-top: $space-8;
-    }
-  }
-
-  .tooltip-body {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
+  @media (max-width: 640px) {
+    height: 240px;
   }
 }
 </style>

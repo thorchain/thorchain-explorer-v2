@@ -124,10 +124,21 @@ button {
   align-items: baseline;
   gap: $space-8;
 
-  > div {
+  > div:not(.ov-options, .ov-legend) {
     display: flex;
     flex-direction: column;
     gap: $space-3;
+  }
+}
+.ov-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-6 $space-18;
+
+  span {
+    display: inline-flex;
+    align-items: center;
+    gap: $space-6;
   }
 }
 .ov-empty {
@@ -189,5 +200,72 @@ button {
 @keyframes ov-pulse {
   50% {
     opacity: 0.45;
+  }
+}
+
+// Freshness of live data, in the title row
+.ov-live {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-6;
+  padding: $space-7 $space-14;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-full;
+  font-size: $font-size-xs;
+
+  i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--primary-color);
+  }
+}
+
+// One choice out of a few, such as the period of a chart
+.ov-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-6;
+
+  button {
+    min-height: 32px;
+    padding: $space-0 $space-12;
+    border: 1px solid var(--border-color);
+    border-radius: $radius-md;
+    background: none;
+    color: var(--font-color);
+    font: inherit;
+    font-size: $font-size-s;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--sec-font-color);
+    }
+    &[aria-pressed='true'] {
+      border-color: var(--chip-on-border);
+      background: var(--chip-on-bg);
+      color: var(--chip-on-text);
+      font-weight: 600;
+    }
+    @media (max-width: 640px) {
+      min-height: 44px;
+    }
+  }
+}
+
+// The row of headline figures
+.ov-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-radius: $radius-2lg;
+
+  > div {
+    padding: $space-14 $space-16;
+  }
+  .ov-value {
+    font-size: 22px;
+    line-height: 1.25;
+  }
+  @media (max-width: 900px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
