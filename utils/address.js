@@ -3,6 +3,10 @@
 const known = {
   thor17gw75axcnr8747pkanye45pnrwk7p9c3cqncsv: ['Bond Module', 'module'],
   thor1dheycdevq39qlkxs2a6wuuzyn4aqxhve4qxtxt: ['Reserve Module', 'module'],
+  thor1vmafl8f3s6uuzwnxkqz0eza47v6ecn0t086r2p: [
+    'Protocol-owned liquidity',
+    'module',
+  ],
   thor1cqg8pyxnq03d88cl3xfn5wzjkguw5kh9enwte4: ['Binance Cold', 'exchange'],
   thor1g98cy3n9mmjrpn0sxmn63lztelera37n8n67c0: ['Pool Module', 'module'],
   thor1mtqtupwgjwn397w3dx9fqmqgzrfzq3240frash: ['Bybit', 'exchange'],
