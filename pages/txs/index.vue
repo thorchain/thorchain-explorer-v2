@@ -69,22 +69,13 @@
           </form>
           <label class="asset">
             <span>Asset</span>
-            <select
+            <Select
               :value="$route.query.asset || ''"
-              @change="go(setAsset($route.query, $event.target.value))"
-            >
-              <option value="">Any</option>
-              <option
-                v-for="(name, kind) in assetKinds"
-                :key="kind"
-                :value="kind"
-              >
-                {{ name }}
-              </option>
-              <option v-if="otherAsset" :value="otherAsset">
-                {{ otherAsset }}
-              </option>
-            </select>
+              :options="assetOptions"
+              label="Asset"
+              bare
+              @input="go(setAsset($route.query, $event))"
+            />
           </label>
           <advanced-filter />
         </div>
@@ -178,7 +169,6 @@ export default {
       count: undefined,
       fetchRequestId: 0,
       searchValue: '',
-      assetKinds: ASSET_KINDS,
       groups: [{ key: 'all', label: 'All' }, ...TX_GROUPS],
     }
   },
@@ -203,9 +193,20 @@ export default {
     applied() {
       return appliedFilters(this.$route.query)
     },
-    otherAsset() {
+    assetOptions() {
       const { asset } = this.$route.query
-      return ASSET_KINDS[asset] ? undefined : asset
+      const options = [
+        { value: '', label: 'Any' },
+        ...Object.entries(ASSET_KINDS).map(([value, label]) => ({
+          value,
+          label,
+        })),
+      ]
+      // one asset, picked in More filters
+      if (asset && !ASSET_KINDS[asset]) {
+        options.push({ value: asset, label: asset })
+      }
+      return options
     },
   },
   watch: {
@@ -321,8 +322,7 @@ button {
   cursor: pointer;
 }
 
-button:focus-visible,
-select:focus-visible {
+button:focus-visible {
   outline: 2px solid var(--primary-color);
   outline-offset: 2px;
 }
@@ -507,16 +507,6 @@ select:focus-visible {
       color: var(--text-faint-color);
     }
   }
-}
-
-.asset select {
-  max-width: 150px;
-  min-height: 32px;
-  border: none;
-  background: var(--bgl-color);
-  color: var(--sec-font-color);
-  font: inherit;
-  cursor: pointer;
 }
 
 .applied {

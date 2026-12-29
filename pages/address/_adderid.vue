@@ -224,6 +224,7 @@ import {
   liquidityRows,
   tcyEarnings,
   walletRows,
+  transactionRows,
 } from '~/utils/addressOverview'
 import {
   KOINLY_CSV_TOOLTIP,
@@ -512,7 +513,10 @@ export default {
       if (!(this.count > -1)) return `${shown} transactions · newest first`
       const start = (this.currentPage - 1) * this.limit
       const format = (v) => this.$options.filters.number(v, '0,0')
-      return `Showing ${format(start + 1)}–${format(start + shown)} of ${format(this.count)}`
+      const rows = transactionRows(this.addrTxs.actions, this.address).length
+      const merged =
+        rows < shown ? ` · grouped into ${format(rows)} transactions` : ''
+      return `Showing ${format(start + 1)}–${format(start + shown)} of ${format(this.count)}${merged}`
     },
     hasTransactionsForExport() {
       return !!this.addrTxs?.actions?.length
@@ -736,6 +740,13 @@ export default {
       this.$api
         .getAsgard()
         .then(({ data }) => {
+          const byKey = (data || []).find((v) => v.pub_key === address)
+          const thorAddress = byKey?.addresses.find((a) => a.chain === 'THOR')
+          if (thorAddress) {
+            // balances and transactions are listed by address, not public key
+            this.$router.replace(`/address/${thorAddress.address}`)
+            return
+          }
           const vault = (data || []).find((v) =>
             v.addresses.some(
               (a) => a.address.toUpperCase() === address.toUpperCase()

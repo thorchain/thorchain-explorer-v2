@@ -34,26 +34,31 @@
               v-if="props.column.field === 'hash'"
               :param="props.row[props.column.field]"
             />
-            <div
-              v-if="props.column.field === 'from' && props.row.to"
-              class="to-address"
-            >
-              <div class="address-direction">
-                <receive-icon class="send-icon" />
-                <Address
-                  :address="props.row.to"
-                  :hovered-address="hoveredAddress"
-                  :disable="owner && owner === props.row.to"
-                  :use-custom-name="true"
-                  @setHovered="setHoveredAddress"
-                  @removeHovered="removeHoveredAddress"
-                />
+            <template v-if="props.column.field === 'from'">
+              <div
+                v-for="to in recipients(props.row)"
+                :key="to"
+                class="to-address"
+              >
+                <div class="address-direction">
+                  <receive-icon class="send-icon" />
+                  <Address
+                    :address="to"
+                    :hovered-address="hoveredAddress"
+                    :disable="owner && owner === to"
+                    :use-custom-name="true"
+                    @setHovered="setHoveredAddress"
+                    @removeHovered="removeHoveredAddress"
+                  />
+                </div>
               </div>
-            </div>
+            </template>
           </div>
           <div v-else-if="props.column.field === 'type'" class="type">
             <transaction-status
-              :row="props.row"
+              v-for="step in stepTypes(props.row.steps)"
+              :key="step.type"
+              :row="step.action"
               :hovered-type="hoveredType"
               @setHoveredType="setHoveredType"
               @removeHoveredType="removeHoveredType"
@@ -65,10 +70,12 @@
             </nuxt-link>
           </div>
           <div v-else-if="props.column.field === 'action'">
-            <transaction-action
-              :row="props.row"
+            <action-steps
+              :steps="props.row.steps"
+              :expanded="!!expanded[props.row.key]"
               :show-inline-usd="showInlineUsd"
-            ></transaction-action>
+              @toggle="toggle(props.row.key)"
+            />
           </div>
           <div
             v-else-if="props.column.field === 'direction'"
@@ -106,7 +113,7 @@
 <script>
 import moment from 'moment'
 import TransactionStatus from './transactions/TransactionStatus.vue'
-import TransactionAction from './transactions/TransactionAction.vue'
+import ActionSteps from './transactions/ActionSteps.vue'
 import Address from './transactions/Address.vue'
 import Hash from './transactions/Hash.vue'
 import sendIcon from '~/assets/images/send.svg?inline'
@@ -114,13 +121,19 @@ import alertIcon from '~/assets/images/alert.svg?inline'
 import receiveIcon from '~/assets/images/receive.svg?inline'
 import { AssetImage } from '~/classes/assetImage'
 import { isScamAddress } from '~/const/scam-addresses'
-import { poisonedTxs } from '~/utils/addressOverview'
+import {
+  actionView,
+  poisonedTxs,
+  stepTypes,
+  transactionRows,
+  visibleSteps,
+} from '~/utils/addressOverview'
 import stickyHeaderScrollSync from '~/mixins.js/stickyHeaderScrollSync'
 
 export default {
   components: {
     TransactionStatus,
-    TransactionAction,
+    ActionSteps,
     Address,
     Hash,
     sendIcon,
@@ -186,6 +199,7 @@ export default {
     return {
       hoveredType: '',
       hoveredAddress: '',
+      expanded: {},
       cols: [
         {
           label: 'Transaction Hash',
@@ -236,6 +250,21 @@ export default {
     },
   },
   methods: {
+    stepTypes,
+    toggle(key) {
+      this.$set(this.expanded, key, !this.expanded[key])
+    },
+    recipientOf(action) {
+      return action.out?.find((e) => !e.affiliate && e.address)?.address || ''
+    },
+    recipients({ key, steps }) {
+      const shown = visibleSteps(steps, this.expanded[key])
+      return [
+        ...new Set(
+          shown.map((s) => this.recipientOf(s.action)).filter(Boolean)
+        ),
+      ]
+    },
     getDirection(fromAddr, toAddr) {
       if (fromAddr === toAddr) {
         return 'SELF'
@@ -253,24 +282,32 @@ export default {
 
       const suspiciousTxs = poisonedTxs(txs.actions, this.owner)
 
-      for (let i = 0; i < txs?.actions?.length; i++) {
-        const t = txs?.actions[i]
+      // Extra columns, like the volume, are about one action, so those tables
+      // list every action
+      const rows = this.props.length
+        ? txs.actions.map((action, i) => {
+            const step = { key: `action-${i}`, action, ...actionView(action) }
+            return { ...step, steps: [step] }
+          })
+        : transactionRows(txs.actions, this.owner)
+
+      for (const { key, action: t, steps } of rows) {
         const fromAddr = t.in?.find((e) => e.address)?.address || ''
-        const toAddr =
-          t.out?.find((e) => !e.affiliate && e.address)?.address || ''
+        const toAddr = this.recipientOf(t)
         const direction = this.getDirection(fromAddr, toAddr)
 
         const txIsScam =
           suspiciousTxs.includes(t.in.find((e) => e.txID)?.txID) ||
           isScamAddress(fromAddr) ||
-          isScamAddress(toAddr)
+          steps.some((s) => isScamAddress(this.recipientOf(s.action)))
         actions.push({
           ...t,
+          key,
+          steps,
           hash:
             t.in.find((e) => e.txID)?.txID || t.out.find((e) => e.txID)?.txID,
           age: t.date,
           from: fromAddr,
-          to: toAddr,
           direction,
           isScam: txIsScam,
         })
@@ -443,8 +480,9 @@ export default {
 }
 .type {
   display: flex;
-  gap: 8px;
-  align-items: center;
+  flex-direction: column;
+  gap: $space-4;
+  align-items: flex-start;
 }
 
 .direction-class {

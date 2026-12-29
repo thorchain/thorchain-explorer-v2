@@ -20,7 +20,7 @@
 </template>
 
 <script>
-import { actionKind, actionType } from '~/utils/addressOverview'
+import { actionKind, actionType, isLimitCancel } from '~/utils/addressOverview'
 
 // Types that undo another one (bond, add LP, stake) by taking the funds out
 const EXITS = ['unbond', 'leave', 'withdraw', 'runePoolWithdraw', 'tcyUnstake']
@@ -41,7 +41,9 @@ export default {
       return actionType(this.row)
     },
     kind() {
-      return EXITS.includes(this.type) ? 'exit' : actionKind(this.type)
+      return EXITS.includes(this.type) || isLimitCancel(this.row)
+        ? 'exit'
+        : actionKind(this.type)
     },
   },
   methods: {
@@ -68,6 +70,8 @@ export default {
           return 'TCY Unstake'
         case 'limitSwap':
           return 'Limit Swap'
+        case 'limitSwapMod':
+          return isLimitCancel(this.row) ? 'Cancel Limit' : 'Modify Limit'
         case 'toggleMaintenance':
           return 'Maintenance'
         case 'setVersion':
