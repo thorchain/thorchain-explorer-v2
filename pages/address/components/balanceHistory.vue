@@ -1,16 +1,18 @@
 <template>
   <Card
-    title="RUNE Balance History"
+    title="RUNE balance"
     :is-loading="loading"
     style="height: 100%; display: flex; flex-direction: column"
   >
     <template #header>
       <div class="card-header-content">
+        <span class="period">Last 30 days</span>
         <div class="unit-switcher">
           <label class="switch">
             <input
               type="checkbox"
               :checked="showValue"
+              aria-label="Show the balance in USD"
               @change="showValue = !showValue"
             />
             <span class="slider round"></span>
@@ -28,6 +30,7 @@
       :theme="chartTheme"
       class="address-history-chart"
     />
+    <p v-else class="history-empty">No balance history for this address.</p>
   </Card>
 </template>
 
@@ -104,7 +107,9 @@ export default {
           this.$emit('negative-balance')
           return
         }
-        this.chartOptions = this.formatBalanceHistory(this.balanceData)
+        this.chartOptions = this.balanceData.length
+          ? this.formatBalanceHistory(this.balanceData)
+          : undefined
       } catch (error) {
         console.error('Error fetching balance history:', error)
         this.balanceData = []
@@ -258,7 +263,6 @@ export default {
                 const offset = val.max - val.min
                 return Math.max(0, val.min - offset)
               },
-              max: 'dataMax',
               show: true,
               splitNumber: 4,
               axisLine: { show: false },
@@ -314,6 +318,18 @@ export default {
 .card-header-content {
   display: flex;
   align-items: center;
+}
+
+.period {
+  margin-right: $space-14;
+  font-size: $font-size-xs;
+  color: var(--font-color);
+}
+.history-empty {
+  margin: 0;
+  padding: $space-32 $space-20;
+  text-align: center;
+  font-size: $font-size-s;
 }
 
 .unit-switcher {

@@ -40,7 +40,7 @@ export const stagenetNav = {
         },
         {
           name: 'Outbound Fees',
-          link: '/network/outbounds',
+          link: '/network/outbound-fees',
         },
       ],
     },

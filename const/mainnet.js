@@ -40,7 +40,7 @@ export const mainnetNav = {
         },
         {
           name: 'Outbound Fees',
-          link: '/network/outbounds',
+          link: '/network/outbound-fees',
         },
         {
           name: 'Map of Chains',

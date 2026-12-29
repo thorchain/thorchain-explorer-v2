@@ -177,33 +177,28 @@ export function setAsset(query, asset) {
   return asset ? { ...next, asset } : next
 }
 
-// One-click filters above the transactions of an address
+// One-click filters above the transactions of an address. Contract covers
+// Rujira orders and staking: the API has one type for both.
 export const QUICK_FILTERS = [
   { key: 'all', label: 'All', types: [] },
   { key: 'swap', label: 'Swaps', types: ['swap'] },
-  { key: 'lp', label: 'LP', types: ['addLiquidity', 'withdraw'] },
+  { key: 'limit', label: 'Limit', types: ['limitSwap'] },
+  { key: 'contract', label: 'Contract', types: ['contract'] },
+  { key: 'lp', label: 'Liquidity', types: ['addLiquidity', 'withdraw'] },
   { key: 'bond', label: 'Bond', types: ['bond', 'unbond'] },
   { key: 'send', label: 'Transfers', types: ['send'] },
-  { key: 'trade', label: 'Trade', types: ['swap'], asset: 'trade' },
-  { key: 'limit', label: 'Limit', types: ['limitSwap'] },
 ]
 
 /** @returns {string|null} null when the types match none of them */
 export function activeQuickFilter(query) {
   const types = actionTypes(query.type)
-  const matches = QUICK_FILTERS.filter(
-    (f) => sameTypes(types, f.types) && (!f.asset || f.asset === query.asset)
-  )
-  return (matches.find((f) => f.asset) ?? matches[0])?.key ?? null
+  return QUICK_FILTERS.find((f) => sameTypes(types, f.types))?.key ?? null
 }
 
 export function selectQuickFilter(query, key) {
   const next = without(query, [...PAGING, 'type'])
-  // Trade sets the asset, so leaving it takes it away again
-  if (activeQuickFilter(query) === 'trade') delete next.asset
-  const { types, asset } = QUICK_FILTERS.find((f) => f.key === key)
+  const { types } = QUICK_FILTERS.find((f) => f.key === key)
   if (types.length) next.type = types.join(',')
-  if (asset) next.asset = asset
   return next
 }
 

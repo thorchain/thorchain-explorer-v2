@@ -607,6 +607,7 @@ import {
   getRujiraContractLabel,
   getRujiraContractProduct,
 } from '~/utils/rujiraContracts'
+import { contractActionType } from '~/utils/contractActions'
 import Address from '~/components/transactions/Address.vue'
 import ProductBadge from '~/components/ProductBadge.vue'
 
@@ -813,35 +814,7 @@ export default {
     getContractFailureReason(row) {
       return this.getContractLogs(row) || 'Contract call failed'
     },
-    getContractActionType(row) {
-      const msg = row?.metadata?.contract?.msg || {}
-      if (msg.order) return (msg.order[0] || []).length > 1 ? 'Scale Order' : 'Limit Order'
-      if (msg.swap) return 'Market Order'
-      if (msg.cancel_instance) return 'Cancel Strategy'
-      if (Array.isArray(msg.execute)) return 'Execute Strategies'
-      if (msg.liquidate) return 'Liquidation'
-      if (msg.liquid && 'bond' in msg.liquid) return 'Liquid Stake'
-      if (msg.liquid && 'unbond' in msg.liquid) return 'Liquid Unstake'
-      if ('withdraw' in msg) return 'Ghost Vault Withdraw'
-      if ('deposit' in msg) return 'Ghost Vault Deposit'
-      if (msg.account?.claim !== undefined) return 'Claim Rewards'
-      if (msg.account && 'bond' in msg.account) return 'Yielding Stake'
-      if (msg.account && 'unbond' in msg.account) return 'Yielding Unstake'
-      if (msg.account) return 'Credit Account'
-      if (msg.range?.create) return 'CCL Range'
-      if (msg.range?.claim) return 'Claim Yield'
-      if (msg.range?.transfer) return 'Transfer CCL'
-      // Event-based fallbacks only — every msg-based check above must stay
-      // ahead of them. A range action settles its position through the book,
-      // so it emits `wasm-rujira-fin/trade` too and would otherwise be
-      // mislabelled "Market Order".
-      const events = row?.metadata?.contract?.contractEvents || []
-      if (events.some((e) => e.type === 'wasm-calc-manager/strategy.execute'))
-        return 'CALC Strategy'
-      if (events.some((e) => e.type === 'wasm-rujira-fin/trade'))
-        return 'Market Order'
-      return null
-    },
+    getContractActionType: contractActionType,
     getContractTypeTone(type) {
       if (type === 'Limit Order') return 'gold'
       if (type === 'Market Order') return 'blue'

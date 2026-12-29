@@ -97,6 +97,10 @@ export default {
           redirect: '/network/earnings',
         },
         {
+          path: '/network/outbounds',
+          redirect: '/network/outbound-fees',
+        },
+        {
           path: '/network/churn',
           redirect: '/network#churn',
         },

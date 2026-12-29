@@ -265,6 +265,20 @@ export function getTcyInfo(params) {
   )
 }
 
+// Payout rounds of the last 30 days, oldest first
+export function getTcyPayouts() {
+  return $axiosInstace.get(
+    endpoints[process.env.NETWORK].SERVER_URL + 'api/tcyPayouts'
+  )
+}
+
+// TCY staked and unstaked per day, last 30 days
+export function getTcyStaking() {
+  return $axiosInstace.get(
+    endpoints[process.env.NETWORK].SERVER_URL + 'api/tcyStaking'
+  )
+}
+
 export function getDenoms() {
   return $axiosInstace.get(
     endpoints[process.env.NETWORK].SERVER_URL + 'api/denoms'
