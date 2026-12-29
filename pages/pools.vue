@@ -1,5 +1,7 @@
 <template>
-  <Page>
+  <!-- the overview draws its own title and activity figures -->
+  <nuxt-child v-if="isOverview" />
+  <Page v-else>
     <Header :title="routes.find((e) => e.link === $route.path).text" />
     <div class="pools-page-container">
       <pooled-view v-if="isMainnet()"></pooled-view>
@@ -16,10 +18,6 @@ export default {
   data() {
     return {
       routes: [
-        {
-          text: 'Pools',
-          link: '/pools/main',
-        },
         {
           text: 'Pool Earnings',
           link: '/pools/earnings',
@@ -38,6 +36,11 @@ export default {
         },
       ],
     }
+  },
+  computed: {
+    isOverview() {
+      return this.$route.path.replace(/\/+$/, '') === '/pools'
+    },
   },
 }
 </script>

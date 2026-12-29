@@ -31,12 +31,12 @@ export const mainnetNav = {
           link: '/network/votes',
         },
         {
-          name: 'Churn',
-          link: '/network/churn',
-        },
-        {
           name: 'Pendulum',
           link: '/network/pendulum',
+        },
+        {
+          name: 'Earnings',
+          link: '/network/earnings',
         },
         {
           name: 'Outbound Fees',
@@ -76,7 +76,7 @@ export const mainnetNav = {
       submenu: [
         {
           name: 'Pools',
-          link: '/pools/main',
+          link: '/pools',
         },
         {
           name: 'Pool Earnings',
@@ -110,10 +110,6 @@ export const mainnetNav = {
           name: 'Synths',
           link: '/thorfi/synths',
         },
-        {
-          name: 'Trade Assets',
-          link: '/thorfi/trades',
-        },
       ],
     },
     {
@@ -131,10 +127,6 @@ export const mainnetNav = {
         {
           name: 'RUJI',
           link: '/rujira/ruji',
-        },
-        {
-          name: 'Secured Assets',
-          link: '/rujira/secured',
         },
         {
           name: 'Contracts',
@@ -171,10 +163,6 @@ export const mainnetNav = {
         {
           name: 'Burn',
           link: '/insights/burn',
-        },
-        {
-          name: 'Earnings',
-          link: '/charts/earnings',
         },
         {
           name: 'Block Lookup',

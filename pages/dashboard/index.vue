@@ -401,7 +401,7 @@ export default {
           title: 'Churning',
           rowStart: 3,
           colSpan: 1,
-          link: '/network/churn',
+          link: '/network#churn',
           items: [
             {
               name: 'Next Churn',
@@ -760,7 +760,7 @@ export default {
     },
     openChartEarnings() {
       if (this.poolMode === 'pool-earnings') {
-        this.$router.push('/charts/earnings')
+        this.$router.push('/network/earnings')
       } else if (this.poolMode === 'affiliates-fees') {
         this.$router.push('/charts/affiliates')
       }
