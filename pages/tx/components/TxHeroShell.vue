@@ -1,10 +1,7 @@
 <template>
   <div class="tx-detail-page">
     <div class="tx-detail-back">
-      <nuxt-link :to="backTo" class="tx-back-link">
-        <ArrowIcon class="tx-back-icon" />
-        <slot name="back-label">All Transactions</slot>
-      </nuxt-link>
+      <tx-back-link />
     </div>
 
     <div class="tx-detail-meta">
@@ -58,7 +55,7 @@
 </template>
 
 <script>
-import ArrowIcon from '~/assets/images/arrow.svg?inline'
+import TxBackLink from './TxBackLink.vue'
 import Affiliate from '~/components/Affiliate.vue'
 
 // Shared shell for every tx-detail hero screen (mimir/send/bond/streaming/
@@ -69,12 +66,8 @@ import Affiliate from '~/components/Affiliate.vue'
 // page, not a parallel design. Owns only layout + eyebrow/title chrome; all
 // screen-specific content is supplied via the #main and #rail slots.
 export default {
-  components: { ArrowIcon, Affiliate },
+  components: { TxBackLink, Affiliate },
   props: {
-    backTo: {
-      type: String,
-      default: '/txs',
-    },
     // e.g. "Mimir Vote · THORChain" / "Transfer · THORChain"
     eyebrow: {
       type: String,
