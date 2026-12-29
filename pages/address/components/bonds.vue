@@ -9,117 +9,78 @@
       <b>Bond portfolio</b>: churn-by-churn rewards, operator fees, payouts and
       APR for this address's bonds.
     </NewFeatureBanner>
-    <!-- Summary -->
-    <div class="bond-stats">
-      <div class="bond-stat">
-        <div class="bond-stat__label">Bonded</div>
-        <div class="bond-stat__value mono">
-          {{ amt(summary.bonded) }}
-          <small>RUNE</small>
-        </div>
-        <div class="bond-stat__sub">
+    <dl class="cells">
+      <div>
+        <dt class="cell-label">Bonded</dt>
+        <dd class="cell-value mono">
+          {{ amt(summary.bonded) }} <small>RUNE</small>
+        </dd>
+        <dd>
           ≈ {{ formatCurrency(summary.bonded * (runePrice || 0)) }} ·
           {{ summary.bondedNodes }}
           {{ summary.bondedNodes === 1 ? 'node' : 'nodes' }}
-        </div>
+        </dd>
       </div>
 
-      <div class="bond-stat">
-        <div class="bond-stat__label">Earned · {{ windowDays }}</div>
-        <template v-if="churnsLoading">
-          <skeleton-item class="bond-stat__skeleton" />
-        </template>
-        <template v-else-if="churnsError">
-          <div class="bond-stat__value">-</div>
-          <div class="bond-stat__sub">Earnings unavailable</div>
+      <div>
+        <dt class="cell-label">Earned, last {{ windowDays }}</dt>
+        <template v-if="churnsLoading || churnsError">
+          <dd class="cell-value">—</dd>
+          <dd>{{ churnsError ? 'Earnings unavailable' : 'Loading…' }}</dd>
         </template>
         <template v-else>
-          <div
-            class="bond-stat__value mono"
-            :class="signClass(summary.earned.earned)"
-          >
-            {{ signed(summary.earned.earned) }}
-          </div>
-          <div class="bond-stat__sub">
-            <span class="pos">{{ amt(summary.earned.reward, '0,0') }}</span>
-            rewards ·
-            <span class="fee">{{
-              amt(summary.earned.operatorFee, '0,0')
-            }}</span>
-            op. fees
-          </div>
+          <dd class="cell-value mono" :class="signClass(earned)">
+            {{ signed(earned) }} <small>RUNE</small>
+          </dd>
+          <dd>
+            ≈ {{ formatCurrency(earned * (runePrice || 0)) }} · incl. pending
+          </dd>
         </template>
       </div>
 
-      <div class="bond-stat">
-        <div class="bond-stat__label">Pending · this churn</div>
-        <template v-if="churnsLoading">
-          <skeleton-item class="bond-stat__skeleton" />
+      <div>
+        <dt class="cell-label">Pending, this churn</dt>
+        <template v-if="summary.pending">
+          <dd class="cell-value mono pending">
+            {{ signed(summary.pending.earned) }} <small>RUNE</small>
+          </dd>
+          <dd>
+            <template v-if="summary.pending.since">
+              Churn running {{ running(summary.pending.since) }} ·
+            </template>
+            <span class="pending">−{{ amt(summary.pending.cost) }}</span> cost
+          </dd>
         </template>
-        <template v-else-if="summary.pending">
-          <div class="bond-stat__value mono pending">
-            {{ signed(summary.pending.net) }}
-          </div>
-          <div class="bond-stat__sub">
-            {{ signed(summary.pending.earned) }} earned ·
-            <span class="pending">-{{ amt(summary.pending.cost) }} cost</span>
-          </div>
+        <template v-else>
+          <dd class="cell-value">—</dd>
+          <dd v-if="churnsLoading">Loading…</dd>
         </template>
-        <div v-else class="bond-stat__value">-</div>
       </div>
-
-      <div class="bond-stat">
-        <div class="bond-stat__label">Roles</div>
-        <div class="bond-roles">
-          <span v-if="summary.roles.operator" class="role-badge operator">
-            Operator · {{ summary.roles.operator }}
-          </span>
-          <span v-if="summary.roles.provider" class="role-badge provider">
-            Provider · {{ summary.roles.provider }}
-          </span>
-          <span v-if="whitelistedNodes.length" class="role-badge whitelist">
-            Whitelisted · {{ whitelistedNodes.length }}
-          </span>
-          <span
-            v-if="
-              !summary.roles.operator &&
-              !summary.roles.provider &&
-              !whitelistedNodes.length
-            "
-            class="bond-stat__sub"
-          >
-            None
-          </span>
-        </div>
-        <div v-if="summary.lastChurn" class="bond-stat__sub">
-          Last churn {{ shortDate(summary.lastChurn.date) }} · block
-          {{ summary.lastChurn.height | number('0,0') }}
-        </div>
-      </div>
-    </div>
+    </dl>
 
     <!-- Nodes -->
-    <card class="bond-card">
-      <div class="bond-table-wrap">
-        <table class="bond-table">
+    <section>
+      <div class="table-scroll">
+        <table>
           <thead>
             <tr>
-              <th>Node</th>
-              <th class="r">Bonded</th>
-              <th class="r">Fee</th>
-              <th class="r">Earned · {{ summary.window.days }}d</th>
-              <th class="r">Pending net</th>
+              <th scope="col">Node</th>
+              <th scope="col" class="r">Bonded</th>
+              <th scope="col" class="r">Fee</th>
+              <th scope="col" class="r">Earned · {{ summary.window.days }}d</th>
+              <th scope="col" class="r">Pending</th>
               <th
                 v-if="hasYield"
                 v-tooltip="
                   'Bond yield: share of the reward sent to the wallet at each churn. The rest is added to the bond.'
                 "
+                scope="col"
                 class="r"
               >
                 Bond Yield
               </th>
-              <th>Node Operator</th>
-              <th class="r">Last churn</th>
+              <th scope="col">Node Operator</th>
+              <th scope="col" class="r">Last churn</th>
             </tr>
           </thead>
           <tbody>
@@ -129,11 +90,21 @@
               </td>
             </tr>
             <tr v-for="row in currentNodes" :key="row.node">
-              <td>
-                <nuxt-link class="clickable mono" :to="`/node/${row.node}`">
-                  {{ formatAddress(row.node) }}
-                </nuxt-link>
-              </td>
+              <th scope="row">
+                <span class="node">
+                  <span class="node__icon"><address-icon name="node" /></span>
+                  <nuxt-link class="link mono" :to="`/node/${row.node}`">
+                    {{ formatAddress(row.node) }}
+                  </nuxt-link>
+                  <span
+                    v-if="status(row.node)"
+                    class="status"
+                    :class="{ on: status(row.node) === 'Active' }"
+                  >
+                    {{ status(row.node) }}
+                  </span>
+                </span>
+              </th>
               <td class="r mono">
                 <template v-if="row.bond">
                   <b>{{ numberFormat(row.bond) }}</b>
@@ -147,14 +118,18 @@
                 </template>
                 <template v-else>-</template>
               </td>
-              <td class="r mono" :class="signClass(row.earned)">
-                {{ row.hasHistory && row.earned ? signed(row.earned) : '-' }}
+              <td
+                class="r mono"
+                :class="signClass(row.earned + row.pendingEarned)"
+              >
+                {{
+                  row.earned + row.pendingEarned
+                    ? signed(row.earned + row.pendingEarned)
+                    : '—'
+                }}
               </td>
-              <td class="r mono" :class="{ neg: row.pendingNet < 0 }">
-                <template v-if="row.pendingNet != null && row.pendingNet !== 0">
-                  {{ signed(row.pendingNet) }}
-                </template>
-                <template v-else>-</template>
+              <td class="r mono" :class="{ pending: row.pendingEarned }">
+                {{ row.pendingEarned ? signed(row.pendingEarned) : '—' }}
               </td>
               <td v-if="hasYield" class="r mono">
                 <template v-if="row.yieldRate > 0">
@@ -177,7 +152,7 @@
               <td>
                 <template v-if="row.operator">
                   <nuxt-link
-                    class="clickable mono"
+                    class="link-2 mono"
                     :to="`/address/${row.operator}`"
                   >
                     {{ formatAddress(row.operator) }}
@@ -208,39 +183,32 @@
           Whitelisted, no bond
         </span>
         <span v-for="row in whitelistedNodes" :key="row.node">
-          <nuxt-link class="clickable mono" :to="`/node/${row.node}`">
+          <nuxt-link class="link mono" :to="`/node/${row.node}`">
             {{ formatAddress(row.node) }}
           </nuxt-link>
           <span class="dim">{{ row.fee | percent(2) }} fee</span>
         </span>
       </div>
-    </card>
+    </section>
 
     <!-- Recent churns -->
-    <card
+    <section
       v-if="churnsLoading || summary.churns.length || summary.pending"
-      class="bond-card"
+      class="churns"
     >
-      <div class="churns-header">
-        <div>
-          <div class="churns-header__title">Recent churns</div>
-          <div class="dim small">
-            All nodes combined · RUNE · last {{ windowDays }}
-          </div>
-        </div>
-        <nuxt-link class="clickable view-all" :to="`/bond/${address}`">
-          View full history →
-        </nuxt-link>
+      <div class="section-head">
+        <h3>Recent churns</h3>
+        <span class="dim small">All nodes combined · RUNE</span>
       </div>
-      <div class="bond-table-wrap">
-        <table class="bond-table">
+      <div class="table-scroll">
+        <table>
           <thead>
             <tr>
-              <th>Churn</th>
-              <th class="r">Reward</th>
-              <th class="r">Op. fee</th>
-              <th class="r">Cost</th>
-              <th class="r">Net</th>
+              <th scope="col">Churn</th>
+              <th scope="col" class="r">Reward</th>
+              <th scope="col" class="r">Op. fee</th>
+              <th scope="col" class="r">Cost</th>
+              <th scope="col" class="r">Net</th>
             </tr>
           </thead>
           <tbody>
@@ -259,7 +227,7 @@
                 {{ signed(summary.pending.operatorFee) }}
               </td>
               <td class="r mono pending">
-                -{{ amt(summary.pending.cost) }}
+                −{{ amt(summary.pending.cost) }}
                 <div v-if="summary.pending.refund >= 0.005" class="dim small">
                   <span class="refund-amt">{{
                     signed(summary.pending.refund)
@@ -273,7 +241,7 @@
             </tr>
             <tr v-for="c in visibleChurns" :key="c.height">
               <td>
-                <nuxt-link class="clickable mono" :to="`/block/${c.height}`">
+                <nuxt-link class="link mono" :to="`/block/${c.height}`">
                   {{ c.height | number('0,0') }}
                 </nuxt-link>
                 <span class="dim small">{{ longDate(c.date) }} UTC</span>
@@ -281,7 +249,7 @@
               <td class="r mono pos">{{ signed(c.reward) }}</td>
               <td class="r mono fee">{{ signed(c.operatorFee) }}</td>
               <td class="r mono pending">
-                -{{ amt(c.cost) }}
+                −{{ amt(c.cost) }}
                 <div v-if="c.refund >= 0.005" class="dim small">
                   <span class="refund-amt">{{ signed(c.refund) }}</span>
                   slash refunded
@@ -294,16 +262,28 @@
           </tbody>
         </table>
       </div>
-    </card>
+    </section>
+
+    <div class="section-foot">
+      <span>
+        Earned includes this churn's pending rewards. Earnings cover the last
+        {{ windowDays }}, not lifetime.
+      </span>
+      <nuxt-link class="link" :to="`/bond/${address}`">
+        Open bond portfolio
+      </nuxt-link>
+    </div>
   </div>
 </template>
 
 <script>
 import { mapGetters } from 'vuex'
 import moment from 'moment'
+import AddressIcon from './addressIcon.vue'
 import { buildBondSummary } from '~/utils/bondChurns'
 
 export default {
+  components: { AddressIcon },
   props: {
     nodes: { type: Array, default: () => [] },
     address: { type: String, required: true },
@@ -330,6 +310,11 @@ export default {
     windowDays() {
       const { days } = this.summary.window
       return `${days} ${days === 1 ? 'day' : 'days'}`
+    },
+    // the churn in progress counts as earned, as on the bond portfolio
+    earned() {
+      const { earned, pending } = this.summary
+      return earned.earned + (pending?.earned ?? 0)
     },
     // nodes without a bond are not rows; their earnings stay in the totals
     currentNodes() {
@@ -382,13 +367,20 @@ export default {
         console.warn('network churns fetch failed', e)
       }
     },
+    status(address) {
+      return this.nodes?.find((n) => n.node_address === address)?.status ?? ''
+    },
+    running(since) {
+      const hours = Math.max(0, Math.floor((Date.now() - since) / 3600000))
+      return `${Math.floor(hours / 24)}d ${hours % 24}h`
+    },
     amt(v, format = '0,0.00') {
       return this.$options.filters.number(v, format)
     },
     signed(v) {
-      if (v == null) return '-'
+      if (v == null) return '—'
       const s = this.amt(Math.abs(v))
-      return v < 0 ? `-${s}` : `+${s}`
+      return v < 0 ? `−${s}` : `+${s}`
     },
     signClass(v) {
       return { pos: v > 0, neg: v < 0 }
@@ -404,235 +396,102 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-.bond-view {
+@import '~assets/styles/address-sections';
+
+.nf-banner {
+  margin: $space-12 $space-16;
+}
+.cells {
+  border-top: 1px solid var(--border-color);
+}
+.churns {
+  border-top: 1px solid var(--border-color);
+}
+.empty {
+  text-align: center;
+  color: var(--font-color);
+}
+.node {
   display: flex;
-  flex-direction: column;
-  gap: $space-12;
-}
-
-// Same side gutter as the cards below
-.nf-banner,
-.bond-stats {
-  margin: $space-0 $space-10;
-
-  @include lg {
-    margin: $space-0;
-  }
-}
-
-.bond-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border: 1px solid var(--border-color);
-  border-radius: $radius-lg;
-  background-color: var(--card-bg-color);
-
-  @media (max-width: 900px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  @media (max-width: 520px) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.bond-stat {
-  display: flex;
-  flex-direction: column;
-  gap: $space-4;
-  padding: $space-16 $space-20;
-  border-right: 1px solid var(--border-color);
-  min-width: 0;
-
-  &:last-child {
-    border-right: none;
-  }
-  @media (max-width: 900px) {
-    border-bottom: 1px solid var(--border-color);
-    &:nth-child(2n) {
-      border-right: none;
-    }
-  }
-
-  &__label {
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--font-color);
-  }
-  &__value {
-    font-size: 1.35rem;
-    font-weight: 600;
-    color: var(--sec-font-color);
-    small {
-      font-size: 0.75rem;
-      color: var(--font-color);
-      margin-left: $space-4;
-    }
-  }
-  &__sub {
-    font-size: 0.8rem;
-    color: var(--font-color);
-  }
-  &__skeleton {
-    height: 1.6rem;
-    width: 60%;
-  }
-}
-
-.bond-roles {
-  display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: $space-8;
-  padding: $space-2 $space-0;
-}
 
-.role-badge {
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: $space-2 $space-8;
-  border-radius: $radius-sm;
-  &.operator {
-    color: var(--green);
-    background-color: rgba(var(--bs-success-rgb), 0.15);
-  }
-  &.provider {
-    color: var(--highlight, #03a9f4);
-    background-color: var(--blue-bg);
-  }
-  &.whitelist {
+  &__icon {
+    display: inline-flex;
+    padding: $space-6;
+    border-radius: $radius-md;
+    background: var(--active-bg-color);
     color: var(--sec-font-color);
-    background-color: var(--border-color);
   }
 }
+.status {
+  padding: $space-2 $space-8;
+  border-radius: $radius-full;
+  background: var(--active-bg-color);
+  color: var(--sec-font-color);
+  font-size: 11px;
+  font-weight: 600;
 
+  &.on {
+    background: var(--chip-on-bg);
+    color: var(--chip-on-text);
+  }
+}
 .whitelisted {
   display: flex;
   flex-wrap: wrap;
   gap: $space-8 $space-20;
   padding: $space-14 $space-16;
   border-top: 1px solid var(--border-color);
-  font-size: 0.8rem;
+  font-size: $font-size-s;
 
   &__label {
     color: var(--font-color);
     cursor: help;
   }
 }
-
-.bond-card {
-  overflow: hidden;
-}
-
-.bond-table-wrap {
-  overflow-x: auto;
-}
-
-.bond-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-
-  th,
-  td {
-    padding: $space-14 $space-16;
-    border-bottom: 1px solid var(--border-color);
-    white-space: nowrap;
-    text-align: left;
-    vertical-align: middle;
-  }
-  th {
-    color: var(--sec-font-color);
-    font-weight: 600;
-  }
-  td {
-    color: var(--sec-font-color);
-  }
-  tbody tr:last-child td {
-    border-bottom: none;
-  }
-  .r {
-    text-align: right;
-  }
-  .empty {
-    text-align: center;
-    color: var(--font-color);
-  }
-  .mono + .small,
-  .clickable + .small {
-    margin-left: $space-8;
-  }
-}
-
-.churns-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: $space-16;
-  border-bottom: 1px solid var(--border-color);
-
-  &__title {
-    font-weight: 600;
-    color: var(--sec-font-color);
-  }
-  .view-all {
-    background: none;
-    border: none;
-    cursor: pointer;
-    font-size: 0.875rem;
-  }
-}
-
-.pending-row td {
-  background-color: rgba(var(--bs-warning-rgb), 0.04);
+.pending-row > * {
+  background: color-mix(in srgb, var(--hue-amber) 4%, transparent);
 }
 .pending-badge {
-  font-size: 0.75rem;
-  font-weight: 600;
   padding: $space-2 $space-8;
-  border-radius: $radius-lg;
-  color: var(--warning-color);
-  border: 1px solid var(--warning-color);
   margin-right: $space-8;
-}
-
-.mono {
-  font-variant-numeric: tabular-nums;
+  border-radius: $radius-full;
+  background: color-mix(in srgb, var(--hue-amber) 15%, transparent);
+  color: var(--hue-amber);
+  font-size: 11px;
+  font-weight: 600;
 }
 .dim {
   color: var(--font-color);
 }
 .small {
-  font-size: 0.78rem;
+  margin-left: $space-4;
+  font-size: $font-size-xs;
 }
-.pos,
-.bond-table .pos {
-  color: var(--green);
+td.pos {
+  color: var(--primary-color);
 }
-.neg,
-.bond-table .neg {
+td.neg {
   color: var(--red);
 }
-.fee,
-.bond-table .fee {
-  color: var(--highlight, #03a9f4);
+td.fee {
+  color: var(--hue-blue);
 }
 .pending,
-.bond-table .pending {
-  color: var(--warning-color);
+td.pending {
+  color: var(--hue-amber);
 }
 // bond given back after a wrong slash; same colour as on the bond page
 .refund-amt {
-  color: #e0559a;
-  background: color-mix(in srgb, #e0559a 14%, transparent);
-  border-radius: $radius-sm;
   padding: 0 $space-4;
+  border-radius: $radius-sm;
+  background: color-mix(in srgb, #e0559a 14%, transparent);
+  color: #e0559a;
   font-weight: 700;
-  white-space: nowrap;
 }
 .payout-target {
-  font-size: 0.75rem;
+  font-size: 11px;
   color: var(--font-color);
-  opacity: 0.7;
 }
 </style>

@@ -305,6 +305,7 @@ function makeRow({
     hasHistory: history.length > 0,
     earned,
     pendingNet: churnNode?.pending ? amounts(churnNode.pending).net : null,
+    pendingEarned: churnNode?.pending ? amounts(churnNode.pending).earned : 0,
     // the churn that last paid this node out
     lastChurn: last ? timeline.closeOf(Number(last.height)) : null,
   }

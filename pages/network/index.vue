@@ -260,8 +260,13 @@
     <div v-if="isMainnet()" class="nw-row nw-row--wide">
       <section class="nw-card nw-pad">
         <div class="nw-head">
-          <h2>Reserve flows</h2>
-          <span class="label">Last 30 days · daily</span>
+          <div>
+            <h2>Reserve flows</h2>
+            <span class="label">Last 30 days · daily</span>
+          </div>
+          <nuxt-link to="/network/outbound-fees">
+            Outbound fees in detail
+          </nuxt-link>
         </div>
         <div class="nw-flows">
           <div v-for="f in flows" :key="f.label" class="nw-flow">
@@ -784,7 +789,12 @@
                 {{ c.gas_rate | number('0,0') }} {{ c.gasUnits }}
               </td>
               <td class="mono num strong">
-                {{ baseToDecimal(c.outbound_fee) }} <small>{{ c.gas }}</small>
+                <nuxt-link
+                  class="nw-fee"
+                  :to="`/network/outbound-fees?chain=${c.chain}`"
+                >
+                  {{ baseToDecimal(c.outbound_fee) }} <small>{{ c.gas }}</small>
+                </nuxt-link>
               </td>
               <td class="mono num">
                 {{ c.outbound_tx_size | number('0,0') }}
@@ -2452,6 +2462,15 @@ a.nw-supply-cell:hover .nw-supply-cell__name {
   }
 }
 
+.nw-fee {
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--primary-color);
+    text-decoration: underline;
+  }
+}
 #churn {
   // clears the sticky site header when a link scrolls here
   scroll-margin-top: 80px;

@@ -37,8 +37,9 @@ export default {
           ownTitle: true,
         },
         {
-          name: 'Outbound Fees',
-          link: '/network/outbounds',
+          text: 'Outbound fees',
+          link: '/network/outbound-fees',
+          ownTitle: true,
         },
         {
           name: 'Map of Chains',

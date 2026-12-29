@@ -8,6 +8,7 @@
         :aria-pressed="String(f.key === active)"
         @click="go(selectQuickFilter($route.query, f.key))"
       >
+        <address-icon v-if="icons[f.key]" :name="icons[f.key]" :size="13" />
         {{ f.label }}
       </button>
     </div>
@@ -72,6 +73,7 @@
 
 <script>
 import DatePicker from 'vue2-datepicker'
+import AddressIcon from './addressIcon.vue'
 import AngleIcon from '~/assets/images/angle-down.svg?inline'
 import CalendarIcon from '~/assets/images/calendar.svg?inline'
 import {
@@ -84,15 +86,25 @@ import {
   setDates,
 } from '~/utils/txFilters'
 
+const ICONS = {
+  swap: 'swap',
+  limit: 'clock',
+  contract: 'contract',
+  lp: 'liquidity',
+  bond: 'bond',
+  send: 'transfer',
+}
+
 // One-click type and date filters; like the "More filters" dialog, the route
 // query is their only state.
 export default {
   name: 'TxQuickFilters',
-  components: { AngleIcon, CalendarIcon, DatePicker },
+  components: { AddressIcon, AngleIcon, CalendarIcon, DatePicker },
   data() {
     return {
       open: false,
       custom: [null, null],
+      icons: ICONS,
       filters: QUICK_FILTERS,
       presets: DATE_PRESETS,
     }
@@ -190,7 +202,10 @@ button {
   }
 
   button {
+    display: inline-flex;
     flex: none;
+    align-items: center;
+    gap: $space-6;
     min-height: 32px;
     padding: 0 $space-12;
     border: none;

@@ -114,6 +114,7 @@ import alertIcon from '~/assets/images/alert.svg?inline'
 import receiveIcon from '~/assets/images/receive.svg?inline'
 import { AssetImage } from '~/classes/assetImage'
 import { isScamAddress } from '~/const/scam-addresses'
+import { poisonedTxs } from '~/utils/addressOverview'
 import stickyHeaderScrollSync from '~/mixins.js/stickyHeaderScrollSync'
 
 export default {
@@ -235,40 +236,6 @@ export default {
     },
   },
   methods: {
-    checkSuspiciousTxs(txs) {
-      const hashes = []
-      if (this.owner === undefined) {
-        return hashes
-      }
-
-      const sendActions = txs.actions.filter((a) => a.type === 'send').reverse()
-      const outAddresses = new Set()
-      for (let i = 0; i < sendActions.length; i++) {
-        const action = sendActions[i]
-        const outAddress = action.out[0]?.address ?? undefined
-        if (!outAddress) {
-          continue
-        }
-
-        if (action.in[0].address === this.owner && outAddress) {
-          outAddresses.add(outAddress)
-        }
-
-        if (outAddress === this.owner) {
-          const inAddress = action.in[0].address
-          const inShort = inAddress.slice(0, 4) + inAddress.slice(-4)
-
-          outAddresses.forEach((oa) => {
-            const outShort = oa.slice(0, 4) + oa.slice(-4)
-            if (inShort === outShort && oa !== inAddress) {
-              hashes.push(action.in[0].txID)
-            }
-          })
-        }
-      }
-
-      return hashes
-    },
     getDirection(fromAddr, toAddr) {
       if (fromAddr === toAddr) {
         return 'SELF'
@@ -284,7 +251,7 @@ export default {
         return actions
       }
 
-      const suspiciousTxs = this.checkSuspiciousTxs(txs)
+      const suspiciousTxs = poisonedTxs(txs.actions, this.owner)
 
       for (let i = 0; i < txs?.actions?.length; i++) {
         const t = txs?.actions[i]

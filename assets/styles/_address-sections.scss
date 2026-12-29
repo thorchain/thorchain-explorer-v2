@@ -1,0 +1,199 @@
+// Building blocks shared by the sections of the address page. Import it
+// inside a scoped style block.
+
+.mono {
+  font-variant-numeric: tabular-nums;
+}
+.pos {
+  color: var(--primary-color);
+}
+.neg {
+  color: var(--red);
+}
+.faint {
+  color: var(--text-faint-color);
+}
+
+.cells {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--border-color);
+
+  @media (max-width: 760px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  > div {
+    display: flex;
+    flex-direction: column;
+    gap: $space-4;
+    padding: $space-14 $space-18;
+    background: var(--card-bg-color);
+    font-size: $font-size-xs;
+    color: var(--font-color);
+  }
+  dt,
+  dd {
+    margin: 0;
+  }
+}
+.cell-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.cell-value {
+  font-size: $font-size-lg;
+  font-weight: 600;
+  color: var(--sec-font-color);
+
+  small {
+    font-size: $font-size-xs;
+    color: var(--font-color);
+  }
+  &.pos {
+    color: var(--primary-color);
+  }
+  &.neg {
+    color: var(--red);
+  }
+  &.pending {
+    color: var(--hue-amber);
+  }
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: $font-size-s;
+}
+th,
+td {
+  padding: $space-12 $space-16;
+  border-bottom: 1px solid var(--border-color);
+  text-align: left;
+  white-space: nowrap;
+}
+thead th {
+  padding: $space-10 $space-16;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--font-color);
+}
+tbody {
+  th {
+    font-weight: 500;
+  }
+  td {
+    color: var(--sec-font-color);
+  }
+  tr:last-child > * {
+    border-bottom: none;
+  }
+}
+@media (max-width: 640px) {
+  th,
+  td {
+    padding-right: $space-10;
+    padding-left: $space-10;
+  }
+}
+.r {
+  text-align: right;
+}
+td small {
+  font-size: 11px;
+  color: var(--font-color);
+}
+.sub {
+  display: block;
+  margin-top: $space-2;
+  font-size: 11px;
+  color: var(--font-color);
+}
+
+.link {
+  color: var(--primary-color);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+// block heights and addresses: a row has one green link
+.link-2 {
+  color: var(--sec-font-color);
+  text-decoration: none;
+
+  &:hover {
+    color: var(--primary-color);
+    text-decoration: underline;
+  }
+}
+.link,
+.link-2,
+button {
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+}
+
+.section-head,
+.section-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-8 $space-16;
+  padding: $space-12 $space-16;
+}
+.section-head {
+  border-bottom: 1px solid var(--border-color);
+
+  h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--sec-font-color);
+  }
+}
+.section-foot {
+  border-top: 1px solid var(--border-color);
+  font-size: $font-size-xs;
+  color: var(--font-color);
+}
+.text-button {
+  margin: 0;
+  padding: $space-6 0;
+  border: none;
+  background: none;
+  color: var(--primary-color);
+  font: inherit;
+  font-size: $font-size-s;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+  &:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+}
+.section-empty {
+  margin: 0;
+  padding: $space-32 $space-20;
+  text-align: center;
+  font-size: $font-size-s;
+  color: var(--font-color);
+}

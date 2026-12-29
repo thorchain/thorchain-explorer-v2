@@ -1,6 +1,6 @@
 <template>
   <Page>
-    <Header :title="routes.find((e) => e.link === $route.path).text" />
+    <Header v-if="route && !route.ownTitle" :title="route.text" />
     <div>
       <nuxt-child keep-alive />
     </div>
@@ -11,13 +11,15 @@
 export default {
   data() {
     return {
+      // ownTitle: the page draws its own title row
       routes: [
         ...(process.env.NETWORK !== 'chainnet'
-          ? [{ link: '/thorfi/tcy', text: 'TCY' }]
+          ? [{ link: '/thorfi/tcy', text: 'TCY', ownTitle: true }]
           : []),
         {
           link: '/thorfi/synths',
           text: 'Synths',
+          ownTitle: true,
         },
         {
           name: 'Denoms',
@@ -25,6 +27,12 @@ export default {
         },
       ],
     }
+  },
+  computed: {
+    route() {
+      const path = this.$route.path.replace(/\/+$/, '')
+      return this.routes.find((e) => e.link === path)
+    },
   },
 }
 </script>

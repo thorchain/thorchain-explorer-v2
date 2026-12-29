@@ -1,114 +1,60 @@
 <template>
-  <page class="address-container">
+  <page class="address-page">
     <div v-if="isScamAddress" class="scam-warning">
       <alert-icon class="scam-warning-icon" />
       <span>This address has been reported as a scam.</span>
     </div>
 
     <template v-if="!isVault">
-      <div class="address-hero">
-        <div class="address-hero__main">
-          <span class="address-hero__eyebrow">Address</span>
-          <div class="address-hero__identity">
-            <Avatar :name="address" />
-            <div class="address-hero__identity-copy">
-              <div
-                class="address-value address-hero__value"
-                style="color: var(--sec-font-color)"
-              >
-                {{ address }}
-              </div>
-              <span
-                v-if="label && label !== address"
-                class="address-hero__alias"
-              >
-                {{ label }}
-              </span>
-            </div>
-            <div class="qr-copy-wrapper">
-              <div class="item">
-                <Copy :str-copy="address" />
-              </div>
-              <div id="qrcode" class="item">
-                <qr-btn :qrcode="address"></qr-btn>
-              </div>
-            </div>
-          </div>
-          <div class="address-hero__meta">
-            <span v-if="showTxSummary" class="address-hero__meta-item">
-              <span class="address-hero__meta-dot"></span>
-              Last transaction {{ lastTransactionLabel }}
-            </span>
-            <span v-if="showTxSummary" class="address-hero__meta-item">
-              {{ transactionCountLabel }}
-            </span>
-          </div>
-        </div>
+      <identity-card
+        :address="address"
+        :label="label"
+        :activity="activity"
+        :total="totalValue"
+        :total-note="totalNote"
+        :total-failed="cells.some((c) => c.failed)"
+        :cells="cells"
+        @open="openTab"
+      >
+        <template #chips>
+          <thorname-chip
+            :address="address"
+            :start-open="$route.query.tab === 'thorname'"
+          />
+        </template>
+      </identity-card>
 
-        <div class="address-hero__summary">
-          <span class="address-hero__summary-label">Total Balance</span>
-          <span class="address-hero__summary-value">
-            {{ portfolioTotalUsd | currency }}
-          </span>
-        </div>
+      <div class="holdings" :class="{ single: !showHistory }">
+        <balance
+          :address="address"
+          :rows="wallet"
+          :loading="addressLoading"
+          :failed="balancesFailed"
+        />
+        <balance-history
+          v-if="showHistory"
+          :key="address"
+          :address="address"
+          @negative-balance="showBalanceHistory = false"
+        />
       </div>
 
-      <div class="stat-wrapper">
-        <div class="balance-nav-container">
-          <balance
-            class="card-balance"
-            :address="address"
-            :state="addressStat"
-            :loading="addressLoading"
-            @portfolio-total="heroPortfolioTotalUsd = $event"
-          />
-          <balance-history
-            v-if="
-              showBalanceHistory &&
-              address &&
-              (hasBalances || addressLoading) &&
-              addressStat
-            "
-            :key="address"
-            class="card-balance-history"
-            :address="address"
-            @negative-balance="showBalanceHistory = false"
-          />
-        </div>
-      </div>
-
-      <div class="activity-shell">
-        <div class="tab-bar">
-          <div
-            ref="tabs"
-            class="tabs"
-            role="group"
-            aria-label="Address sections"
+      <section ref="sections" class="sections">
+        <div ref="tabs" class="tabs" role="group" aria-label="Address sections">
+          <button
+            v-for="tab in tabs"
+            :key="tab.value"
+            type="button"
+            :aria-pressed="String(tab.value === activeMode)"
+            @click="activeMode = tab.value"
           >
-            <button
-              v-for="tab in presetOptions"
-              :key="tab.value"
-              type="button"
-              :aria-pressed="String(tab.value === activeMode)"
-              @click="activeMode = tab.value"
-            >
-              {{ tab.label }}
-              <template v-if="tab.value === 'bond'">
-                <span v-if="bondNodeCount" class="tabs__count mono">{{
-                  bondNodeCount
-                }}</span>
-                <span v-if="isBondFeatureNew" aria-hidden="true">🔥</span>
-              </template>
-            </button>
-          </div>
-          <nuxt-link
-            v-if="activeMode === 'bond' && bondNodes.length"
-            class="action-button"
-            :to="`/bond/${address}`"
-          >
-            <span>Bond portfolio</span>
-            <NewBadge feature="bond-portfolio" />
-          </nuxt-link>
+            <address-icon :name="tab.icon" :size="15" />
+            {{ tab.label }}
+            <span v-if="tab.count" class="tabs__count mono">{{
+              tab.count
+            }}</span>
+            <NewBadge v-if="tab.value === 'bond'" feature="bond-portfolio" />
+          </button>
         </div>
 
         <div
@@ -186,103 +132,99 @@
           </div>
         </div>
 
-        <div class="action-components mb-2">
-          <keep-alive>
-            <thorname v-if="activeMode == 'thorname'" :address="address" />
-          </keep-alive>
-          <keep-alive>
-            <pools v-if="activeMode == 'pools'" :address="address" />
-          </keep-alive>
-          <keep-alive>
-            <bonds
-              v-if="activeMode == 'bond'"
-              :address="address"
-              :nodes="nodesData"
-            />
-          </keep-alive>
-          <keep-alive>
-            <distribution
-              v-if="activeMode == 'distribution'"
-              :address="address"
-            />
-          </keep-alive>
-          <keep-alive>
-            <div
-              v-if="activeMode == 'transactions'"
-              class="transactions-section"
+        <keep-alive>
+          <pools
+            v-if="activeMode === 'pools'"
+            :rows="liquidity"
+            :loading="lp.loading || !pools"
+            :failed="lp.failed"
+          />
+          <bonds
+            v-else-if="activeMode === 'bond'"
+            :address="address"
+            :nodes="nodesData"
+          />
+          <distribution
+            v-else-if="activeMode === 'distribution'"
+            :address="address"
+            :staked="tcy.staked"
+            :earnings="earnings"
+            :price="tcyPrice"
+            :loading="tcy.loading"
+            :failed="tcy.failed"
+          />
+        </keep-alive>
+        <div v-show="activeMode === 'transactions'">
+          <div class="table-bar">
+            <tx-quick-filters class="table-bar__quick" />
+            <advanced-filter :hide-address-filter="true" />
+            <button
+              v-tooltip="koinlyCsvTooltip"
+              class="action-button"
+              type="button"
+              :disabled="isCsvExporting || !hasTransactionsForExport"
+              @click="openCsvExportModal"
             >
-              <transactions
-                :txs="addrTxs"
-                :owner="address"
-                :loading="loading"
-                :sticky-header="true"
-              >
-                <template #header>
-                  <div class="table-bar">
-                    <tx-quick-filters class="table-bar__quick" />
-                    <button
-                      v-tooltip="koinlyCsvTooltip"
-                      class="action-button"
-                      type="button"
-                      :disabled="isCsvExporting || !hasTransactionsForExport"
-                      @click="openCsvExportModal"
-                    >
-                      <download-icon class="action-button__icon" />
-                      <span>{{ csvExportButtonLabel }}</span>
-                    </button>
-                    <advanced-filter :hide-address-filter="true" />
-                  </div>
-                </template>
-              </transactions>
-              <NewPagination
-                v-if="addrTxs && addrTxs.actions && count > -1"
-                :total-rows="+count"
-                :per-page="30"
-                :current-page="currentPage"
-                @change="onPageChange"
-              />
-              <pagination
-                v-else-if="addrTxs && addrTxs.actions"
-                :meta="addrTxs.actions"
-                :loading="loading"
-                @nextPage="goNext"
-                @prevPage="goPrev"
-              />
-            </div>
-          </keep-alive>
+              <download-icon class="action-button__icon" />
+              <span>{{ csvExportButtonLabel }}</span>
+            </button>
+          </div>
+          <address-transactions
+            :actions="(addrTxs && addrTxs.actions) || []"
+            :owner="address"
+            :loading="loading"
+            :failed="!addrTxs"
+          />
+          <div v-if="hasTransactionsForExport" class="table-foot">
+            <span>{{ showingLabel }}</span>
+            <NewPagination
+              v-if="count > -1"
+              :total-rows="+count"
+              :per-page="limit"
+              :current-page="currentPage"
+              @change="onPageChange"
+            />
+            <pagination
+              v-else
+              :meta="addrTxs.actions"
+              :loading="loading"
+              @nextPage="goNext"
+              @prevPage="goPrev"
+            />
+          </div>
         </div>
-      </div>
+      </section>
     </template>
 
-    <template>
-      <vault-view v-if="isVault && vaultInfo" :vault="vaultInfo" />
-
-      <template>
-        <div v-show="!addrTxs && !loading" class="error-container">
-          Can't Fetch the Address! Please Try again Later.
-        </div>
-      </template>
-    </template>
+    <vault-view v-if="isVault && vaultInfo" :vault="vaultInfo" />
   </page>
 </template>
 
 <script>
 import { mapGetters } from 'vuex'
 import moment from 'moment'
-import { compact } from 'lodash'
 import DatePicker from 'vue2-datepicker'
 import advancedFilter from '../txs/components/advancedFilter.vue'
 import TxQuickFilters from './components/txQuickFilters.vue'
-import Thorname from './components/thorname.vue'
+import AddressIcon from './components/addressIcon.vue'
+import AddressTransactions from './components/addressTransactions.vue'
+import IdentityCard from './components/identityCard.vue'
+import ThornameChip from './components/thornameChip.vue'
 import Balance from './components/balance.vue'
 import Pools from './components/pools.vue'
 import Bonds from './components/bonds.vue'
 import Distribution from './components/distribution.vue'
 import BalanceHistory from './components/balanceHistory.vue'
 import VaultView from './components/vaultView.vue'
-import Transactions from '~/components/Transactions.vue'
 import { actionsParams } from '~/utils/txFilters'
-import { assetFromString } from '~/utils'
+import { assetFromString, compactNumber } from '~/utils'
+import {
+  bondPosition,
+  isThorAddress,
+  liquidityRows,
+  tcyEarnings,
+  walletRows,
+} from '~/utils/addressOverview'
 import {
   KOINLY_CSV_TOOLTIP,
   buildKoinlyUniversalCsv,
@@ -294,7 +236,6 @@ import alertIcon from '~/assets/images/alert.svg?inline'
 import downloadIcon from '~/assets/images/file-download.svg?inline'
 import crossIcon from '~/assets/images/cross.svg?inline'
 import { getRujiraContractLabel } from '~/utils/rujiraContracts'
-import { isFeatureNew } from '~/utils/newFeatures'
 import SelectFilter from '~/components/selectFilter.vue'
 
 // `slug` is what shows in the URL as ?tab=<slug>; transactions is the default and has no tab param.
@@ -304,16 +245,38 @@ const PRESET_OPTIONS = [
     value: 'transactions',
     slug: 'transactions',
     title: 'Txs',
+    icon: 'list',
   },
-  { label: 'LP', value: 'pools', slug: 'lp', title: 'LP' },
-  { label: 'Bond', value: 'bond', slug: 'bond', title: 'Bond' },
-  { label: 'THORName', value: 'thorname', slug: 'thorname', title: 'THORName' },
-  { label: 'TCY', value: 'distribution', slug: 'tcy', title: 'TCY' },
+  {
+    label: 'Liquidity',
+    value: 'pools',
+    slug: 'lp',
+    title: 'LP',
+    icon: 'liquidity',
+  },
+  { label: 'Bond', value: 'bond', slug: 'bond', title: 'Bond', icon: 'bond' },
+  {
+    label: 'TCY',
+    value: 'distribution',
+    slug: 'tcy',
+    title: 'TCY',
+    icon: 'tcy',
+  },
 ]
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+// An address without a position is answered with an error status
+const isNone = (error) =>
+  error?.response?.status === 404 ||
+  /doesn't exist/i.test(error?.response?.data?.message ?? '')
 
 export default {
   components: {
-    Thorname,
+    AddressIcon,
+    AddressTransactions,
+    IdentityCard,
+    ThornameChip,
     Balance,
     BalanceHistory,
     Pools,
@@ -325,13 +288,12 @@ export default {
     DatePicker,
     downloadIcon,
     SelectFilter,
-    Transactions,
     TxQuickFilters,
     VaultView,
   },
   data() {
     return {
-      label: this.$route.params.adderid,
+      label: '',
       address: this.$route.params.adderid,
       addrTxs: null,
       count: undefined,
@@ -339,16 +301,16 @@ export default {
       txSummary: null,
       otherBalances: [],
       addressLoading: true,
-      runeBalance: undefined,
+      balancesFailed: false,
+      lp: { loading: true, failed: false, members: [], savers: [] },
+      tcy: { loading: true, failed: false, staked: 0, distribution: null },
       loading: true,
       nextPageToken: undefined,
       prevPageToken: undefined,
       isVault: false,
       vaultInfo: undefined,
-      pools: undefined,
       currentPage: 1,
       limit: 30,
-      heroPortfolioTotalUsd: 0,
       showBalanceHistory: true,
       isCsvExporting: false,
       csvExportProgress: { loaded: 0, total: 0 },
@@ -389,8 +351,139 @@ export default {
         page: this.$route.query.page,
       })
     },
-    presetOptions() {
-      return PRESET_OPTIONS
+    isThor() {
+      return isThorAddress(this.address)
+    },
+    wallet() {
+      return walletRows(this.otherBalances, this.pools, this.runePrice)
+    },
+    liquidity() {
+      const { members, savers } = this.lp
+      return liquidityRows(members, savers, this.pools, this.runePrice)
+    },
+    bond() {
+      return bondPosition(this.address, this.nodesData)
+    },
+    earnings() {
+      return tcyEarnings(this.tcy.distribution)
+    },
+    tcyPrice() {
+      const pool = this.pools?.find((p) => p.asset === 'THOR.TCY')
+      return Number(pool?.assetPriceUSD ?? 0)
+    },
+    // USD value of each part; null until it is known
+    values() {
+      const sum = (rows) => rows.reduce((t, r) => t + (r.value ?? 0), 0)
+      const priced = !!this.pools && Number(this.runePrice) > 0
+      const part = (known, value) => (known && priced ? value : null)
+      return {
+        wallet: part(
+          !this.addressLoading && !this.balancesFailed,
+          sum(this.wallet)
+        ),
+        liquidity: part(
+          !this.lp.loading && !this.lp.failed,
+          sum(this.liquidity)
+        ),
+        bond: part(
+          !this.isThor || !!this.nodesData,
+          this.bond.rune * this.runePrice
+        ),
+        tcy: part(
+          !this.tcy.loading && !this.tcy.failed,
+          this.tcy.staked * this.tcyPrice
+        ),
+      }
+    },
+    totalValue() {
+      const known = Object.values(this.values).filter((v) => v !== null)
+      return known.length ? known.reduce((sum, v) => sum + v, 0) : null
+    },
+    totalNote() {
+      const failed = this.cells.filter((c) => c.failed).map((c) => c.label)
+      if (failed.length) return `Without ${failed.join(', ')} (couldn't load)`
+      if (Object.values(this.values).includes(null)) return 'Loading positions…'
+      return this.isThor ? 'Wallet + positions' : 'Positions on THORChain'
+    },
+    cells() {
+      const { values, bond, tcy } = this
+      const usd = (v) =>
+        v >= 10000 ? `$${compactNumber(v)}` : this.formatCurrency(+v.toFixed(2))
+      const cell = (key, label, { failed, none, has, note, tab }) => ({
+        key,
+        label,
+        failed: !!failed,
+        loading: !failed && values[key] === null,
+        value: has && values[key] !== null ? usd(values[key]) : null,
+        note: failed
+          ? "Couldn't load"
+          : values[key] === null
+            ? ''
+            : has
+              ? note
+              : none,
+        tab: tab && this.hasTab(tab) ? tab : null,
+      })
+      const active = this.liquidity.filter((r) => r.active)
+      let noBond = 'Not bonded to any node'
+      if (bond.operated) noBond = `Operates ${plural(bond.operated, 'node')}`
+      else if (bond.whitelisted) {
+        noBond = `Whitelisted on ${plural(bond.whitelisted, 'node')}`
+      }
+      return [
+        cell('wallet', 'Wallet', {
+          failed: this.balancesFailed,
+          has: this.wallet.length > 0,
+          note: plural(this.wallet.length, 'asset'),
+          none: this.isThor ? 'No liquid balances' : 'See the chain explorers',
+        }),
+        cell('liquidity', 'Liquidity', {
+          failed: this.lp.failed,
+          has: active.length > 0,
+          note: plural(new Set(active.map((r) => r.pool)).size, 'pool'),
+          none: 'No LP positions',
+          tab: 'pools',
+        }),
+        cell('bond', 'Bonded', {
+          has: bond.bonded > 0,
+          note: `${compactNumber(bond.rune)} RUNE · ${plural(bond.bonded, 'node')}`,
+          none: noBond,
+          tab: 'bond',
+        }),
+        cell('tcy', 'TCY staked', {
+          failed: tcy.failed,
+          has: tcy.staked > 0,
+          note: `${compactNumber(tcy.staked)} TCY · earning ${this.$options.filters.percent(this.earnings.apr, 2)}`,
+          none: 'No TCY staked',
+          tab: 'distribution',
+        }),
+      ]
+    },
+    // Tabs with data, and the open one: a link can lead to a tab before its
+    // data has loaded, or to the earnings of a bond that has ended
+    tabs() {
+      const pools = new Set(
+        this.liquidity.filter((r) => r.active).map((r) => r.pool)
+      )
+      const counts = {
+        transactions:
+          this.txSummary?.count >= 0
+            ? this.$options.filters.number(this.txSummary.count, '0,0')
+            : '',
+        pools: pools.size || '',
+        bond: this.bond.bonded + this.bond.operated || '',
+        distribution: this.tcy.staked ? compactNumber(this.tcy.staked) : '',
+      }
+      return PRESET_OPTIONS.filter(
+        (o) => o.value === this.activeMode || this.hasTab(o.value)
+      ).map((o) => ({ ...o, count: counts[o.value] }))
+    },
+    showHistory() {
+      return (
+        this.isThor &&
+        this.showBalanceHistory &&
+        (this.addressLoading || this.wallet.length > 0)
+      )
     },
     activePresetOption() {
       return (
@@ -398,75 +491,27 @@ export default {
         PRESET_OPTIONS[0]
       )
     },
-    isBondFeatureNew() {
-      return isFeatureNew('bond-portfolio')
-    },
     isScamAddress() {
       return checkScamAddress(this.address)
-    },
-    hasBalances() {
-      return (
-        this.otherBalances &&
-        this.otherBalances.length > 0 &&
-        this.otherBalances.some((balance) => balance.quantity > 0)
-      )
-    },
-    portfolioRows() {
-      const balances = this.otherBalances ?? []
-      return balances
-        .map((entry) => {
-          let poolAsset
-          this.pools?.forEach((pool) => {
-            const poolAssetData = assetFromString(pool.asset)
-            if (
-              poolAssetData.chain === entry.asset?.chain &&
-              poolAssetData.ticker === entry.asset?.ticker
-            ) {
-              poolAsset = pool
-            }
-          })
-
-          if (entry.asset?.ticker === 'RUNE' && entry.asset?.chain === 'THOR') {
-            poolAsset = { assetPriceUSD: this.runePrice }
-          }
-
-          const quantity = Number(entry.quantity) || 0
-          const price = Number(poolAsset?.assetPriceUSD || 0)
-          return {
-            asset: entry.asset,
-            quantity,
-            price,
-            value: price * quantity,
-          }
-        })
-        .filter((token) => token.asset && Number.isFinite(token.quantity))
-    },
-    portfolioTotalUsd() {
-      return Number(this.heroPortfolioTotalUsd) || 0
     },
     isWholeTxList() {
       const query = this.$route.query
       return !(+query.page > 1) && !Object.keys(this.checkQuery(query)).length
     },
-    showTxSummary() {
-      return !!this.txSummary || this.isWholeTxList
+    activity() {
+      const { date, count } = this.txSummary ?? {}
+      if (!date) return ''
+      const last = `Last transaction ${moment(date / 1e6).fromNow()}`
+      if (!(count >= 0)) return last
+      const total = this.$options.filters.number(count, '0,0')
+      return `${last} · ${total} ${+count === 1 ? 'transaction' : 'transactions'}`
     },
-    lastTransactionLabel() {
-      if (!this.txSummary?.date) {
-        return 'not available'
-      }
-      return moment(this.txSummary.date / 1e6).fromNow()
-    },
-    transactionCountLabel() {
-      if (!this.txSummary) {
-        return 'Loading transactions'
-      }
-      const { count } = this.txSummary
-      if (!(count >= 0)) {
-        return 'Transactions count not available'
-      }
-      const label = this.$options.filters.number(count, '0,0')
-      return `${label} transactions total`
+    showingLabel() {
+      const shown = this.addrTxs.actions.length
+      if (!(this.count > -1)) return `${shown} transactions · newest first`
+      const start = (this.currentPage - 1) * this.limit
+      const format = (v) => this.$options.filters.number(v, '0,0')
+      return `Showing ${format(start + 1)}–${format(start + shown)} of ${format(this.count)}`
     },
     hasTransactionsForExport() {
       return !!this.addrTxs?.actions?.length
@@ -520,38 +565,11 @@ export default {
         !!this.csvExportFilters.dateRange?.[1]
       )
     },
-    addressStat() {
-      const balances = this.otherBalances ?? []
-      return balances
-    },
     ...mapGetters({
       runePrice: 'getRunePrice',
       nodesData: 'getNodesData',
-      nodes: 'getNodesData',
       pools: 'getPools',
     }),
-    nodeAddress() {
-      return this.nodes?.some((node) => node.node_address === this.address)
-    },
-    // nodes listing this address, also without a bond: it may have past
-    // earnings to show on the bond portfolio page
-    bondNodes() {
-      return (this.nodes ?? [])
-        .map((n) => ({
-          provider: n.bond_providers?.providers?.find(
-            (p) => p.bond_address === this.address
-          ),
-          isOperator: n.node_operator_address === this.address,
-          totalBond: +n.total_bond,
-        }))
-        .filter((n) => n.provider || n.isOperator)
-    },
-    // the ones the Bond tab lists (`current` in utils/bondChurns.js)
-    bondNodeCount() {
-      return this.bondNodes.filter(
-        (n) => +n.provider?.bond > 0 || (n.isOperator && n.totalBond > 0)
-      ).length
-    },
   },
   watch: {
     txQueryKey: {
@@ -567,6 +585,8 @@ export default {
   mounted() {
     this.updateLabel(this.address)
     this.fetchBalances(this.address)
+    this.fetchLiquidity()
+    this.fetchTcy()
     this.checkIsVault(this.address)
     this.showActiveTab()
   },
@@ -581,11 +601,56 @@ export default {
         tabs.getBoundingClientRect().left -
         (tabs.clientWidth - active.clientWidth) / 2
     },
-    isContractAddress(address) {
-      if (address.startsWith('thor') || address.startsWith('sthor')) {
-        return address.length > 45
+    hasTab(tab) {
+      if (tab === 'pools') return this.liquidity.length > 0
+      if (tab === 'bond') return this.bond.listed > 0
+      if (tab === 'distribution') {
+        return this.tcy.staked > 0 || this.earnings.payouts.length > 0
       }
-      return false
+      return true
+    },
+    openTab(tab) {
+      this.activeMode = tab
+      this.$refs.sections.scrollIntoView({ behavior: 'smooth' })
+    },
+    // null when the address has none
+    async fetchPosition(request) {
+      try {
+        return (await request).data
+      } catch (e) {
+        if (isNone(e)) return null
+        throw e
+      }
+    },
+    async fetchLiquidity() {
+      try {
+        const [members, savers] = await Promise.all([
+          this.fetchPosition(this.$api.getMemberDetails(this.address)),
+          this.fetchPosition(this.$api.getSaverDetails(this.address)),
+        ])
+        this.lp.members = members?.pools ?? []
+        this.lp.savers = savers?.pools ?? []
+      } catch (e) {
+        console.error('LP positions fetch failed', e)
+        this.lp.failed = true
+      }
+      this.lp.loading = false
+    },
+    async fetchTcy() {
+      if (this.isThor) {
+        try {
+          const [staker, distribution] = await Promise.all([
+            this.fetchPosition(this.$api.getTCYStaker(this.address)),
+            this.fetchPosition(this.$api.getTCY(this.address)),
+          ])
+          this.tcy.staked = Number(staker?.amount ?? 0) / 1e8
+          this.tcy.distribution = distribution
+        } catch (e) {
+          console.error('TCY fetch failed', e)
+          this.tcy.failed = true
+        }
+      }
+      this.tcy.loading = false
     },
     async updateLabel(address) {
       const { data: labels } = await this.$api
@@ -597,66 +662,35 @@ export default {
         }
         return false
       })
-      this.label = label
-        ? label.label
-        : getRujiraContractLabel(address) || address
+      this.label = label ? label.label : getRujiraContractLabel(address)
     },
     async fetchBalances(address) {
+      if (!this.isThor) {
+        this.addressLoading = false
+        return
+      }
       try {
-        if (address.match(/^[st]?thor.*/gim)) {
-          const balances = (await this.$api.getBalance(address)).data.result
-          const synthBalances =
-            balances?.map((item) => {
-              if (item.denom === 'rune') {
-                this.runeBalance = {
-                  asset: assetFromString('THOR.RUNE'),
-                  quantity: Number.parseFloat(item?.amount) / 10 ** 8 ?? 0,
-                }
-                return false
-              }
-
-              // Skip ghost-vault share tokens (RUJI Money Market positions — not spendable assets)
-              if (item.denom.toLowerCase().startsWith('x/ghost-vault/')) {
-                return false
-              }
-
-              return {
-                asset: assetFromString(item.denom.toUpperCase()),
-                quantity: (item?.amount / 10 ** 8).toFixed(8),
-              }
-            }) ?? []
-
-          // if there is no balance show zero
-          if (!balances) {
-            this.runeBalance = {
-              asset: assetFromString('THOR.RUNE'),
-              quantity: 0,
-            }
-          }
-
-          let tradeBalances =
-            (await this.$api.getTradeAsset(address)).data ?? []
-          tradeBalances = tradeBalances.map((item) => {
-            return {
-              asset: assetFromString(item.asset),
-              quantity: (item?.units / 10 ** 8).toFixed(8),
-            }
-          })
-
-          this.otherBalances = compact([
-            this.runeBalance,
-            ...tradeBalances,
-            ...synthBalances,
-          ])
-          this.addressLoading = false
-        } else {
-          this.otherBalances = []
-          this.addressLoading = false
-        }
+        const [bank, trade] = await Promise.all([
+          this.$api.getBalance(address),
+          this.$api.getTradeAsset(address),
+        ])
+        const balances = (bank.data?.result ?? [])
+          // ghost-vault shares are RUJI Money Market positions, not spendable
+          .filter((b) => !b.denom.toLowerCase().startsWith('x/ghost-vault/'))
+          .map((b) => ({
+            asset: assetFromString(b.denom.toUpperCase()),
+            quantity: Number(b.amount) / 1e8,
+          }))
+        const tradeBalances = (trade.data ?? []).map((b) => ({
+          asset: assetFromString(b.asset),
+          quantity: Number(b.units) / 1e8,
+        }))
+        this.otherBalances = [...balances, ...tradeBalances]
       } catch (e) {
         console.error(e)
-        this.addressLoading = false
+        this.balancesFailed = true
       }
+      this.addressLoading = false
     },
     onPageChange(newPage) {
       this.currentPage = newPage
@@ -691,9 +725,6 @@ export default {
         path: `/address/${this.address}`,
         query,
       })
-    },
-    formatStatus(status) {
-      return status === 'ActiveVault' ? 'Active' : status
     },
     checkIsVault(address) {
       this.$api
@@ -931,301 +962,68 @@ export default {
 </script>
 
 <style lang="scss" scoped>
-.address-container {
-  margin: auto;
+.address-page {
+  --hue-blue: #60a5fa;
+  --hue-purple: #a78bfa;
+  --hue-amber: #fbbf24;
+  --hue-red: #f87171;
 
-  .address-hero {
-    align-items: flex-start;
-    background: var(--card-bg-color);
-    border: 1px solid var(--border-color);
-    border-radius: $radius-lg;
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-    justify-content: space-between;
-    padding: 1.35rem 1.45rem;
-    margin: 0 $space-10;
-
-    @include lg {
-      margin: 0;
-      align-items: center;
-      flex-direction: row;
-    }
-  }
-
-  .address-hero__main {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 1rem;
-    min-width: 0;
-  }
-
-  .address-hero__eyebrow,
-  .address-hero__summary-label {
-    color: var(--sec-font-color);
-    font-size: 0.72rem;
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-  }
-
-  .address-hero__identity {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.85rem;
-  }
-
-  .address-hero__identity-copy {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 0.35rem;
-    min-width: 260px;
-  }
-
-  .address-hero__value {
-    font-size: $font-size-mobile;
-    font-weight: 600;
-
-    @include md {
-      font-size: 1.05rem;
-    }
-  }
-
-  .address-hero__alias {
-    color: var(--font-color);
-    font-size: 1.55rem;
-    font-weight: 700;
-    line-height: 1.1;
-  }
-
-  .address-hero__meta {
-    align-items: center;
-    color: var(--sec-font-color);
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.8rem 1.25rem;
-    font-size: 0.92rem;
-  }
-
-  .address-hero__meta-item {
-    align-items: center;
-    display: inline-flex;
-    gap: 0.5rem;
-  }
-
-  .address-hero__meta-dot {
-    background-color: #2ae6a0;
-    border-radius: 999px;
-    box-shadow: 0 0 12px rgba(42, 230, 160, 0.35);
-    display: inline-flex;
-    height: 8px;
-    width: 8px;
-  }
-
-  .address-hero__summary {
-    align-items: flex-start;
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    min-width: 180px;
-
-    @include lg {
-      align-items: flex-end;
-      text-align: right;
-    }
-  }
-
-  .address-hero__summary-value {
-    color: var(--font-color);
-    font-size: clamp(2rem, 4vw, 3rem);
-    font-weight: 700;
-    line-height: 1;
-  }
-
-  .icon {
-    fill: var(--sec-font-color);
-    height: 1.5rem;
-
-    &.small {
-      height: 0.8rem;
-      width: 0.8rem;
-    }
-  }
-  .nav {
-    flex: 1;
-  }
-
-  .balance-nav-container {
-    align-items: stretch;
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    width: 100%;
-
-    @include lg {
-      flex-direction: row;
-    }
-  }
-
-  .card-balance,
-  .card-balance-history {
-    display: flex;
-    flex-direction: column;
-
-    @include lg {
-      flex: 1 1 0;
-      min-width: 0;
-    }
-  }
-
-  .content {
-    margin-top: $space-8;
-  }
-
-  .qr-wrapper {
-    position: relative;
-
-    .qr-show {
-      border-radius: $radius-s;
-      background-color: #fff;
-      padding: $space-10;
-      top: calc(100% + 0.625rem);
-      position: absolute;
-      z-index: 999;
-      border: 1px solid var(--border-color);
-    }
-  }
-
-  .utility {
-    font-size: $font-size-xs;
-    line-height: 0.7rem;
-  }
-
-  .scam-warning {
-    flex: 0 0 100%;
-    order: -1;
-    display: flex;
-    align-items: center;
-    gap: $space-8;
-    margin-bottom: $space-8;
-    padding: $space-8 $space-12;
-    background-color: rgba(var(--bs-warning-rgb), 0.15);
-    border: 1px solid rgba(var(--bs-warning-rgb), 0.5);
-    border-radius: $radius-sm;
-    font-size: $font-size-sm;
-    color: var(--sec-font-color);
-    width: 100%;
-    box-sizing: border-box;
-
-    .scam-warning-icon {
-      flex-shrink: 0;
-      width: 1.25rem;
-      height: 1.25rem;
-      fill: rgb(var(--bs-warning-rgb));
-    }
-  }
-
-  .address-value {
-    align-items: center;
-    background-color: var(--card-bg-color);
-    border: 1px solid var(--border-color);
-    border-radius: $radius-s;
-    display: flex;
-    padding: $space-8;
-    font-size: $font-size-xxs;
-
-    overflow-x: auto;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-    &::-webkit-scrollbar {
-      display: none;
-    }
-
-    @include md {
-      font-size: $font-size-desktop;
-    }
-  }
+  gap: $space-16;
+  padding: 0 $space-8;
+}
+[theme='light'] .address-page {
+  --hue-blue: #2563eb;
+  --hue-purple: #7c3aed;
+  --hue-amber: #a16207;
+  --hue-red: #b91c1c;
 }
 
-.cell-content {
+.scam-warning {
   display: flex;
-}
-
-.stat-wrapper {
-  .value {
-    color: var(--primary-color);
-  }
-}
-
-.qr-copy-wrapper {
-  display: flex;
-  gap: 5px;
   align-items: center;
+  gap: $space-8;
+  padding: $space-8 $space-12;
+  background-color: rgba(var(--bs-warning-rgb), 0.15);
+  border: 1px solid rgba(var(--bs-warning-rgb), 0.5);
+  border-radius: $radius-sm;
+  font-size: $font-size-sm;
+  color: var(--sec-font-color);
+  width: 100%;
+  box-sizing: border-box;
 
-  .item {
-    border: 1px solid var(--border-color);
-    background-color: var(--card-bg-color);
-    padding: $space-8;
-    border-radius: $radius-s;
-    display: flex;
-    align-items: center;
-    margin: $space-0;
-    max-width: 100%;
-    min-width: 32px;
-
-    &:not(.tx-id) {
-      height: 28px;
-      width: 28px;
-      @include md {
-        height: 32px;
-        width: 32px;
-      }
-    }
-
-    span {
-      color: var(--sec-font-color);
-      line-height: 15px;
-      height: 16px;
-    }
-
-    &:hover {
-      span {
-        color: var(--primary-color);
-      }
-
-      * {
-        fill: var(--primary-color);
-      }
-    }
-
-    * {
-      fill: var(--sec-font-color);
-    }
+  .scam-warning-icon {
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: rgb(var(--bs-warning-rgb));
   }
 }
 
-// Same tabs as the transactions page
-.tab-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0 $space-10 $space-10;
+.holdings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $space-16;
+
+  &.single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  @media (max-width: 1000px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  // as the other cards of the page
+  > .card-container {
+    margin: 0;
+    border-radius: $radius-2lg;
+  }
+}
+
+.sections {
+  min-width: 0;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: $radius-2lg;
   background: var(--card-bg-color);
-
-  @include lg {
-    margin: 0 0 $space-10;
-  }
-
-  // as tall as the tabs, so the strip doesn't grow when it shows
-  .action-button {
-    min-height: 32px;
-    margin: $space-6 $space-12;
-  }
+  color: var(--font-color);
+  scroll-margin-top: 80px;
 }
 
 .tabs {
@@ -1233,6 +1031,7 @@ export default {
   gap: $space-2;
   min-width: 0;
   padding: 0 $space-12;
+  border-bottom: 1px solid var(--border-color);
   overflow-x: auto;
   scrollbar-width: none;
 
@@ -1241,8 +1040,11 @@ export default {
   }
 
   button {
+    display: inline-flex;
     flex: none;
-    min-height: 44px;
+    align-items: center;
+    gap: $space-8;
+    min-height: 46px;
     margin: 0;
     padding: 0 $space-14;
     border: none;
@@ -1271,13 +1073,16 @@ export default {
   }
 
   &__count {
-    margin-left: $space-4;
-    padding: $space-2 $space-5;
-    border-radius: 999px;
+    padding: $space-2 $space-7;
+    border-radius: $radius-full;
+    background: var(--active-bg-color);
+    color: var(--sec-font-color);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  [aria-pressed='true'] &__count {
     background: var(--chip-on-bg);
     color: var(--chip-on-text);
-    font-size: 11px;
-    font-weight: 700;
   }
 }
 
@@ -1286,11 +1091,23 @@ export default {
   flex-wrap: wrap;
   align-items: center;
   gap: $space-8;
-  width: 100%;
+  padding: $space-12 $space-16;
+  border-bottom: 1px solid var(--border-color);
 
   &__quick {
     margin-right: auto;
   }
+}
+
+.table-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-8;
+  padding: $space-8 $space-16;
+  border-top: 1px solid var(--border-color);
+  font-size: $font-size-xs;
 }
 
 // Matches the "More filters" button it sits next to
@@ -1564,15 +1381,5 @@ export default {
   to {
     transform: rotate(360deg);
   }
-}
-
-.action-components {
-  margin-bottom: $space-16;
-}
-
-.transactions-section {
-  display: flex;
-  flex-direction: column;
-  gap: $space-10;
 }
 </style>
