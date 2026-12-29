@@ -1,4 +1,9 @@
 :root {
+  --hue-blue: #60a5fa;
+  --hue-purple: #a78bfa;
+  --hue-amber: #fbbf24;
+  --hue-red: #f87171;
+  --hue-yellow: #ffe14d;
   --app-background-color: #263137;
   --bg-color: #101214;
   --bgt-color: rgba(255, 255, 255, 0.08);
@@ -72,6 +77,11 @@
 }
 
 [theme='light'] {
+  --hue-blue: #2563eb;
+  --hue-purple: #7c3aed;
+  --hue-amber: #a16207;
+  --hue-red: #b91c1c;
+  --hue-yellow: #6b6000;
   --app-background-color: #263137;
   --bg-color: #fff;
   --bgt-color: rgba(255, 255, 255, 0.7);

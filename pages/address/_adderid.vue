@@ -235,6 +235,7 @@ import { isScamAddress as checkScamAddress } from '~/const/scam-addresses'
 import alertIcon from '~/assets/images/alert.svg?inline'
 import downloadIcon from '~/assets/images/file-download.svg?inline'
 import crossIcon from '~/assets/images/cross.svg?inline'
+import addressMap from '~/utils/address'
 import { getRujiraContractLabel } from '~/utils/rujiraContracts'
 import SelectFilter from '~/components/selectFilter.vue'
 
@@ -653,6 +654,10 @@ export default {
       this.tcy.loading = false
     },
     async updateLabel(address) {
+      // exchanges, modules and treasuries; no need to ask the API for these
+      this.label = addressMap[address.toLowerCase()] || ''
+      if (this.label) return
+
       const { data: labels } = await this.$api
         .getContractsLabel()
         .catch(() => ({ data: [] }))
@@ -662,7 +667,8 @@ export default {
         }
         return false
       })
-      this.label = label ? label.label : getRujiraContractLabel(address)
+      if (address !== this.address) return
+      this.label = label?.label || getRujiraContractLabel(address) || ''
     },
     async fetchBalances(address) {
       if (!this.isThor) {
@@ -963,19 +969,8 @@ export default {
 
 <style lang="scss" scoped>
 .address-page {
-  --hue-blue: #60a5fa;
-  --hue-purple: #a78bfa;
-  --hue-amber: #fbbf24;
-  --hue-red: #f87171;
-
   gap: $space-16;
   padding: 0 $space-8;
-}
-[theme='light'] .address-page {
-  --hue-blue: #2563eb;
-  --hue-purple: #7c3aed;
-  --hue-amber: #a16207;
-  --hue-red: #b91c1c;
 }
 
 .scam-warning {

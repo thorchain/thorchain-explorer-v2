@@ -160,10 +160,18 @@ export function getSupplyRune() {
     'cosmos/bank/v1beta1/supply/rune'
   )
 }
-export function getSupply() {
+export function getSupply(denom = 'rune') {
   return $axiosInstace.get(
     endpoints[process.env.NETWORK].THORNODE_URL +
-    'cosmos/bank/v1beta1/supply/by_denom?denom=rune'
+      'cosmos/bank/v1beta1/supply/by_denom',
+    { params: { denom } }
+  )
+}
+
+// RUNE in existence and in circulation, in whole RUNE
+export function getThorSupply() {
+  return $axiosInstace.get(
+    endpoints[process.env.NETWORK].THORNODE_URL + 'thorchain/supply'
   )
 }
 

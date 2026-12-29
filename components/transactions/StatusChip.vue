@@ -21,12 +21,8 @@ const TONE_CLASSES = {
   delivered: '',
   scheduled: 'yellow',
   overdue: 'orange',
-  refunded: 'danger',
-  // Distinct from 'refunded' (danger/red — a leg that failed to deliver
-  // and got reversed): a swap's own unfilled-remainder refund is an
-  // expected outcome, not a failure, so it reads amber like the rest of
-  // this hero's refund treatment (the callout, the "Refund" chip in the
-  // mockup), not alarming red.
+  // The coins went back to the sender: that isn't an error, so no red.
+  refunded: 'yellow',
   refund: 'yellow',
 }
 

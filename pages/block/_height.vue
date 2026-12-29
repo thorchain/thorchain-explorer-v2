@@ -811,10 +811,10 @@ export default {
     }
 
     &--refund {
-      background: rgba(239, 68, 68, 0.1);
-      border-color: rgba(239, 68, 68, 0.3);
+      background: rgba(234, 179, 8, 0.1);
+      border-color: rgba(234, 179, 8, 0.3);
       .chip-count {
-        color: #ef4444;
+        color: #eab308;
       }
     }
 

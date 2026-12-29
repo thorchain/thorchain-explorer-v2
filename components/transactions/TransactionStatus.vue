@@ -8,18 +8,23 @@
       v-if="row"
       :class="[
         'type-class',
-        getTypeClass(row.type),
+        kind,
         {
           highlighted: hoveredType === row.type,
         },
       ]"
     >
-      <span class="type-name" :title="row.type"> {{ typeName(row.type) }}</span>
+      <span class="type-name">{{ typeName(type) }}</span>
     </div>
   </div>
 </template>
 
 <script>
+import { actionKind, actionType } from '~/utils/addressOverview'
+
+// Types that undo another one (bond, add LP, stake) by taking the funds out
+const EXITS = ['unbond', 'leave', 'withdraw', 'runePoolWithdraw', 'tcyUnstake']
+
 export default {
   props: {
     row: {
@@ -29,6 +34,14 @@ export default {
     hoveredType: {
       type: String,
       default: '',
+    },
+  },
+  computed: {
+    type() {
+      return actionType(this.row)
+    },
+    kind() {
+      return EXITS.includes(this.type) ? 'exit' : actionKind(this.type)
     },
   },
   methods: {
@@ -59,43 +72,14 @@ export default {
           return 'Maintenance'
         case 'setVersion':
           return 'Set Version'
+        case 'operatorRotate':
+          return 'Rotate Operator'
         case 'bondYield':
           return 'Bond Yield'
         case 'setIPAddress':
           return 'Set IP'
         default:
           return this.$options.filters?.capitalize(type) || type
-      }
-    },
-    getTypeClass(type) {
-      switch (type) {
-        case 'send':
-          return 'blue-type'
-        case 'swap':
-        case 'runePoolDeposit':
-        case 'bond':
-        case 'bondYield':
-        case 'tcyClaim':
-        case 'tcyStake':
-          return 'green-type'
-        case 'refund':
-          return 'yellow-type'
-        case 'unbond':
-        case 'leave':
-        case 'withdraw':
-        case 'runePoolWithdraw':
-        case 'failed':
-        case 'tcyUnstake':
-          return 'red-type'
-        case 'switch':
-        case 'addLiquidity':
-        case 'mimir':
-        case 'toggleMaintenance':
-        case 'setVersion':
-        case 'setIPAddress':
-          return 'alert-type'
-        default:
-          return 'default-type'
       }
     },
     emitHovered() {
@@ -109,12 +93,12 @@ export default {
     detailedType(type) {
       switch (type) {
         case 'addLiquidity':
-          if (this.row.pools.some((pool) => pool?.includes('/'))) {
+          if (this.row.pools?.some((pool) => pool?.includes('/'))) {
             return 'Savers Deposit'
           }
           return 'Add LP'
         case 'withdraw':
-          if (this.row.pools.some((pool) => pool?.includes('/'))) {
+          if (this.row.pools?.some((pool) => pool?.includes('/'))) {
             return 'Savers Withdraw'
           }
           return 'Withdraw LP'
@@ -136,80 +120,89 @@ export default {
 .customized {
   display: flex;
   align-items: center;
+}
 
-  .type-class {
-    padding: $space-5 !important;
-    color: var(--sec-font-color);
-    background-color: var(--bgl-color);
-    border: 1px solid var(--border-color);
-    border-radius: $radius-sm;
-    transition: all 0.2s ease;
-    display: flex;
-    align-items: center;
-    width: 90px;
-    justify-content: center;
-    cursor: pointer;
+// One hue per kind of transaction, darker in the light theme so the label
+// stays readable.
+.customized {
+  --type-green: #00f5a0;
+  --type-blue: #3d9bff;
+  --type-cyan: #00e0ff;
+  --type-pink: #ff5cc8;
+  --type-purple: #b57bff;
+  --type-yellow: #ffe01a;
+  --type-orange: #ff8a26;
+  --type-red: #ff5a5a;
+  --type-grey: #a3b4bd;
+}
+[theme='light'] .customized {
+  --type-green: #007a4d;
+  --type-blue: #0b5fff;
+  --type-cyan: #007089;
+  --type-pink: #c2127f;
+  --type-purple: #7a1fe0;
+  --type-yellow: #7a6200;
+  --type-orange: #b84300;
+  --type-red: #d0021b;
+  --type-grey: #4d5f6b;
+}
 
-    &.blue-type {
-      background-color: color-mix(in srgb, var(--highlight) 10%, transparent);
-    }
+.type-class {
+  --hue: var(--type-grey);
 
-    &.green-type {
-      background-color: color-mix(in srgb, var(--green) 10%, transparent);
-    }
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 96px;
+  padding: $space-5 $space-8;
+  border: 1px solid color-mix(in srgb, var(--hue) 55%, transparent);
+  border-radius: $radius-sm;
+  background-color: color-mix(in srgb, var(--hue) 16%, transparent);
+  // a little of the text colour, to reach 4.5:1 on the tinted background
+  color: color-mix(in srgb, var(--hue) 88%, var(--sec-font-color));
+  transition: all 0.2s ease;
+  cursor: default;
 
-    &.yellow-type {
-      background-color: color-mix(in srgb, #f39c12 10%, transparent);
-    }
-
-    &.red-type {
-      background-color: color-mix(in srgb, var(--red) 10%, transparent);
-    }
-
-    &.alert-type {
-      background-color: color-mix(in srgb, #9b59b6 10%, transparent);
-    }
-
-    &.default-type {
-      background-color: color-mix(in srgb, var(--highlight) 10%, transparent);
-    }
-
-    &.highlighted {
-      border: 1px dashed;
-      border-radius: $radius-xs;
-      &.blue-type {
-        border-color: var(--highlight);
-      }
-
-      &.green-type {
-        border-color: var(--green);
-      }
-
-      &.yellow-type {
-        border-color: #f39c12;
-      }
-
-      &.red-type {
-        border-color: var(--red);
-      }
-
-      &.alert-type {
-        border-color: #9b59b6;
-      }
-
-      &.default-type {
-        border-color: var(--highlight);
-      }
-    }
+  &.swap {
+    --hue: var(--type-green);
+  }
+  &.transfer {
+    --hue: var(--type-blue);
+  }
+  &.liquidity {
+    --hue: var(--type-cyan);
+  }
+  &.bond {
+    --hue: var(--type-pink);
+  }
+  &.contract {
+    --hue: var(--type-purple);
+  }
+  &.tcy {
+    --hue: var(--type-yellow);
+  }
+  &.exit {
+    --hue: var(--type-orange);
+  }
+  // the coins went back, which isn't an error
+  &.refund {
+    --hue: var(--hue-yellow);
+  }
+  &.failed {
+    --hue: var(--type-red);
   }
 
-  .type-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    font-weight: bold;
-    font-size: $font-size-xxs;
-    line-height: 0.875rem;
-    white-space: nowrap;
+  // every row of the type under the pointer
+  &.highlighted {
+    border-style: dashed;
+    border-color: var(--hue);
   }
+}
+
+.type-name {
+  font-weight: bold;
+  font-size: $font-size-xxs;
+  line-height: 0.875rem;
+  white-space: nowrap;
 }
 </style>

@@ -43,7 +43,7 @@
     </div>
 
     <!-- RUNE supply -->
-    <section v-if="isMainnet()" class="nw-card nw-supply">
+    <section v-if="isMainnet()" id="supply" class="nw-card nw-supply">
       <div class="nw-supply__top">
         <div class="nw-head">
           <div>
@@ -2471,7 +2471,8 @@ a.nw-supply-cell:hover .nw-supply-cell__name {
     text-decoration: underline;
   }
 }
-#churn {
+#churn,
+#supply {
   // clears the sticky site header when a link scrolls here
   scroll-margin-top: 80px;
 }

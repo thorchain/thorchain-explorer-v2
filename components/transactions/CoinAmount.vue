@@ -1,8 +1,14 @@
 <template>
-  <span v-tooltip="full" class="coin">
-    <AssetIcon :asset="iconAsset" height="1.1rem" chain-height="0.6rem" />
-    <span class="mono">{{ short }}</span>
-    <small>{{ ticker }}</small>
+  <span v-tooltip="tooltip" class="coin">
+    <slot />
+    <AssetIcon :asset="iconAsset" height="1.2rem" chain-height="0.8rem" />
+    <span class="amount">
+      <span>
+        <span class="mono">{{ short }}</span>
+        <small>{{ ticker }}</small>
+      </span>
+      <small v-if="usd && inlineUsd" class="usd">{{ usd }}</small>
+    </span>
   </span>
 </template>
 
@@ -16,6 +22,9 @@ export default {
   props: {
     asset: { type: String, required: true },
     amount: { type: Number, required: true },
+    usd: { type: String, default: null },
+    // show the USD value under the amount instead of in the tooltip
+    inlineUsd: { type: Boolean, default: false },
   },
   computed: {
     parsed() {
@@ -45,8 +54,16 @@ export default {
             maximumSignificantDigits: 3,
           }).format(this.value)
     },
-    full() {
-      return `${this.decimalFormat(this.value)} ${this.asset}`
+    fullName() {
+      // token factory denoms and unknown assets have no chain to show
+      if (!this.parsed || this.parsed.id) return this.ticker
+      return this.showAsset(
+        assetFromString(this.asset) ? this.asset : this.asset.toUpperCase()
+      )
+    },
+    tooltip() {
+      const full = `${this.decimalFormat(this.value)} ${this.fullName}`
+      return this.usd && !this.inlineUsd ? `${full} ≈ ${this.usd}` : full
     },
   },
 }
@@ -63,6 +80,14 @@ export default {
   small {
     font-size: $font-size-xs;
     color: var(--font-color);
+  }
+  .amount {
+    display: flex;
+    flex-direction: column;
+    gap: $space-2;
+  }
+  .usd {
+    font-size: $font-size-xxs;
   }
   ::v-deep .icon-asset-container {
     flex: none;

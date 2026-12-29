@@ -125,7 +125,7 @@ export default {
     // hash, amountDisplay, pastDueDisplay?, pastDueBlocks?, note } | null.
     // status is 'refund' (not 'delivered') once it actually lands — the
     // same amber "expected outcome, not a failure" label the rest of this
-    // hero uses, kept distinct from the red 'refunded' vocabulary word
+    // hero uses, kept distinct from the 'refunded' vocabulary word
     // (which means a leg that failed and got reversed). Kept as its own
     // prop rather than folded into `legs` since it's a different asset and
     // shouldn't count toward `total`.
