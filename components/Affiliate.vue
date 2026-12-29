@@ -29,6 +29,7 @@
 </template>
 
 <script>
+import { uniqBy } from 'lodash'
 import { interfaces, affiliateMap } from '@/utils'
 import { nameMapping } from '~/utils'
 
@@ -51,7 +52,11 @@ export default {
   computed: {
     affiliates() {
       if (!this.affiliateAddress) return null
-      return this.affiliateAddress.split('/')
+      // Several names can belong to one interface (e.g. "sto/x3"): show it once
+      return uniqBy(
+        this.affiliateAddress.split('/'),
+        (affiliate) => affiliateMap[affiliate.trim()]?.name ?? affiliate.trim()
+      )
     },
     currentAffiliateMap() {
       return affiliateMap

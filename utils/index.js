@@ -922,9 +922,11 @@ export const nameMapping = {
   t: ['t', 'T', 'thor160yye65pf9rzwrgqmtgav69n6zlsyfpgm9a7xk', 'tl', 'ts'],
   ti: ['ti', 'te', 'tr', 'td', 'tb', 't1'],
   va: ['va', 'vi', 'v0'],
-  wr: ['wr', 'tgt', 'thor1a427q3v96psuj4fnughdw8glt5r7j38lj7rkp8'],
+  wr: ['wr', 'w1', 'tgt', 'thor1a427q3v96psuj4fnughdw8glt5r7j38lj7rkp8'],
   eld: ['eld', 'Eldorito'],
   rg: ['rg', 'ro'],
+  // swap.thorchain.org: its swaps carry `sto` or `sto/x3`
+  sto: ['sto', 'x3'],
 }
 
 export const affiliateList = () => {
@@ -1170,6 +1172,7 @@ export const affiliateMap = {
   tb: interfaces.trustwallet,
   t1: interfaces.trustwallet,
   wr: interfaces.thorwallet,
+  w1: interfaces.thorwallet,
   tgt: interfaces.thorwallet,
   t: interfaces.thorswap,
   T: interfaces.thorswap,
@@ -1209,6 +1212,7 @@ export const affiliateMap = {
   ns: interfaces.nativeswap,
   '-t': interfaces.thorswap,
   sto: interfaces.thorchain,
+  x3: interfaces.thorchain,
   c1: interfaces.clypto,
   cbx: interfaces.coolwallet,
   zyp: interfaces.zypto,

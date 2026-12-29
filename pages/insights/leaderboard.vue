@@ -21,6 +21,7 @@
 
 <script>
 import AffiliateTable from './component/affiliateTables.vue'
+import { mergeAffiliateRows } from '~/utils/affiliateLeaderboard'
 
 export default {
   components: {
@@ -153,7 +154,7 @@ export default {
       ]
     },
     formatData(data) {
-      return data
+      return mergeAffiliateRows(data)
         .map((item) => {
           return {
             affiliate: this.mapMissing(item),

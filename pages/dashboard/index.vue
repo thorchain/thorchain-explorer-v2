@@ -192,9 +192,11 @@ import AffiliateLeaders from './AffiliateLeaders.vue'
 import {
   blockTime,
   isRealPool,
+  nameMapping,
   reserveRewardTotal,
   RESERVE_REWARD_LABELS,
 } from '~/utils'
+import { mergeAffiliateRows } from '~/utils/affiliateLeaderboard'
 import StackDollar from '~/assets/images/sack-dollar.svg?inline'
 import LockIcon from '~/assets/images/lock.svg?inline'
 import ArrowRightIcon from '~/assets/images/arrow-right.svg?inline'
@@ -711,7 +713,7 @@ export default {
       .getAffiliateSwapsMonthly()
       .then((data) => {
         if (data) {
-          this.affiliateData = data.data
+          this.affiliateData = mergeAffiliateRows(data.data)
             .map((item) => ({
               affiliate: item.affiliate,
               affiliate_fees_usd: +item.earnings ?? 0,
@@ -1676,7 +1678,11 @@ export default {
               ? 'ti'
               : ['va', 'vi', 'v0'].includes(thorname.thorname)
                 ? 'va'
-                : thorname.thorname
+                : nameMapping.sto.includes(thorname.thorname)
+                  ? 'sto'
+                  : nameMapping.wr.includes(thorname.thorname)
+                    ? 'wr'
+                    : thorname.thorname
 
           if (acc[key]) {
             acc[key].volumeUSD += +thorname.volumeUSD

@@ -9,13 +9,21 @@
           @update:activeMode="onPeriodChange"
         />
 
-        <AffiliateDropdown
-          :selected="selectedFilter"
-          :affiliate-list="affiliateList"
-          :is-open="isDropdownOpen"
-          @toggle="toggleDropdown"
-          @select="onAffiliateChange"
-        />
+        <Select
+          :value="selectedFilter"
+          :options="affiliateOptions"
+          label="Affiliate"
+          @input="onAffiliateChange"
+        >
+          <template #option="{ option }">
+            <affiliate
+              v-if="option.value"
+              :affiliate-address="option.value"
+              :show-link="false"
+            />
+            <span v-else>{{ option.label }}</span>
+          </template>
+        </Select>
       </div>
 
       <cards-header :table-general-stats="affiliateGeneralStats" />
@@ -110,8 +118,7 @@ import {
 import VChart from 'vue-echarts'
 import ChartLoader from '~/components/ChartLoader.vue'
 import CardsHeader from '~/components/CardsHeader.vue'
-import AffiliateDropdown from '~/components/AffiliateDropdown.vue'
-import { affiliateList, affiliateMap, interfaces } from '~/utils'
+import { affiliateList, affiliateMap, interfaces, nameMapping } from '~/utils'
 import FileDownload from '~/assets/images/file-download.svg?inline'
 
 use([
@@ -130,7 +137,6 @@ export default {
     VChart,
     ChartLoader,
     CardsHeader,
-    AffiliateDropdown,
     FileDownload,
   },
 
@@ -145,7 +151,6 @@ export default {
       isTableLoading: false,
 
       selectedFilter: '',
-      isDropdownOpen: false,
       affiliate: '',
 
       chartPeriods: [
@@ -187,8 +192,15 @@ export default {
       return parseInt(this.chartPeriod)
     },
 
-    affiliateList() {
-      return affiliateList().map(({ id }) => id)
+    affiliateOptions() {
+      return [
+        { value: '', label: 'All affiliates' },
+        ...affiliateList().map(({ id }) => {
+          const key = id.toLowerCase()
+          const wallet = interfaces[key] ?? affiliateMap[key]
+          return { value: id, label: wallet?.name ?? id }
+        }),
+      ]
     },
   },
 
@@ -202,14 +214,6 @@ export default {
     },
   },
 
-  mounted() {
-    this.setupEventListeners()
-  },
-
-  beforeDestroy() {
-    this.cleanupEventListeners()
-  },
-
   methods: {
     async handleQueryChange(newQuery) {
       this.affiliate =
@@ -220,14 +224,6 @@ export default {
         ''
       this.selectedFilter = newQuery.affiliate || ''
       await this.fetchAllData()
-    },
-
-    setupEventListeners() {
-      document.addEventListener('click', this.handleClickOutside)
-    },
-
-    cleanupEventListeners() {
-      document.removeEventListener('click', this.handleClickOutside)
     },
 
     async fetchAllData() {
@@ -355,7 +351,11 @@ export default {
               ? 'ti'
               : ['va', 'vi', 'v0'].includes(thorname.thorname)
                 ? 'va'
-                : thorname.thorname
+                : nameMapping.sto.includes(thorname.thorname)
+                  ? 'sto'
+                  : nameMapping.wr.includes(thorname.thorname)
+                    ? 'wr'
+                    : thorname.thorname
 
           if (acc[key]) {
             acc[key].volumeUSD += +thorname.volumeUSD
@@ -472,7 +472,9 @@ export default {
             affiliatesSplit.length > 1 &&
             (affiliatesSplit.includes('-_') || affiliatesSplit.includes('ro'))
           ) {
-            const nonAggregator = affiliatesSplit.find((aff) => aff !== '-_' && aff !== 'ro')
+            const nonAggregator = affiliatesSplit.find(
+              (aff) => aff !== '-_' && aff !== 'ro'
+            )
             return nonAggregator || affiliates
           }
           return affiliates
@@ -480,6 +482,11 @@ export default {
 
         const normalizeAffiliate = (affiliate) => {
           const affiliatesSplit = affiliate.split('/')
+          // Only when every part matches: "sto/uwm" is another partner's volume
+          const group = ['sto', 'wr'].find((id) =>
+            affiliatesSplit.every((part) => nameMapping[id].includes(part))
+          )
+          if (group) return group
           // If all parts are the same (e.g., "sto/sto"), return just one
           if (affiliatesSplit.length > 1) {
             const firstPart = affiliatesSplit[0]
@@ -745,17 +752,6 @@ export default {
         delete query.affiliate
       }
       this.$router.push({ query })
-    },
-
-    toggleDropdown() {
-      this.isDropdownOpen = !this.isDropdownOpen
-    },
-
-    handleClickOutside(event) {
-      const dropdown = this.$el.querySelector('.dropdown-container')
-      if (dropdown && !dropdown.contains(event.target)) {
-        this.isDropdownOpen = false
-      }
     },
 
     fillArrayWithZero(array, length) {

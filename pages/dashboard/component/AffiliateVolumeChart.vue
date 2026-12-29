@@ -26,7 +26,7 @@ import {
 import VChart from 'vue-echarts'
 import ChartLoader from '~/components/ChartLoader.vue'
 import { mapGetters } from 'vuex'
-import { affiliateMap, interfaces } from '~/utils'
+import { affiliateMap, interfaces, nameMapping } from '~/utils'
 
 use([
   SVGRenderer,
@@ -138,6 +138,11 @@ export default {
 
         const normalizeAffiliate = (affiliate) => {
           const affiliatesSplit = affiliate.split('/')
+          // Only when every part matches: "sto/uwm" is another partner's volume
+          const group = ['sto', 'wr'].find((id) =>
+            affiliatesSplit.every((part) => nameMapping[id].includes(part))
+          )
+          if (group) return group
           // If all parts are the same (e.g., "sto/sto"), return just one
           if (affiliatesSplit.length > 1) {
             const firstPart = affiliatesSplit[0]
