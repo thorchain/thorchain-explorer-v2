@@ -245,6 +245,29 @@ const FREE_SUFFIX_PREFIXES = [
   'SOLVENCYHALTVAULT-',
 ]
 
+const CHAIN_PATTERNS = CHAIN_TEMPLATES.map((template) => ({
+  family: template.replace('{C}', '*'),
+  pattern: new RegExp(
+    `^${template.replace('{C}', `(${THORNODE_CHAINS.join('|')})`)}$`
+  ),
+}))
+
+// Splits a key that exists once per chain, pool, vault or contract:
+// HALTBTCTRADING -> { family: 'HALT*TRADING', member: 'BTC' } and
+// POL-BTC-BTC -> { family: 'POL-*', member: 'BTC-BTC' }. Null for the rest.
+export function splitMimirKey(key) {
+  for (const { family, pattern } of CHAIN_PATTERNS) {
+    const match = pattern.exec(key)
+    if (match) return { family, member: match[1] }
+  }
+  const dash = key.indexOf('-')
+  if (dash < 1) return null
+  // the longest known name first: DYNAMICFEE-WHITELIST-SS
+  const known = FREE_SUFFIX_PREFIXES.find((p) => key.startsWith(p))
+  const head = known ?? key.slice(0, dash + 1)
+  return { family: `${head}*`, member: key.slice(head.length) }
+}
+
 const CHAIN_KEYS = new Set(
   CHAIN_TEMPLATES.flatMap((t) =>
     THORNODE_CHAINS.map((c) => t.replace('{C}', c))

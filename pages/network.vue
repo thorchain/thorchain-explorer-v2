@@ -19,8 +19,9 @@ export default {
           ownTitle: true,
         },
         {
-          text: 'Network Settings',
+          text: 'Network settings',
           link: '/network/settings',
+          ownTitle: true,
         },
         {
           text: 'Votes',
