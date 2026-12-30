@@ -24,9 +24,6 @@
     </div>
     <p v-else-if="loading" class="section-empty">Loading balances…</p>
     <p v-else-if="failed" class="section-empty">Couldn't load the balances.</p>
-    <p v-else-if="!rows.length" class="section-empty">
-      No liquid balances on this address.
-    </p>
     <div v-else class="table-scroll rows">
       <table>
         <thead>

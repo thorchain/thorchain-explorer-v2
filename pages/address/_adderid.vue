@@ -24,7 +24,7 @@
         </template>
       </identity-card>
 
-      <div class="holdings" :class="{ single: !showHistory }">
+      <div v-if="showWallet" class="holdings" :class="{ single: !showHistory }">
         <balance
           :address="address"
           :rows="wallet"
@@ -479,6 +479,16 @@ export default {
       return PRESET_OPTIONS.filter(
         (o) => o.value === this.activeMode || this.hasTab(o.value)
       ).map((o) => ({ ...o, count: counts[o.value] }))
+    },
+    // Without balances the card above already says so. Other chains' addresses
+    // have their explorer links here
+    showWallet() {
+      return (
+        !this.isThor ||
+        this.addressLoading ||
+        this.balancesFailed ||
+        this.wallet.length > 0
+      )
     },
     showHistory() {
       return (
