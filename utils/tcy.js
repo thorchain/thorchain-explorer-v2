@@ -49,6 +49,24 @@ export function tcyApr(info, runePrice) {
   return (e8(info.last_week_earnings) * runePrice * 52) / cap
 }
 
+/**
+ * TCY's market cap against RUNE's and against its own earnings. Both caps use
+ * the total supply. A figure whose input is missing is null.
+ */
+export function tcyEconomics(info, runePrice) {
+  const marketCap = info?.TCYSupply * info?.price
+  if (!marketCap) return null
+  const runeCap = e8(info.runeSupply) * runePrice || null
+  const apr = tcyApr(info, runePrice)
+  return {
+    marketCap,
+    runeCap,
+    vsRune: runeCap && marketCap / runeCap,
+    yearlyEarnings: apr ? apr * marketCap : null,
+    multiple: apr ? 1 / apr : null,
+  }
+}
+
 /** Payout rounds, newest first. */
 export function payoutRows(payouts, supply) {
   return (payouts ?? [])
