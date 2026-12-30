@@ -206,8 +206,7 @@ tbody td {
   min-width: 54px;
   font-size: 11px;
 }
-.scam .c-what,
-.scam .c-hash {
+.scam {
   opacity: 0.45;
 }
 
