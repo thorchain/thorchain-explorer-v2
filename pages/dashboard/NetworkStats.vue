@@ -289,7 +289,6 @@ export default {
 
 @include md {
   .network-stats {
-    padding: $space-0;
     justify-content: space-between;
 
     .stat-group {
@@ -301,6 +300,13 @@ export default {
         display: none;
       }
     }
+  }
+}
+
+// from here the page has its own side padding
+@include lg {
+  .network-stats {
+    padding: $space-0;
   }
 }
 </style>
