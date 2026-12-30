@@ -6,7 +6,7 @@
           <nuxt-link to="/pools">Pools</nuxt-link> / Pool earnings
         </nav>
         <h1>Pool earnings</h1>
-        <p>Which pools bring in the most swap fees, and where those fees go.</p>
+        <p>Which pools bring in the most swap fees.</p>
       </div>
       <div class="pe-period">
         <span class="label">{{ range }}</span>
