@@ -127,6 +127,10 @@ export function getLastTvl() {
 export function earningsHistory() {
   return $axiosInstace.get('history/earnings?interval=day&count=30')
 }
+// Months before the first deposit come back as 0
+export function getRunePoolHistory(months = 60) {
+  return $axiosInstace.get(`history/runepool?interval=month&count=${months}`)
+}
 export function earnings(interval, count) {
   return $axiosInstace.get(
     `history/earnings?interval=${interval}&count=${count}`

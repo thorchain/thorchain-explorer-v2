@@ -1,1115 +1,668 @@
 <template>
-  <Page>
-    <info-card :options="infoCardData">
-      <template #pnl="{ item }">
-        <skeleton-item
-          :loading="!item.value"
-          :style="{
-            color: item.isDown ? '#ff1744' : '#76ff03',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '4px',
-          }"
-        >
-        <RuneAsset height="0.7rem" />
-        <span v-if="!item.isDown">+</span>
-          {{ item.filter(item.value) }}
-          <progress-icon
-            v-if="item.progress"
-            :data-number="item.progress.data"
-            :filter="item.progress.filter"
-            :is-down="item.progress.down"
-          />
-        </skeleton-item>
-      </template>
-    </info-card>
-
-    <card>
-      <div class="runepool-cap">
-        <div>
-          <span>RUNEPool Cap</span>
-          <unknown-icon
-            v-tooltip="
-              `This is the overall RUNE Pool deposited by reserve and providers. It isn't related to providers cap.`
-            "
-          ></unknown-icon>
-        </div>
-        <skeleton-item
-          :loading="!runepoolCap"
-          :custom-class="['runepool-cap-loader']"
-        >
-          <span v-if="runepoolCap">
-            <RuneAsset height="0.7rem" />
-            {{ runepoolCap.current | number('0,0.00a') }} /
-            <small
-              >          <RuneAsset height="0.7rem" />
-              {{ runepoolCap.max | number('0,0.00a') }}</small
-            >
-          </span>
-        </skeleton-item>
+  <Page class="ov-page" :aria-busy="String(loading)">
+    <div class="ov-title">
+      <div>
+        <nav class="ov-crumbs" aria-label="Breadcrumb">
+          <nuxt-link to="/pools">Pools</nuxt-link> / RUNEPool
+        </nav>
+        <h1>RUNEPool</h1>
+        <p>RUNE from providers, which the protocol spread over its pools.</p>
       </div>
-      <skeleton-item :loading="!runepoolCap">
-        <dist-chart
-          v-if="runepoolCap"
-          :options="runepoolCap.bars"
-          height="7px"
-        />
-      </skeleton-item>
-    </card>
-    <card  title="Members overview">
-      <VChart
-        v-if="chartOption"
-        :option="chartOption"
-        :autoresize="true"
-        style="width: 100%; height: 250px; min-height: initial"
-        :theme="chartTheme"
-      />
-      <ChartLoader v-if="!chartOption" :bar-count="30"/>
-    </card>
-
-    <Card
-      :navs="[
-        { title: 'Rune Pools', value: 'rune-pools' },
-        { title: 'Members', value: 'members' },
-        { title: 'Mimirs', value: 'mimirs' },
-      ]"
-      :act-nav.sync="cardMode"
-    >
-      <template #header>
-        <RefreshIcon
-          class="refresh-icon"
-          :class="{ spinning: isUpdating }"
-          @click="updateRunePool"
-        />
-      </template>
-
-      <info-card
-        v-if="cardMode === 'mimirs'"
-        :key="1"
-        :inner="true"
-        :options="polMimirSettings"
-      >
-        <template #name="{ item }">
-          <asset-icon :asset="item.name" style="margin-bottom: 0.5rem" />
-        </template>
-        <template #asset="{ item }">
-          <div :class="['mini-bubble', { danger: item.value == 'No' }]">
-            {{ item.value }}
-          </div>
-        </template>
-      </info-card>
-
-      <template v-else-if="cardMode === 'rune-pools'">
-        <vue-good-table
-          v-if="runePoolsRows && runePoolsRows.length > 0"
-          :key="2"
-          :columns="RunePoolsCols"
-          :rows="runePoolsRows"
-          style-class="vgt-table net-table"
-        >
-          <template slot="table-row" slot-scope="props">
-            <div v-if="props.column.field == 'pool'" class="asset-cell">
-              <AssetIcon :asset="props.row.pool" />
-              <span class="ellipsis">
-                {{ props.row.pool }}
-              </span>
-              <div
-                v-if="props.row.label"
-                class="bubble-container"
-                style="margin-left: 10px"
-              >
-                {{ props.row.label }}
-              </div>
-            </div>
-            <div v-else-if="props.column.field == 'luvi'">
-              <progress-icon
-                :data-number="props.row.luvi"
-                :filter="$options.filters.percent"
-                :is-down="+props.row.luvi < 0"
-              ></progress-icon>
-            </div>
-            <span
-              v-else-if="props.column.field.startsWith('pool')"
-              class="pool-cell ellipsis"
-            >
-              <span v-if="props.row[props.column.field][0]" class="rune-asset">
-                {{ props.row[props.column.field][0] | number('0,0.00') }}
-                <RuneAsset :show-icon="false" />
-              </span>
-              <span v-if="props.row[props.column.field][1]" class="ellipsis">
-                {{
-                  props.row[props.column.field][1] ||
-                  props.row[props.column.field][1] === 0
-                    ? $options.filters.number(
-                        props.row[props.column.field][1],
-                        '0,0.000000'
-                      )
-                    : '-'
-                }}
-                <small class="ellipsis">{{ props.row.pool }}</small>
-              </span>
-              <span v-else-if="!props.row[props.column.field][0]">-</span>
-            </span>
-            <span v-else-if="props.column.field == 'share'">
-              <span v-if="props.row.share">{{
-                percentageFormat(props.row.share, 4)
-              }}</span>
-              <span v-else>-</span>
-            </span>
-          </template>
-        </vue-good-table>
-        <table-loader v-else :cols="RunePoolsCols"></table-loader>
-      </template>
-
-      <template v-else-if="cardMode === 'members'">
-        <vue-good-table
-          v-if="members && members.length > 0"
-          :key="3"
-          :columns="memberCols"
-          :rows="members"
-          style-class="vgt-table net-table"
-          :pagination-options="{
-            enabled: true,
-            perPage: 30,
-            perPageDropdownEnabled: false,
-          }"
-          :search-options="{
-            enabled: true,
-            placeholder: 'Search',
-          }"
-        >
-          <template slot="table-row" slot-scope="props">
-            <template v-if="props.column.field == 'rune_address'">
-              <Address :address="props.row.rune_address"></Address>
-            </template>
-            <span v-else-if="props.column.field == 'deposit_amount'">
-              {{ $options.filters.number(props.row.deposit_amount, '0,0.00') }}
-              <RuneAsset :show-icon="false" />
-            </span>
-            <span v-else-if="props.column.field == 'value'">
-              {{ $options.filters.number(props.row.value, '0,0.00') }}
-              <RuneAsset :show-icon="false" />
-            </span>
-            <span
-              v-else-if="props.column.field == 'pnl'"
-              :style="[{ color: +props.row.pnl < 0 ? '#ff1744' : '#76ff03' }]"
-            >
-              {{ $options.filters.number(props.row.pnl, '0,0.00') }}
-              <RuneAsset :show-icon="false" />
-            </span>
-            <span
-              v-else-if="props.column.field == 'ror'"
-              :style="[{ color: +props.row.ror < 0 ? '#ff1744' : '#76ff03' }]"
-            >
-              {{ props.formattedRow[props.column.field] }}
-            </span>
-            <span v-else-if="props.column.field == 'untilMature'">
-              <span
-                :class="[
-                  { 'not-mature': !props.row.mature, mature: props.row.mature },
-                ]"
-                >{{ +height.THOR - +props.row.last_deposit_height }}/<small
-                  >{{ +props.row.matureConstant }}
-                </small>
-              </span>
-              <small
-                >({{
-                  +props.row.untilMature && props.row.untilMature.toFixed(2)
-                }})</small
-              >
-            </span>
-            <span v-else-if="props.column.field == 'last_deposit_height'">
-              {{ props.formattedRow[props.column.field] }}
-              <small v-if="props.row.lastTimeDeposit">
-                ({{ props.row.lastTimeDeposit }})
-              </small>
-            </span>
-            <span v-else-if="props.column.field == 'last_withdraw_height'">
-              {{ props.formattedRow[props.column.field] }}
-              <small v-if="props.row.last_withdraw_height">
-                ({{ props.row.lastTimeWithdraw }})
-              </small>
-            </span>
-            <span v-else>
-              {{ props.formattedRow[props.column.field] }}
-            </span>
-          </template>
-        </vue-good-table>
-        <table-loader v-else :cols="memberCols"></table-loader>
-      </template>
-    </Card>
-    <div class="footer-stat">
-      <small>
-        <sup>*</sup>
-        All of the stat changes are based on 24 hours period
-      </small>
+      <span v-if="height" class="ov-live">
+        <i />Live · block <b class="mono">{{ height | number('0,0') }}</b>
+      </span>
     </div>
+
+    <!-- What still works -->
+    <section v-if="status" class="ov-card rp-state">
+      <span
+        v-for="s in states"
+        :key="s.name"
+        :class="['rp-pill', s.on ? 'good' : 'bad']"
+      >
+        <i />{{ s.name }} {{ s.on ? 'open' : 'paused' }}
+      </span>
+      <span v-if="idleDays !== null">
+        The protocol last moved RUNE in or out of a pool
+        <b>{{ idleDays | number('0,0') }} days ago</b>.
+      </span>
+      <nuxt-link class="ov-link" to="/network/settings?area=pol">
+        RUNEPool settings
+      </nuxt-link>
+    </section>
+
+    <section class="ov-cells ov-stats">
+      <div v-for="s in stats" :key="s.label">
+        <span class="label">{{ s.label }}</span>
+        <span :class="['ov-value mono', s.ready && s.tone]">
+          <template v-if="s.ready">{{ s.value }}</template>
+          <i v-else-if="loading" class="sk" style="width: 6rem" />
+          <span v-else class="faint">—</span>
+        </span>
+        <span class="label">{{ s.ready ? s.note : '' }}</span>
+      </div>
+    </section>
+
+    <!-- Where the RUNE is -->
+    <section class="ov-card rp-table">
+      <div class="rp-pad">
+        <div class="ov-head">
+          <div>
+            <h2>Where it is</h2>
+            <span class="label">
+              Both sides of each pool, in RUNE. Providers and the Reserve share
+              all of it.
+            </span>
+          </div>
+          <div v-if="summary" class="ov-legend label">
+            <span v-for="o in owners" :key="o.name">
+              <i class="swatch" :style="{ background: o.color }" />{{ o.name }}
+              <b class="mono">{{ pct(o.share, 1) }}</b>
+            </span>
+          </div>
+        </div>
+        <div v-if="summary" class="rp-bar" aria-hidden="true">
+          <i
+            v-for="o in owners"
+            :key="o.name"
+            :style="{ width: `${o.share * 100}%`, background: o.color }"
+          />
+        </div>
+        <p v-if="claimed.length" class="rp-note">
+          <b>{{ claimed.map((r) => r.name).join(' and ') }}</b>
+          {{ claimed.length > 1 ? 'positions are' : 'position is' }} worth
+          nothing now: synths are owed the whole pool, so none is left for
+          liquidity providers until synths are redeemed.
+          {{ claimed.length > 1 ? 'They were' : 'It was' }} worth
+          <span class="mono">{{ rune(claimedAdded) }}</span> when added.
+        </p>
+      </div>
+      <p v-if="!loading && !positions.length" class="ov-empty">
+        RUNEPool’s positions are unavailable right now.
+      </p>
+      <asset-table
+        v-else-if="positions.length"
+        :columns="positionColumns"
+        :rows="positions"
+        initial-sort="value"
+        noun="pools"
+        min-width="720px"
+        :loading="loading"
+      >
+        <template #name="{ row }">
+          <span class="rp-name">
+            <asset-icon :asset="row.asset" height="1.4rem" />
+            <nuxt-link class="ov-link mono" :to="`/pool/${row.asset}`">
+              {{ row.name }}
+            </nuxt-link>
+          </span>
+        </template>
+        <template #value="{ row }">
+          <span v-tooltip="usd(row.value)" :class="{ faint: row.value < 1 }">
+            {{ row.value | number('0,0') }}
+          </span>
+        </template>
+        <template #added="{ row }">{{ row.added | number('0,0') }}</template>
+        <template #share="{ row }">{{ pct(row.share, 1) }}</template>
+        <template #synths="{ row }">
+          <span :class="['rp-tone', { bad: row.claimed }]">
+            {{ pct(row.synths, 1) }}
+          </span>
+        </template>
+        <template #moved="{ row }">
+          <span v-tooltip="`Block ${number(row.moved)}`">
+            {{ days(height - row.moved) }} days ago
+          </span>
+        </template>
+      </asset-table>
+      <div v-else class="rp-pad"><i class="sk rp-block" /></div>
+    </section>
+
+    <!-- Decline -->
+    <section class="ov-card">
+      <div class="ov-head">
+        <div>
+          <h2>Units held by providers</h2>
+          <span class="label">
+            At the end of each month. Units only change with deposits and
+            withdrawals, not with prices.
+          </span>
+        </div>
+        <span v-if="summary" class="label">
+          1 unit is worth
+          <b class="mono">{{ summary.unitPrice.toFixed(3) }} RUNE</b> now
+        </span>
+      </div>
+      <VChart
+        v-if="history.length"
+        class="rp-chart"
+        :option="chart"
+        :theme="chartTheme"
+        :autoresize="true"
+      />
+      <i v-else-if="loading" class="sk rp-chart" />
+      <p v-else class="ov-empty">
+        RUNEPool’s history is unavailable right now.
+      </p>
+    </section>
+
+    <!-- Providers -->
+    <section class="ov-card rp-table">
+      <div class="ov-head rp-pad rp-tools">
+        <h2>Providers</h2>
+        <form class="rp-filters" role="search" @submit.prevent>
+          <input
+            v-model.trim="search"
+            type="search"
+            aria-label="Search by address"
+            placeholder="e.g. thor10cf…"
+          />
+          <div class="ov-options" role="group" aria-label="Providers">
+            <button
+              v-for="g in groups"
+              :key="g.name"
+              type="button"
+              :aria-pressed="String(showLeft === g.left)"
+              @click="showLeft = g.left"
+            >
+              {{ g.name }} <span class="mono">{{ g.count }}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+      <asset-table
+        v-if="shownProviders.length"
+        :key="String(showLeft)"
+        :columns="providerColumns"
+        :rows="shownProviders"
+        :initial-sort="showLeft ? 'deposited' : 'value'"
+        noun="providers"
+        min-width="820px"
+        :limit="15"
+        :step="50"
+      >
+        <template #address="{ row }">
+          <Address :address="row.address" :use-custom-name="true" />
+        </template>
+        <template #value="{ row }">
+          <span v-tooltip="usd(row.value)">
+            {{ row.value | number('0,0.00') }}
+          </span>
+        </template>
+        <template #share="{ row }">{{ pct(row.share) }}</template>
+        <template #deposited="{ row }">
+          {{ row.deposited | number('0,0.00') }}
+        </template>
+        <template #withdrawn="{ row }">
+          <span :class="{ faint: !row.withdrawn }">
+            {{ row.withdrawn | number('0,0.00') }}
+          </span>
+        </template>
+        <template #pnl="{ row }">
+          <span :class="['rp-money rp-tone', tone(row.pnl)]">
+            {{ signed(row.pnl) }}
+            <small v-if="row.result !== null">
+              {{ signedPct(row.result) }}
+            </small>
+          </span>
+        </template>
+        <template #age="{ row }">{{ days(row.age) }} days ago</template>
+        <template #wait="{ row }">
+          <span v-if="row.wait" class="rp-tone warn">
+            in {{ days(row.wait) }} days
+          </span>
+          <span v-else>Now</span>
+        </template>
+      </asset-table>
+      <p v-else-if="!loading" class="ov-empty">
+        {{
+          providers.length
+            ? 'No providers match this address.'
+            : 'The providers are unavailable right now.'
+        }}
+      </p>
+      <div v-else class="rp-pad"><i class="sk rp-block" /></div>
+    </section>
   </Page>
 </template>
 
 <script>
-import moment from 'moment'
 import { mapGetters } from 'vuex'
+import moment from 'moment'
 import { use } from 'echarts/core'
 import { SVGRenderer } from 'echarts/renderers'
-import { LineChart, BarChart } from 'echarts/charts'
-import {
-  TitleComponent,
-  TooltipComponent,
-  LegendComponent,
-  GridComponent,
-} from 'echarts/components'
+import { BarChart } from 'echarts/charts'
+import { TooltipComponent, GridComponent } from 'echarts/components'
 import VChart from 'vue-echarts'
-import { orderBy } from 'lodash'
-import RefreshIcon from '~/assets/images/refresh.svg?inline'
-import endpoints from '~/api/endpoints'
+import AssetTable from './components/assetTable.vue'
 import Address from '~/components/transactions/Address.vue'
-import ChartLoader from '~/components/ChartLoader.vue'
-import RuneAsset from '~/components/RuneAsset.vue'
+import { compactNumber } from '~/utils'
+import {
+  SECONDS_PER_BLOCK,
+  positionRows,
+  providerRows,
+  runePoolStatus,
+  runePoolSummary,
+  unitsChange,
+  unitsHistory,
+} from '~/utils/runePool'
 
-use([
-  SVGRenderer,
-  BarChart,
-  GridComponent,
-  LineChart,
-  TitleComponent,
-  TooltipComponent,
-  LegendComponent,
-])
+use([SVGRenderer, BarChart, TooltipComponent, GridComponent])
+
+const ADDRESS = { key: 'address', label: 'Provider' }
+const DEPOSITED = { key: 'deposited', label: 'Deposited', num: true }
+const WITHDRAWN = { key: 'withdrawn', label: 'Withdrawn', num: true }
+const RESULT = {
+  key: 'pnl',
+  label: 'Result',
+  num: true,
+  tip: 'Value now plus everything withdrawn, minus everything deposited, in RUNE.',
+}
 
 export default {
-  components: { RefreshIcon, VChart, Address, ChartLoader,RuneAsset },
-
+  components: { Address, AssetTable, VChart },
   data() {
     return {
       loading: true,
-      isUpdating: false,
-      reserveAddress: endpoints[process.env.NETWORK].MODULE_ADDR,
-      polOverview: undefined,
-      reserveOverview: undefined,
-      providersOverview: undefined,
-      networkConst: undefined,
+      runePool: undefined,
+      rawPositions: undefined,
+      thorPools: undefined,
+      rawProviders: undefined,
+      rawHistory: undefined,
       mimir: undefined,
-      cardMode: 'rune-pools',
-      pools: [],
-      runePoolsRows: [],
-      oldRunePool: [],
-      providersInfo: [],
-      oldProvidersInfo: [],
-      chartOption: undefined,
-      members: [],
-      infoCardData: [
+      constants: undefined,
+      showLeft: false,
+      search: '',
+      positionColumns: [
+        { key: 'name', label: 'Pool' },
+        { key: 'value', label: 'Worth now', num: true },
         {
-          title: 'Protocol Owned Liquidity',
-          rowStart: 1,
-          colSpan: 1,
-          items: [
-            {
-              name: 'Current PnL',
-              valueSlot: 'pnl',
-            },
-            {
-              name: 'Current Deposited',
-            },
-            {
-              name: 'Overall Deposited',
-            },
-            {
-              name: 'Overall Withdrawn',
-            },
-          ],
+          key: 'added',
+          label: 'Worth when added',
+          num: true,
+          tip: 'In RUNE, at the prices of the time. Without what was withdrawn since.',
         },
         {
-          title: 'Providers',
-          rowStart: 2,
-          colSpan: 1,
-          items: [
-            {
-              name: 'Current PnL',
-              valueSlot: 'pnl',
-            },
-            {
-              name: 'Current Deposited',
-            },
-            {
-              name: 'Providers Units',
-            },
-            {
-              name: 'Provider Share',
-            },
-            {
-              name: 'Provider Count',
-            },
-          ],
+          key: 'share',
+          label: 'Share of LPs',
+          num: true,
+          tip: 'RUNEPool’s part of all liquidity provider units in the pool.',
         },
         {
-          title: 'Reserve',
-          rowStart: 2,
-          colSpan: 1,
-          items: [
-            {
-              name: 'Current PnL',
-              valueSlot: 'pnl',
-            },
-            {
-              name: 'Current Deposited',
-            },
-            {
-              name: 'Reserve Units',
-            },
-            {
-              name: 'Reserve Share',
-            },
-          ],
+          key: 'synths',
+          label: 'Owed to synths',
+          num: true,
+          tip: 'Synths, compared with the value of both sides of the pool. From 100%, nothing is left for liquidity providers.',
         },
-      ],
-      RunePoolsCols: [
-        {
-          label: 'Pool',
-          field: 'pool',
-          formatFn: this.formatAsset,
-        },
-        {
-          label: 'Liquidity Share',
-          field: 'share',
-          type: 'number',
-          tdClass: 'mono',
-          tooltip: 'The liquidity share of the pool that POL participated in',
-        },
-        {
-          label: 'POL Weight',
-          field: 'polWeight',
-          type: 'percentage',
-          tdClass: 'mono',
-          tooltip: 'The total share of the POL in the pool',
-        },
-        {
-          label: 'Rune/Asset Share',
-          field: 'poolShare',
-          type: 'number',
-          formatFn: this.numberFormat,
-          tdClass: 'mono',
-        },
-        {
-          label: 'Rune Added',
-          field: 'poolAdded',
-          type: 'number',
-          formatFn: this.numberFormat,
-          tdClass: 'mono',
-        },
-        {
-          label: 'Rune Withdrawn',
-          field: 'poolWithdrawn',
-          type: 'number',
-          formatFn: this.numberFormat,
-          tdClass: 'mono',
-        },
-        {
-          label: 'LUVI Growth',
-          field: 'luvi',
-          type: 'percentage',
-          tdClass: 'mono',
-        },
-        {
-          label: 'Last Added',
-          field: 'dateLastAdded',
-          formatFn: this.formatTimeNow,
-          sortFn: this.formatTimeSort,
-          type: 'text',
-        },
-        {
-          label: 'First Added',
-          field: 'dateFirstAdded',
-          formatFn: this.formatTimeNow,
-          sortFn: this.formatTimeSort,
-          type: 'text',
-        },
-      ],
-      memberCols: [
-        {
-          label: 'Address',
-          field: 'rune_address',
-          type: 'text',
-          tdClass: 'mono',
-        },
-        {
-          label: 'Deposited',
-          field: 'deposit_amount',
-          type: 'number',
-          tdClass: 'mono',
-        },
-        {
-          label: 'Current Value',
-          field: 'value',
-          type: 'number',
-          tdClass: 'mono',
-        },
-        {
-          label: 'PnL',
-          field: 'pnl',
-          type: 'number',
-          tdClass: 'mono',
-        },
-        {
-          label: 'RoR',
-          field: 'ror',
-          type: 'percentage',
-          tdClass: 'mono',
-          tooltip: 'Return of investment.',
-        },
-        {
-          label: 'Mature',
-          field: 'untilMature',
-          type: 'number',
-          tdClass: 'mono',
-          tooltip:
-            'The blocks passed from last deposit to the maturity block.\nThe remaining days for the deposit to be mature.',
-        },
-        {
-          label: 'Provider Share',
-          field: 'share',
-          type: 'percentage',
-          tdClass: 'mono',
-        },
-        {
-          label: 'Last Deposit Block',
-          field: 'last_deposit_height',
-          type: 'number',
-          formatFn: this.normalFormat,
-          tdClass: 'mono',
-        },
-        {
-          label: 'Last Withdraw Block',
-          field: 'last_withdraw_height',
-          type: 'number',
-          formatFn: this.normalFormat,
-          tdClass: 'mono',
-        },
-        {
-          label: 'Withdrawn',
-          field: 'withdraw_amount',
-          type: 'number',
-          tdClass: 'mono',
-        },
+        { key: 'moved', label: 'Last moved', num: true },
       ],
     }
+  },
+  head: {
+    title: 'THORChain Network Explorer | RUNEPool',
   },
   computed: {
     ...mapGetters({
-      height: 'getChainsHeight',
+      runePrice: 'getRunePrice',
+      chainsHeight: 'getChainsHeight',
     }),
-    tab() {
-      return this.$route.query.tab
+    height() {
+      return +this.chainsHeight?.THOR || 0
     },
-    polMimirSettings() {
-      if (!this.mimir) {
-        return []
-      }
-
-      const synthTargetPerPool = this.mimir?.POLTARGETSYNTHPERPOOLDEPTH / 1e4
-      const polBuffer = this.mimir?.POLBUFFER / 1e4
-      const PolMaxPoolMovement = this.mimir?.POLMAXPOOLMOVEMENT / 1e4
-
-      const polItems = []
-      for (const key in this.mimir) {
-        if (key.startsWith('POL-')) {
-          const asset = key.slice(4).replace('-', '.')
-          polItems.push({
-            name: asset,
-            value: this.mimir[key] ? 'Yes' : 'No',
-            valueSlot: 'asset',
-            nameSlot: true,
-          })
-        }
-      }
-
+    summary() {
+      return runePoolSummary(this.runePool)
+    },
+    status() {
+      return this.height
+        ? runePoolStatus(this.mimir, this.constants, this.height)
+        : null
+    },
+    states() {
+      return [
+        { name: 'Deposits', on: this.status.deposits },
+        { name: 'Withdrawals', on: this.status.withdrawals },
+      ]
+    },
+    positions() {
+      return positionRows(this.rawPositions, this.thorPools)
+    },
+    claimed() {
+      return this.positions.filter((r) => r.claimed)
+    },
+    claimedAdded() {
+      return this.claimed.reduce((t, r) => t + r.added, 0)
+    },
+    idleDays() {
+      if (!this.positions.length || !this.height) return null
+      return this.days(
+        this.height - Math.max(...this.positions.map((r) => r.moved))
+      )
+    },
+    owners() {
+      const { providers, reserve } = this.summary
+      return [
+        { name: 'Providers', color: '#2cbe8c', share: providers.share },
+        { name: 'Reserve', color: '#60a5fa', share: reserve.share },
+      ]
+    },
+    providers() {
+      return providerRows(this.rawProviders, {
+        height: this.height,
+        maturity: this.status?.maturity,
+      })
+    },
+    active() {
+      return this.providers.filter((p) => p.active)
+    },
+    groups() {
+      return [
+        { name: 'Still in', left: false, count: this.active.length },
+        {
+          name: 'Left',
+          left: true,
+          count: this.providers.length - this.active.length,
+        },
+      ]
+    },
+    shownProviders() {
+      const search = this.search.toLowerCase()
+      return this.providers.filter(
+        (p) => p.active !== this.showLeft && p.address.includes(search)
+      )
+    },
+    providerColumns() {
+      if (this.showLeft) return [ADDRESS, DEPOSITED, WITHDRAWN, RESULT]
+      const locked = this.status?.maturity
+        ? `Deposits stay locked for ${this.days(this.status.maturity)} days after the last one.`
+        : null
+      return [
+        ADDRESS,
+        { key: 'value', label: 'Value · RUNE', num: true },
+        { key: 'share', label: 'Share', num: true },
+        DEPOSITED,
+        WITHDRAWN,
+        RESULT,
+        { key: 'age', label: 'Last deposit', num: true },
+        { key: 'wait', label: 'Can withdraw', num: true, tip: locked },
+      ]
+    },
+    history() {
+      return unitsHistory(this.rawHistory)
+    },
+    stats() {
+      const p = this.summary?.providers
+      const largest = Math.max(0, ...this.active.map((a) => a.share))
+      const change = unitsChange(this.history)
       return [
         {
-          title: 'Settings',
-          rowStart: 1,
-          colSpan: 1,
-          items: [
-            {
-              ...this.parseConstant('POLMaxNetworkDeposit'),
-              name: 'RUNEPool Max Network Deposit',
-              filter: (v) =>
-                `${this.runeCur()} ${this.$options.filters.number(v / 1e8, '0,0')}`,
-            },
-            {
-              ...this.parseConstant('MINRUNEPOOLDEPTH'),
-              name: 'Min RUNEPool depth',
-              filter: (v) =>
-                `${this.runeCur()} ${this.$options.filters.number(v / 1e8, '0,0')}`,
-            },
-            {
-              ...this.parseConstant('MaxSynthPerPoolDepth', {
-                filter: (v) => this.$options.filters.percent(v / 1e4, 2),
-              }),
-              name: 'Max Synth Utilisation per Pool',
-            },
-            {
-              ...this.parseConstant('POLTargetSynthPerPoolDepth', {
-                filter: (v) => this.$options.filters.percent(v / 1e4, 2),
-              }),
-              name: 'RUNEPool Target Synth per Pool Depth',
-              extraInfo: `RUNEPool will continue adding RUNE to a pool until the synth depth of that pool is ${this.$options.filters.percent(synthTargetPerPool, 2)}`,
-            },
-            {
-              ...this.parseConstant('POLBuffer', {
-                filter: (v) => this.$options.filters.percent(v / 1e4, 2),
-              }),
-              name: 'RUNEPool Buffer',
-              extraInfo: `Synth utilization must be >${polBuffer * 100}% from the target synth per pool depth in order to add liquidity / remove liquidity. In this context, liquidity will be withdrawn below ${(synthTargetPerPool - polBuffer) * 100}% synth utilization and deposited above ${(synthTargetPerPool + polBuffer) * 100}% synth utilization.`,
-            },
-            {
-              ...this.parseConstant('POLMaxPoolMovement', {
-                filter: (v) => this.$options.filters.percent(v / 1e7, 4),
-              }),
-              name: 'RUNEPool Max Pool Movement',
-              extraInfo: `RUNEPool will move the pool price at most ${PolMaxPoolMovement / 10}% in one block.`,
-            },
-          ],
+          label: 'Providers’ RUNE now',
+          ready: p,
+          value: p && this.rune(p.value),
+          note: p && `≈ ${this.usd(p.value)}`,
         },
         {
-          title: 'RUNE Pools Enabled',
-          rowStart: 1,
-          colSpan: 1,
-          cluster: true,
-          items: polItems,
+          label: 'Providers’ result',
+          ready: p,
+          value: p && this.signedPct(p.result),
+          note:
+            p &&
+            `${this.compact(p.pnl)} on ${this.rune(p.deposit)} put in, net of withdrawals`,
+          tone: p && this.tone(p.pnl),
+        },
+        {
+          label: 'Providers',
+          ready: this.active.length,
+          value: this.number(this.active.length),
+          note: `the largest has ${this.pct(largest, 0)} of it`,
+        },
+        {
+          label: 'Units · 12 months',
+          ready: change !== null,
+          value: this.signedPct(change),
+          note: 'deposits minus withdrawals',
+          tone: change < 0 ? 'bad' : 'good',
         },
       ]
     },
-    runepoolCap() {
-      if (
-        !this.polOverview ||
-        !this.mimir ||
-        !this.networkConst ||
-        !this.networkConst?.int_64_values
-      ) {
-        return
+    chart() {
+      const label = {
+        fontFamily: 'Roboto Mono',
+        fontSize: 11,
+        color: 'var(--text-faint-color)',
       }
-
-      const ret = {
-        current: +this.polOverview.current_deposit / 1e8,
-        max: this.parseConstant('POLMaxNetworkDeposit').value / 1e8,
-      }
-
-      const bars = [
-        {
-          name: 'Providers',
-          value: +this.providersOverview.current_deposit / 1e8,
-        },
-        {
-          name: 'Reserve',
-          value: +this.reserveOverview.current_deposit / 1e8,
-        },
-      ]
-
-      if (
-        +this.polOverview.current_deposit <
-        this.parseConstant('POLMaxNetworkDeposit').value
-      ) {
-        bars.push({
-          name: 'Remaining Cap',
-          value:
-            (+this.polOverview.current_deposit -
-              this.parseConstant('POLMaxNetworkDeposit').value) /
-            1e8,
-          color: 'var(--border-color)',
-        })
-      }
-
+      const month = (d) => moment.utc(d.time).format('MMM YYYY')
       return {
-        ...ret,
-        bars,
-      }
-    },
-  },
-  watch: {
-    cardMode(n, o) {
-      if (n !== o) {
-        this.$router.replace({ path: '/pools/runepool', query: { tab: n } })
-      }
-    },
-    height() {
-      this.updateRunePool()
-    },
-  },
-  mounted() {
-    if (this.tab) {
-      this.cardMode = this.tab
-    } else {
-      this.$router.replace({
-        path: '/pools/runepool',
-        query: { tab: 'rune-pools' },
-      })
-    }
-    this.updateRunePool()
-  },
-  methods: {
-    createStatsData(pol, providers, reserve, oldRunePool) {
-      const ret = [
-        {
-          title: 'RUNEPool *',
-          rowStart: 1,
-          colSpan: 1,
-          items: [
-            {
-              name: 'Current PnL',
-              valueSlot: 'pnl',
-              usdValue: true,
-              value: (pol.value - +pol.current_deposit) / 1e8,
-              filter: (v) => this.formatRune(v, '0,0a'),
-              isDown: pol.value - +pol.current_deposit <= 0,
-              progress: {
-                data: (pol?.value - (oldRunePool?.pol?.value ?? 0)) / 1e8,
-                down: pol?.value < (oldRunePool?.pol?.value ?? 0),
-                filter: (v) => this.$options.filters.number(v, '0,0.00'),
-              },
-            },
-            {
-              name: 'Current Deposited',
-              value: pol?.current_deposit / 1e8,
-              filter: (v) => this.formatRune(v, '0,0a'),
-              usdValue: true,
-              progress: {
-                data:
-                  (pol?.current_deposit -
-                    (oldRunePool?.pol?.current_deposit ?? 0)) /
-                  1e8,
-                down:
-                  pol?.current_deposit <
-                  (oldRunePool?.pol?.current_deposit ?? 0),
-                filter: (v) => this.$options.filters.number(v, '0,0'),
-              },
-            },
-            {
-              name: 'Overall Deposited',
-              value: this.polOverview?.rune_deposited / 1e8,
-              filter: (v) => this.formatRune(v, '0,0a'),
-              usdValue: true,
-              progress: {
-                data:
-                  (this.polOverview?.rune_deposited -
-                    (this.oldRunePool?.pol?.rune_deposited ?? 0)) /
-                  1e8,
-                down:
-                  this.polOverview?.rune_deposited <
-                  (this.oldRunePool?.pol?.rune_deposited ?? 0),
-                filter: (v) => this.$options.filters.number(v, '0,0'),
-              },
-            },
-            {
-              name: 'Overall Withdrawn',
-              value: this.polOverview?.rune_withdrawn / 1e8,
-              filter: (v) => this.formatRune(v, '0,0a'),
-              usdValue: true,
-              progress: {
-                data:
-                  (this.polOverview?.rune_withdrawn -
-                    (this.oldRunePool?.pol?.rune_withdrawn ?? 0)) /
-                  1e8,
-                down:
-                  this.polOverview?.rune_withdrawn <
-                  (this.oldRunePool?.pol?.rune_withdrawn ?? 0),
-                filter: (v) => this.$options.filters.number(v, '0,0'),
-              },
-            },
-          ],
-        },
-        {
-          title: 'Providers *',
-          rowStart: 2,
-          colSpan: 1,
-          items: [
-            {
-              name: 'Current PnL',
-              valueSlot: 'pnl',
-              value: providers.pnl / 1e8,
-              isDown: +providers.pnl <= 0,
-              filter: (v) => this.formatRune(v, '0,0a'),
-              usdValue: true,
-              progress: {
-                data: (providers?.pnl - oldRunePool?.providers?.pnl) / 1e8,
-                down: +providers?.pnl < +oldRunePool?.providers?.pnl,
-                filter: (v) => this.$options.filters.number(v, '0,0.00'),
-              },
-            },
-            {
-              name: 'Current Deposited',
-              value:
-                (+providers?.current_deposit + +providers?.pending_rune) / 1e8,
-              filter: (v) => this.formatRune(v, '0,0a'),
-              usdValue: true,
-              extraInfo:
-                'The amount rune deposited by providers (including pending)',
-              progress: {
-                data:
-                  +providers?.current_deposit +
-                  +providers?.pending_rune -
-                  (+oldRunePool?.providers?.current_deposit +
-                    +oldRunePool?.providers?.pending_rune),
-                down:
-                  +providers?.current_deposit <
-                  (+oldRunePool?.providers?.current_deposit ?? 0),
-                filter: (v) => this.$options.filters.number(v / 1e8, '0,0'),
-              },
-            },
-            {
-              name: 'Providers Units',
-              value: +providers?.units + +providers?.pending_units,
-              filter: (v) => this.$options.filters.number(v / 1e8, '0,0'),
-              extraInfo:
-                'The units of RUNEPool owned by providers (including pending). divided by 1e8',
-            },
-            {
-              name: 'Provider Share',
-              value: +providers?.value / +this.polOverview?.value,
-              filter: (v) => this.$options.filters.percent(v, 3),
-              progress: {
-                data:
-                  providers?.value / +this.polOverview?.value -
-                  (this.oldRunePool?.providers?.value /
-                    this.oldRunePool?.pol?.value ?? 0),
-                down:
-                  providers?.value / +this.polOverview?.value <
-                  (this.oldRunePool?.providers?.value /
-                    this.oldRunePool?.pol?.value ?? 0),
-                filter: (v) => this.$options.filters.percent(v, 3),
-              },
-            },
-            {
-              name: 'Providers Count',
-              value: this.providersInfo?.count,
-              filter: (v) => this.$options.filters.number(v, '0,0'),
-              progress: {
-                data:
-                  this.providersInfo?.count -
-                  (this.oldProvidersInfo?.count ?? 0),
-                down:
-                  this.providersInfo?.count <
-                  (this.oldProvidersInfo?.count ?? 0),
-                filter: (v) => this.$options.filters.number(v, '0,0'),
-              },
-            },
-          ],
-        },
-        {
-          title: 'Reserve *',
-          rowStart: 2,
-          colSpan: 1,
-          items: [
-            {
-              name: 'Current PnL',
-              valueSlot: 'pnl',
-              value: reserve.pnl / 1e8,
-              isDown: +reserve.pnl <= 0,
-              filter: (v) => this.formatRune(v, '0,0a'),
-              usdValue: true,
-              progress: {
-                data: (reserve?.pnl - oldRunePool?.reserve?.pnl) / 1e8,
-                down: +reserve?.pnl < +oldRunePool?.reserve?.pnl,
-                filter: (v) => this.$options.filters.number(v, '0,0.00'),
-              },
-            },
-            {
-              name: 'Current Deposited',
-              value: reserve?.current_deposit / 1e8,
-              filter: (v) => this.formatRune(v, '0,0a'),
-              usdValue: true,
-              progress: {
-                data:
-                  (reserve?.current_deposit -
-                    (oldRunePool?.reserve?.current_deposit ?? 0)) /
-                  1e8,
-                down:
-                  reserve?.current_deposit <
-                  (oldRunePool?.reserve?.current_deposit ?? 0),
-                filter: (v) => this.$options.filters.number(v, '0,0'),
-              },
-            },
-            {
-              name: 'Reserve Units',
-              value: reserve?.units,
-              extraInfo:
-                "As units are notionally based off RUNE, it's divided by 1e8",
-              filter: (v) => this.$options.filters.number(v / 1e8, '0,0'),
-            },
-            {
-              name: 'Reserve Share',
-              value: +reserve?.value / +pol?.value,
-              filter: (v) => this.$options.filters.percent(v, 2),
-              progress: {
-                data:
-                  reserve?.value / +pol?.value -
-                  (oldRunePool?.reserve?.value / oldRunePool?.pol?.value ?? 0),
-                down:
-                  reserve?.value / +pol?.value <
-                  (oldRunePool?.reserve?.value / oldRunePool?.pol?.value ?? 0),
-                filter: (v) => this.$options.filters.percent(v, 3),
-              },
-            },
-          ],
-        },
-      ]
-      return ret
-    },
-    async updateRunePool() {
-      this.isUpdating = true
-      try {
-        ;({ data: this.runePoolsRows } = await this.$api.getRunePoolsInfo())
-      } catch (error) {
-        console.error('member not found', error)
-      }
-
-      try {
-        ;({
-          pol: this.polOverview,
-          providers: this.providersOverview,
-          reserve: this.reserveOverview,
-        } = (await this.$api.getRunePool()).data)
-        ;({ data: this.oldRunePool } = await this.$api.getOldRunePools())
-        ;({ data: this.providersInfo } =
-          await this.$api.getRunePoolProvidersInfo())
-        ;({ data: this.oldProvidersInfo } =
-          await this.$api.getOldRunePoolProvidersInfo())
-
-        this.infoCardData = this.createStatsData(
-          this.polOverview,
-          this.providersOverview,
-          this.reserveOverview,
-          this.oldRunePool
-        )
-
-        this.runePoolsRows = this.runePoolsRows.map((e) => ({
-          ...e,
-          polWeight:
-            (+e.rune_deposit_value * 2) / +this.polOverview?.current_deposit,
-        }))
-
-        this.$api.getMimir().then(({ data }) => {
-          this.mimir = data
-        })
-
-        let matureConstant = 1296000
-        this.networkConst = (await this.$api.getConstants()).data
-        matureConstant = this.parseConstant(
-          'RUNEPoolDepositMaturityBlocks'
-        ).value
-
-        const { data: membersData } = await this.$api.getRunePoolProviders()
-        this.members = membersData.map((e) => ({
-          ...e,
-          deposit_amount: +e.deposit_amount / 1e8,
-          withdraw_amount: +e.withdraw_amount / 1e8,
-          pnl: +e.pnl / 1e8,
-          value: +e.value / 1e8,
-          age: +this.height.THOR - +e.last_deposit_height,
-          mature: +this.height.THOR - +e.last_deposit_height > matureConstant,
-          matureConstant,
-          share: +e.units / +this.providersOverview?.units,
-          lastTimeDeposit: moment
-            .duration((+this.height.THOR - +e.last_deposit_height) * 6, 's')
-            .humanize(),
-          lastTimeWithdraw: moment
-            .duration((+this.height.THOR - +e.last_withdraw_height) * 6, 's')
-            .humanize(),
-          untilMature: moment
-            .duration(
-              (+this.height.THOR - +e.last_deposit_height - matureConstant) * 6,
-              's'
-            )
-            .asDays(),
-          ror: +e.value
-            ? +e.value / (+e.deposit_amount - +e.withdraw_amount) - 1
-            : +e.withdraw_amount / +e.deposit_amount - 1,
-        }))
-        this.isUpdating = false
-        this.setChartOption(this.members)
-      } catch (error) {
-        console.error(error)
-      }
-    },
-
-    setChartOption(members) {
-      members = orderBy(members, [(o) => o.age])
-
-      const xAxis = []
-      const rorData = []
-
-      members.forEach((member) => {
-        xAxis.push({
-          value: moment
-            .duration(member.age * 6, 's')
-            .asDays()
-            .toFixed(2),
-        })
-        rorData.push(member.ror)
-      })
-
-      const option = {
-        title: {
-          show: false,
-        },
         tooltip: {
           confine: true,
           trigger: 'axis',
-          formatter(params) {
-            const index = params[0].dataIndex
-            const ror = (params[0].data * 100).toFixed(2)
-            return `
-              <span>RoR: ${ror}%</span>
-              <br>
-              <span>Address: <strong>${members[index].rune_address.slice(-4)}</strong></span>
-              <br>
-              <span>Age: ${params[0].name}</span>
-              `
+          axisPointer: { type: 'shadow' },
+          formatter: ([{ dataIndex }]) => {
+            const d = this.history[dataIndex]
+            const line = (name, value) =>
+              `<span><span>${name}</span><b>${value}</b></span>`
+            return `<div class="tooltip-header">${month(d)}</div>
+              <div class="tooltip-body">
+                ${line('Units', this.number(d.units))}
+                ${line('Providers', this.number(d.count))}
+              </div>`
           },
         },
+        grid: { left: 4, right: 16, top: 10, bottom: 4, containLabel: true },
         xAxis: {
-          data: xAxis,
-          boundaryGap: false,
-          splitLine: {
-            show: false,
-          },
-          axisLine: {
-            show: true,
-            lineStyle: {},
-          },
-          axisLabel: {},
+          type: 'category',
+          data: this.history.map(month),
+          axisLine: { lineStyle: { color: 'var(--border-color)' } },
+          axisTick: { show: false },
+          axisLabel: { ...label, hideOverlap: true },
         },
         yAxis: {
-          show: true,
-          axisLabel: {
-            formatter(value) {
-              return value * 100 + '%'
-            },
-          },
-          axisLine: {
-            lineStyle: {},
-          },
-          min: -0.05,
-          max: 'dataMax',
-          splitNumber: 10,
+          type: 'value',
+          splitNumber: 4,
+          axisLine: { show: false },
+          axisTick: { show: false },
+          axisLabel: { ...label, formatter: (v) => compactNumber(v) },
           splitLine: {
-            show: false,
-            lineStyle: {
-              type: 'solid',
-            },
+            show: true,
+            lineStyle: { type: 'dashed', color: 'var(--border-color)' },
           },
-        },
-        grid: {
-          top: 20,
-          bottom: 20,
-          left: '60px',
-          right: '30px',
         },
         series: [
           {
             type: 'bar',
-            name: 'Rate of Return (RoR)',
-            data: rorData,
-            itemStyle: {
-              opacity: 0.8,
-            },
+            barCategoryGap: '25%',
+            itemStyle: { color: '#2cbe8c', borderRadius: [2, 2, 0, 0] },
+            data: this.history.map((d) => d.units),
           },
         ],
       }
-
-      this.chartOption = option
-      this.loading = false
     },
   },
-  head: {
-    title: 'THORChain Network Explorer | RUNEPool',
+  async mounted() {
+    // Little happens here, so once per visit is enough
+    await Promise.all([
+      this.load('runePool', this.$api.getRunePool()),
+      this.load('rawPositions', this.$api.getRunePoolsInfo()),
+      this.load('thorPools', this.$api.getThorPools()),
+      this.load('rawProviders', this.$api.getRunePoolProviders()),
+      this.load(
+        'rawHistory',
+        this.$api.getRunePoolHistory(),
+        (d) => d.intervals
+      ),
+      this.load('mimir', this.$api.getMimir()),
+      this.load('constants', this.$api.getConstants()),
+    ])
+    this.loading = false
+  },
+  methods: {
+    async load(field, request, pick = (data) => data) {
+      try {
+        this[field] = Object.freeze(pick((await request).data))
+      } catch (error) {
+        console.warn(`Failed to load ${field}:`, error)
+      }
+    },
+    number(value) {
+      return this.$options.filters.number(value, '0,0')
+    },
+    compact(value) {
+      return compactNumber(value)
+    },
+    rune(value) {
+      return `${compactNumber(value)} RUNE`
+    },
+    usd(value) {
+      return this.runePrice ? `$${compactNumber(value * this.runePrice)}` : '—'
+    },
+    pct(share, decimals = 2) {
+      return share === null ? '—' : `${(share * 100).toFixed(decimals)}%`
+    },
+    sign(value) {
+      return value < 0 ? '−' : value > 0 ? '+' : ''
+    },
+    signed(value) {
+      const amount = this.$options.filters.number(Math.abs(value), '0,0.00')
+      return this.sign(value) + amount
+    },
+    signedPct(share) {
+      return `${this.sign(share)}${(Math.abs(share) * 100).toFixed(1)}%`
+    },
+    tone(value) {
+      return value < 0 ? 'bad' : value > 0 ? 'good' : ''
+    },
+    days(blocks) {
+      return Math.floor((blocks * SECONDS_PER_BLOCK) / 86400)
+    },
   },
 }
 </script>
 
 <style lang="scss" scoped>
-.rune-asset{
-  display: inline-flex !important;
-  gap: 0.5rem;
-}
-.refresh-icon {
-  width: 24px;
-  height: 24px;
-  transition: transform 0.5s ease-in-out;
-  cursor: pointer;
-  fill: var(--font-color);
-}
+@import '~assets/styles/overview-cards';
 
-.spinning {
-  fill: var(--primary-color);
-  animation: spin 1s linear infinite;
+.rp-tone {
+  color: var(--tone, inherit);
 }
-
-@keyframes spin {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
-  }
-}
-.ellipsis {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.asset-cell {
-  max-width: 200px;
-  display: flex;
+.rp-state {
+  flex-flow: row wrap;
   align-items: center;
+  gap: $space-8 $space-14;
+  padding: $space-12 $space-16;
+  font-size: $font-size-s;
 
-  span {
-    display: block;
-    font-size: $font-size-mobile;
+  .ov-link {
+    margin-left: auto;
+  }
+}
+.rp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-6;
+  padding: $space-4 $space-10;
+  border-radius: $radius-full;
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: var(--tone);
+  font-size: $font-size-xs;
+  font-weight: 600;
+
+  i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--tone);
   }
 }
 
-.pool-cell {
-  span {
-    display: block;
-    max-width: 200px;
-  }
+.rp-table {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
 }
-
-.vgt-right-align .pool-cell span {
-  margin-left: auto;
-}
-
-.pol-actors {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  grid-template-rows: auto;
-  gap: 8px;
-}
-
-.mature {
-  color: var(--primary-color);
-}
-
-.not-mature {
-  color: #f04832;
-}
-
-.runepool-cap {
+.rp-pad {
   display: flex;
-  justify-content: space-between;
-  margin-bottom: $space-8;
+  flex-direction: column;
+  gap: $space-14;
+  padding: $space-18 $space-16;
+  border-bottom: 1px solid var(--border-color);
+}
+.rp-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: $radius-full;
+}
+.rp-note {
+  padding: $space-10 $space-12;
+  border: 1px solid color-mix(in srgb, var(--warning-color) 30%, transparent);
+  border-radius: $radius-md;
+  background: color-mix(in srgb, var(--warning-color) 7%, transparent);
+  font-size: $font-size-s;
+  line-height: 1.5;
 
-  span {
+  .mono {
     color: var(--sec-font-color);
+  }
+}
+.rp-block {
+  width: 100%;
+  height: 180px;
+}
+.rp-name {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-8;
+}
+.rp-money {
+  display: inline-flex;
+  flex-direction: column;
 
-    small {
-      color: var(--font-color);
-    }
+  small {
+    font-size: 11px;
   }
 }
 
-.runepool-cap-loader {
-  width: 200px !important;
+.rp-chart {
+  // other pages set a min-height on every chart
+  min-height: 0;
+  width: 100%;
+  height: 240px;
+}
+
+.ov-head.rp-tools {
+  flex-direction: row;
+  align-items: center;
+  padding: $space-12 $space-16;
+}
+.rp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-10;
+}
+.rp-filters input[type='search'] {
+  min-height: 32px;
+  width: 200px;
+  padding: $space-0 $space-12;
+  // inputs can't have a border: base.scss removes it
+  box-shadow: inset 0 0 0 1px var(--border-color);
+  border-radius: $radius-md;
+  background: none;
+  color: var(--sec-font-color);
+  font: inherit;
+  font-size: $font-size-s;
+
+  &::placeholder {
+    color: var(--font-color);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+  @media (max-width: 640px) {
+    min-height: 44px;
+    // smaller text makes iPhones zoom in
+    font-size: 16px;
+  }
 }
 </style>
