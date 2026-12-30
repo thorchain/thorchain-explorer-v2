@@ -23,10 +23,6 @@ export const stagenetNav = {
           link: '/network',
         },
         {
-          name: 'Network Settings',
-          link: '/network/settings',
-        },
-        {
           name: 'Votes',
           link: '/network/votes',
         },
@@ -41,6 +37,10 @@ export const stagenetNav = {
         {
           name: 'Outbound Fees',
           link: '/network/outbound-fees',
+        },
+        {
+          name: 'Network Settings',
+          link: '/network/settings',
         },
       ],
     },
