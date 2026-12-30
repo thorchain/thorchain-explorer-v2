@@ -1,6 +1,12 @@
 <template>
   <div class="transaction-hash">
-    <template v-if="param">
+    <span
+      v-if="internal"
+      v-tooltip="'Made by the network itself, so it has no transaction page'"
+      class="internal"
+      >Internal Tx</span
+    >
+    <template v-else-if="param">
       <nuxt-link
         class="clickable mono"
         :to="{
@@ -16,6 +22,8 @@
 </template>
 
 <script>
+import { isInternalTx } from '~/utils'
+
 export default {
   props: {
     param: {
@@ -27,6 +35,12 @@ export default {
       default: true,
     },
   },
+  computed: {
+    // Every action without an inbound tx has the same all-zero hash
+    internal() {
+      return !!this.param && isInternalTx(this.param)
+    },
+  },
 }
 </script>
 
@@ -35,5 +49,9 @@ export default {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.internal {
+  color: var(--font-color);
+  white-space: nowrap;
 }
 </style>
