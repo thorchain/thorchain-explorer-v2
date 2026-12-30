@@ -26,11 +26,7 @@
               <th scope="row">
                 <span class="pool">
                   <span class="logos">
-                    <AssetIcon
-                      :asset="row.pool"
-                      height="1.4rem"
-                      :chain="false"
-                    />
+                    <AssetIcon :asset="row.pool" height="1.4rem" />
                     <AssetIcon
                       v-if="!row.saver"
                       asset="THOR.RUNE"
@@ -131,6 +127,10 @@ export default {
   ::v-deep .icon-asset-container {
     margin-right: 0;
 
+    // keeps the chain badge above the RUNE logo
+    &:first-child {
+      z-index: 1;
+    }
     & + .icon-asset-container {
       margin-left: -7px;
     }
