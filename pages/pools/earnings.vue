@@ -289,7 +289,17 @@
             </span>
           </template>
           <template #feeRate="{ row }">
-            {{ (row.feeRate * 1e4).toFixed(1) }} bp
+            <span class="pe-money">
+              <span :class="{ faint: !row.feeRate }">{{
+                pct(row.feeRate, 3)
+              }}</span>
+              <small
+                v-if="row.feeRateChange"
+                :class="['pe-change', tone(row.feeRateChange)]"
+              >
+                {{ signed(row.feeRateChange) }}
+              </small>
+            </span>
           </template>
           <template #depth="{ row }">
             <span class="pe-depth">
@@ -357,9 +367,9 @@ export default {
         { key: 'fees', label: 'Swap fees', num: true },
         {
           key: 'feeRate',
-          label: 'Fee rate',
+          label: 'Fees / volume',
           num: true,
-          tip: 'Swap fees ÷ volume, in basis points (1 bp is 0.01%).',
+          tip: 'Swap fees ÷ swap volume: what swappers paid for each dollar swapped. The change is relative to the ratio of the period before.',
           noneTip: 'No swaps in this period',
         },
         {
@@ -591,10 +601,12 @@ export default {
       // past ten times, a percentage is hard to read
       if (share >= 9) return `${(share + 1).toFixed(0)}×`
       const pct = (Math.abs(share) * 100).toFixed(1)
+      if (pct === '0.0') return '0.0%'
       return `${share < 0 ? '−' : '+'}${pct}%`
     },
     tone(change) {
-      if (!change) return null
+      // what rounds to 0.0% is neither
+      if (!change || Math.abs(change) < 0.0005) return null
       return change < 0 ? 'bad' : 'good'
     },
     point(bar) {

@@ -34,6 +34,7 @@ export function earningRows(pools, previous, period) {
     const others = (r) => -r.rewards / E8
     const fees = (r) => +r.swapFees / E8
     const volume = (r) => +r.swapVolume / E8
+    const feeRate = (r) => ratio(fees(r), volume(r))
     const depth = (+p.endRuneDepth * 2) / E8
     const apr = yearlyRate(fees(p), depth, period)
     return {
@@ -52,9 +53,10 @@ export function earningRows(pools, previous, period) {
       assetDepth: +p.endAssetDepth / E8,
       runeDepth: +p.endRuneDepth / E8,
       swaps: +p.swapCount || 0,
-      feeRate: ratio(fees(p), volume(p)),
+      feeRate: feeRate(p),
       feesChange: change(fees),
       volumeChange: change(volume),
+      feeRateChange: change(feeRate),
       lpsChange: change(lps),
       othersChange: change(others),
       distributedChange: change((r) => lps(r) + others(r)),
