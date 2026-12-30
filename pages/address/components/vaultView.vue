@@ -293,18 +293,11 @@
           <small class="vv-muted">~6s blocks</small>
         </div>
 
-        <div class="vv-tabs">
-          <button
-            v-for="f in filters"
-            :key="f.key"
-            type="button"
-            :class="['vv-tab', { 'vv-tab--on': outFilter === f.key }]"
-            @click="outFilter = f.key"
-          >
-            {{ f.key }}
-            <span class="mono">{{ f.count }}</span>
-          </button>
-        </div>
+        <option-toggle
+          v-model="outFilter"
+          label="Outbounds"
+          :options="filters"
+        />
 
         <div class="vv-outs">
           <div v-for="o in outbounds" :key="o.key" class="vv-out">
@@ -526,6 +519,7 @@ export default {
     filters() {
       return ['All', 'Scheduled', 'Signing'].map((key) => ({
         key,
+        text: key,
         count:
           key === 'All'
             ? this.outAll.length
@@ -1143,49 +1137,6 @@ export default {
 }
 
 /* Outbounds */
-.vv-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 10px;
-  border: 1px solid var(--border-color);
-  background: var(--surface-3-color);
-}
-.vv-tab {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 7px 8px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text-dim-color);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    color 0.15s;
-
-  span {
-    font-size: 10.5px;
-    color: var(--text-dim-color);
-  }
-  &:hover {
-    color: var(--sec-font-color);
-  }
-  &--on {
-    background: var(--active-bg-color);
-    color: var(--sec-font-color);
-    font-weight: 600;
-
-    span {
-      color: var(--font-color);
-    }
-  }
-}
 .vv-outs {
   border: 1px solid var(--border-color);
   border-radius: 12px;

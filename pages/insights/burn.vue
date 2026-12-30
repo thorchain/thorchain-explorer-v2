@@ -22,19 +22,12 @@
         </div>
 
         <div class="total-burned-container">
-          <div class="unit-switcher">
-            <label class="switch">
-              <input
-                type="checkbox"
-                :checked="selectedUnit === 'dollar'"
-                @change="toggleUnit"
-              />
-              <span class="slider round"></span>
-            </label>
-            <span class="unit-label">{{
-              selectedUnit === 'rune' ? 'RUNE' : 'USD'
-            }}</span>
-          </div>
+          <option-toggle
+            v-model="selectedUnit"
+            class="burn-unit"
+            label="Show amounts in"
+            :options="units"
+          />
           <div v-if="selectedInterval === '24h'" class="burned-item">
             <div class="total-burned">
               <skeleton-item
@@ -94,16 +87,13 @@
           class="burn-chart"
           :autoresize="true"
         />
-        <div class="interval-buttons">
-          <button
-            v-for="(label, key) in intervals"
-            :key="key"
-            :class="{ active: selectedInterval === key }"
-            @click="changeInterval(key)"
-          >
-            {{ label }}
-          </button>
-        </div>
+        <option-toggle
+          class="burn-interval"
+          label="Period"
+          :options="Object.entries(intervals).map(([key, text]) => ({ key, text }))"
+          :value="selectedInterval"
+          @input="changeInterval"
+        />
       </div>
     </div>
     <div class="balance-details">
@@ -173,6 +163,10 @@ export default {
   data() {
     return {
       selectedUnit: 'rune',
+      units: [
+        { key: 'rune', text: 'RUNE' },
+        { key: 'dollar', text: 'USD' },
+      ],
       totalBurned24h: undefined,
       totalBurned7d: undefined,
       totalBurned30d: undefined,
@@ -291,9 +285,6 @@ export default {
           ),
         },
       ]
-    },
-    toggleUnit() {
-      this.selectedUnit = this.selectedUnit === 'rune' ? 'dollar' : 'rune'
     },
     formatBurn(data, intervalType) {
       const xAxis = []
@@ -420,113 +411,20 @@ export default {
   width: 100%;
   justify-content: center;
 }
-.interval-buttons {
-  display: flex;
-  align-items: center;
-  margin-top: $space-16;
-  border: 1px solid var(--border-color);
-  border-radius: $radius-lg;
-  padding: $space-4 $space-5;
-  gap: $space-2;
-  width: 21rem;
-  margin-top: $space-20;
-
-  @include lg {
-    width: 28rem;
-  }
-
-  button {
-    align-items: center;
-    display: flex;
-    justify-content: center;
-
-    flex: 1;
-    padding: $space-10 $space-4;
-    font-size: $font-size-desktop;
-    color: var(--bs-secondary-color);
-
-    background-color: transparent;
-    border: none;
-    border-radius: $radius-lg;
-    cursor: pointer;
-    transition: all 0.3s ease-in-out;
-
-    &.active {
-      padding: $space-8;
-      border-radius: $radius-lg;
-      margin: 1.5px $space-5;
-      background-color: var(--border-color);
-      color: #ffa86b;
-    }
-
-    &:hover {
-      color: #ffa86b;
-    }
-  }
-}
 .balance-details {
   align-items: center;
   text-align: center;
   max-width: 50rem;
   margin: $space-8 auto;
 }
-.unit-switcher {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.burn-unit {
   margin-left: auto;
 }
-
-.switch {
-  position: relative;
-  display: inline-block;
-  width: 53px;
-  height: 27px;
+.burn-interval {
+  align-self: center;
+  margin-top: $space-16;
 }
 
-.switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.slider {
-  position: absolute;
-  cursor: pointer;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: var(--border-color);
-  transition: 0.4s;
-  border-radius: 34px;
-}
-
-.slider:before {
-  position: absolute;
-  content: '';
-  height: 19px;
-  width: 21px;
-  border-radius: $radius-full;
-  left: 4px;
-  bottom: 4px;
-  background-color: var(--sec-font-color);
-  transition: 0.4s;
-}
-
-input:checked + .slider {
-  background-color: #ffa86b;
-}
-
-input:checked + .slider:before {
-  transform: translateX(26px);
-}
-
-.unit-label {
-  font-size: $font-size-sm;
-  color: var(--font-color);
-  margin-left: $space-10;
-}
 .total-burned-container {
   display: flex;
   flex-direction: row;

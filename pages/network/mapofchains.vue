@@ -180,15 +180,11 @@
         </div>
 
         <div v-if="!selectedChainData" class="metric-tabs">
-          <button
-            v-for="metric in metrics"
-            :key="metric.key"
-            type="button"
-            :class="{ active: selectedMetric === metric.key }"
-            @click="selectedMetric = metric.key"
-          >
-            {{ metric.label }}
-          </button>
+          <option-toggle
+            v-model="selectedMetric"
+            label="Rank chains by"
+            :options="metrics.map((m) => ({ key: m.key, text: m.label }))"
+          />
         </div>
 
         <div v-if="loading" class="loading-list">
@@ -1101,16 +1097,8 @@ button {
   padding: $space-12 $space-20;
   border-bottom: 1px solid var(--border-color);
 
-  button {
-    flex: 1;
-    height: 34px;
-    font-size: $font-size-s;
-
-    &.active {
-      color: var(--bubble-font-color);
-      background: var(--primary-color);
-      border-color: var(--primary-color);
-    }
+  .option-toggle {
+    width: 100%;
   }
 }
 

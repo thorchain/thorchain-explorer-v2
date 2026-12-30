@@ -14,17 +14,12 @@
     <section class="ov-card pl-activity">
       <div class="pl-activity__head">
         <span class="label">Pool activity</span>
-        <div class="pl-periods" role="group" aria-label="Period">
-          <button
-            v-for="o in periods"
-            :key="o.key"
-            type="button"
-            :aria-pressed="String(period === o.key)"
-            @click="setPeriod(o.key)"
-          >
-            {{ o.text }}
-          </button>
-        </div>
+        <option-toggle
+          label="Period"
+          :options="periods"
+          :value="period"
+          @input="setPeriod"
+        />
       </div>
       <div class="ov-cells pl-stats">
         <div v-for="s in stats" :key="s.label">
@@ -833,35 +828,6 @@ small {
     gap: $space-8;
     padding: $space-12 $space-16;
     border-bottom: 1px solid var(--border-color);
-  }
-}
-.pl-periods {
-  display: flex;
-  gap: $space-6;
-
-  button {
-    min-height: 32px;
-    padding: $space-0 $space-12;
-    border: 1px solid var(--border-color);
-    border-radius: $radius-md;
-    background: none;
-    color: var(--font-color);
-    font: inherit;
-    font-size: $font-size-s;
-    cursor: pointer;
-
-    &:hover {
-      color: var(--sec-font-color);
-    }
-    &[aria-pressed='true'] {
-      border-color: var(--chip-on-border);
-      background: var(--chip-on-bg);
-      color: var(--chip-on-text);
-      font-weight: 600;
-    }
-    @media (max-width: 640px) {
-      min-height: 44px;
-    }
   }
 }
 .pl-stats {

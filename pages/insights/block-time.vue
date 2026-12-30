@@ -4,19 +4,11 @@
       <template #header>
         <div class="header-toggle">
           <span class="toggle-label">Timestamp view</span>
-          <div class="unit-switcher">
-            <label class="switch">
-              <input
-                type="checkbox"
-                :checked="timestampViewMode === 'utc'"
-                @change="toggleTimestampView"
-              />
-              <span class="slider round"></span>
-            </label>
-            <span class="unit-label">{{
-              timestampViewMode === 'local' ? 'Local' : 'UTC'
-            }}</span>
-          </div>
+          <option-toggle
+            v-model="timestampViewMode"
+            label="Timestamp view"
+            :options="timestampViews"
+          />
         </div>
       </template>
 
@@ -118,6 +110,10 @@ export default {
     return {
       selectedTimestampMs: null,
       timestampViewMode: 'local',
+      timestampViews: [
+        { key: 'local', text: 'Local' },
+        { key: 'utc', text: 'UTC' },
+      ],
       isLoading: false,
       errorMessage: '',
       blockHeight: null,
@@ -182,9 +178,6 @@ export default {
     },
   },
   methods: {
-    toggleTimestampView() {
-      this.timestampViewMode = this.timestampViewMode === 'local' ? 'utc' : 'local'
-    },
     extractBlockHeight(responseData) {
       const directCandidates = [
         responseData?.height,
@@ -328,67 +321,11 @@ export default {
     }
   }
 
-  .unit-switcher {
-    display: flex;
-    align-items: center;
-  }
-
   .unix-input-row {
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 0.65rem;
     align-items: center;
-  }
-
-  .switch {
-    position: relative;
-    display: inline-block;
-    width: 53px;
-    height: 27px;
-  }
-
-  .switch input {
-    opacity: 0;
-    width: 0;
-    height: 0;
-  }
-
-  .slider {
-    position: absolute;
-    cursor: pointer;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: var(--border-color);
-    transition: 0.4s;
-    border-radius: 34px;
-  }
-
-  .slider:before {
-    position: absolute;
-    content: '';
-    height: 19px;
-    width: 21px;
-    border-radius: 50%;
-    left: 4px;
-    bottom: 4px;
-    background-color: var(--sec-font-color);
-    transition: 0.4s;
-  }
-
-  input:checked + .slider {
-    background-color: var(--primary-color);
-  }
-
-  input:checked + .slider:before {
-    transform: translateX(26px);
-  }
-
-  .unit-label {
-    font-size: $font-size-sm;
-    color: var(--font-color);
-    margin-left: $space-10;
   }
 
   .lookup-button {

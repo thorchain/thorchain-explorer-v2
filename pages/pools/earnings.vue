@@ -10,17 +10,12 @@
       </div>
       <div class="pe-period">
         <span class="label">{{ range }}</span>
-        <div class="ov-options" role="group" aria-label="Period">
-          <button
-            v-for="p in periods"
-            :key="p.key"
-            type="button"
-            :aria-pressed="String(period.key === p.key)"
-            @click="setPeriod(p.key)"
-          >
-            {{ p.text }}
-          </button>
-        </div>
+        <option-toggle
+          label="Period"
+          :options="periods"
+          :value="period.key"
+          @input="setPeriod"
+        />
       </div>
     </div>
 

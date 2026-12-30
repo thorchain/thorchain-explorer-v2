@@ -7,18 +7,11 @@
     <template #header>
       <div class="card-header-content">
         <span class="period">Last 30 days</span>
-        <div class="unit-switcher">
-          <label class="switch">
-            <input
-              type="checkbox"
-              :checked="showValue"
-              aria-label="Show the balance in USD"
-              @change="showValue = !showValue"
-            />
-            <span class="slider round"></span>
-          </label>
-          <span class="unit-label">{{ showValue ? 'USD' : 'RUNE' }}</span>
-        </div>
+        <option-toggle
+          v-model="showValue"
+          label="Show the balance in"
+          :options="units"
+        />
       </div>
     </template>
     <VChart
@@ -72,6 +65,10 @@ export default {
       balanceData: [],
       chartOptions: undefined,
       showValue: false,
+      units: [
+        { key: false, text: 'RUNE' },
+        { key: true, text: 'USD' },
+      ],
     }
   },
   computed: {},
@@ -330,63 +327,6 @@ export default {
   padding: $space-32 $space-20;
   text-align: center;
   font-size: $font-size-s;
-}
-
-.unit-switcher {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.switch {
-  position: relative;
-  display: inline-block;
-  width: 53px;
-  height: 27px;
-}
-
-.switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.slider {
-  position: absolute;
-  cursor: pointer;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: var(--border-color);
-  transition: 0.4s;
-  border-radius: 34px;
-}
-
-.slider:before {
-  position: absolute;
-  content: '';
-  height: 19px;
-  width: 21px;
-  border-radius: 50%;
-  left: 4px;
-  bottom: 4px;
-  background-color: var(--sec-font-color);
-  transition: 0.4s;
-}
-
-input:checked + .slider {
-  background-color: var(--primary-color);
-}
-
-input:checked + .slider:before {
-  transform: translateX(26px);
-}
-
-.unit-label {
-  font-size: 14px;
-  color: var(--font-color);
-  margin-left: 10px;
 }
 
 .address-history-chart {

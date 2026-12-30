@@ -346,16 +346,12 @@
           <div class="np-card__head">
             <div class="np-card__title">Bond providers</div>
             <div class="np-head-actions">
-              <div class="np-tabs">
-                <button
-                  v-for="t in providerTabs"
-                  :key="t.value"
-                  :class="{ active: providerTab === t.value }"
-                  @click="setProviderTab(t.value)"
-                >
-                  {{ t.label }} <span>{{ t.count }}</span>
-                </button>
-              </div>
+              <option-toggle
+                label="Providers"
+                :options="providerTabs"
+                :value="providerTab"
+                @input="setProviderTab"
+              />
               <label class="np-search">
                 <SearchIcon class="np-search__icon" />
                 <input
@@ -868,16 +864,16 @@ export default {
     providerTabs() {
       return [
         {
-          value: 'bonded',
-          label: 'Bonded',
+          key: 'bonded',
+          text: 'Bonded',
           count: this.bondedProviders.length,
         },
         {
-          value: 'paid',
-          label: 'Paid out',
+          key: 'paid',
+          text: 'Paid out',
           count: this.paidOutProviders.length,
         },
-        { value: 'all', label: 'All', count: this.providers.length },
+        { key: 'all', text: 'All', count: this.providers.length },
       ]
     },
     filteredProviders() {
@@ -1637,36 +1633,6 @@ $chip-bg: color-mix(in srgb, var(--sec-font-color) 9%, transparent);
   flex-wrap: wrap;
   gap: $space-8;
   align-items: center;
-}
-.np-tabs {
-  display: inline-flex;
-  padding: 3px;
-  border: 1px solid var(--border-color);
-  border-radius: $radius-md;
-
-  button {
-    appearance: none;
-    border: 0;
-    border-radius: $radius-sm;
-    padding: $space-6 $space-10;
-    background: transparent;
-    color: var(--sec-font-color);
-    font: inherit;
-    font-size: 0.8rem;
-    font-weight: 600;
-    cursor: pointer;
-
-    span {
-      color: var(--font-color);
-      font-weight: 500;
-    }
-    &.active {
-      background: $chip-bg;
-    }
-    &:focus-visible {
-      outline: 2px solid var(--primary-color);
-    }
-  }
 }
 .np-search {
   display: flex;

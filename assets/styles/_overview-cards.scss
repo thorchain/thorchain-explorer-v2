@@ -124,7 +124,7 @@ button {
   align-items: baseline;
   gap: $space-8;
 
-  > div:not(.ov-options, .ov-legend) {
+  > div:not(.option-toggle, .ov-legend) {
     display: flex;
     flex-direction: column;
     gap: $space-3;
@@ -218,38 +218,6 @@ button {
     height: 7px;
     border-radius: 50%;
     background: var(--primary-color);
-  }
-}
-
-// One choice out of a few, such as the period of a chart
-.ov-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: $space-6;
-
-  button {
-    min-height: 32px;
-    padding: $space-0 $space-12;
-    border: 1px solid var(--border-color);
-    border-radius: $radius-md;
-    background: none;
-    color: var(--font-color);
-    font: inherit;
-    font-size: $font-size-s;
-    cursor: pointer;
-
-    &:hover {
-      color: var(--sec-font-color);
-    }
-    &[aria-pressed='true'] {
-      border-color: var(--chip-on-border);
-      background: var(--chip-on-bg);
-      color: var(--chip-on-text);
-      font-weight: 600;
-    }
-    @media (max-width: 640px) {
-      min-height: 44px;
-    }
   }
 }
 

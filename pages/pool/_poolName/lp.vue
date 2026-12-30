@@ -68,20 +68,11 @@
 
       <section v-if="!summary || summary.count" class="ov-card lp-table">
         <div class="lp-controls">
-          <div class="ov-options" role="group" aria-label="Positions">
-            <button
-              v-for="f in filters"
-              :key="f.key"
-              type="button"
-              :aria-pressed="String(filter === f.key)"
-              @click="filter = f.key"
-            >
-              {{ f.name }}
-              <span v-if="f.count !== undefined" class="mono">{{
-                f.count | number('0,0')
-              }}</span>
-            </button>
-          </div>
+          <option-toggle
+            v-model="filter"
+            label="Positions"
+            :options="filters"
+          />
           <input
             v-model="search"
             type="search"
@@ -241,7 +232,7 @@ export default {
       return Object.entries(names)
         .map(([key, name]) => ({
           key,
-          name,
+          text: name,
           count: this.rows && filterLps(this.rows, key, '').length,
         }))
         .filter((f) => f.key === 'all' || f.count !== 0)

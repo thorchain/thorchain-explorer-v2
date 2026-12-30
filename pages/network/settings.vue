@@ -40,18 +40,18 @@
             @input="setQuery('area', $event)"
           />
         </div>
-        <div class="ov-options" role="group" aria-label="Show">
-          <button
-            v-for="s in shows"
-            :key="s.key"
-            type="button"
-            :aria-pressed="String(show === s.key)"
-            @click="setQuery('show', s.key === 'all' ? '' : s.key)"
-          >
-            {{ s.label }}
-            <span v-if="loaded" class="mono">{{ s.count }}</span>
-          </button>
-        </div>
+        <option-toggle
+          label="Show"
+          :options="
+            shows.map((s) => ({
+              key: s.key,
+              text: s.label,
+              count: loaded ? s.count : undefined,
+            }))
+          "
+          :value="show"
+          @input="setQuery('show', $event === 'all' ? '' : $event)"
+        />
       </div>
 
       <section class="ov-card ns-card">
@@ -377,13 +377,6 @@ export default {
   align-items: center;
   gap: $space-8;
 }
-.ov-options button {
-  min-height: 40px;
-
-  .mono {
-    margin-left: $space-4;
-  }
-}
 .ns-card {
   gap: 0;
   padding: 0;
@@ -497,8 +490,7 @@ small {
 }
 
 @media (max-width: 640px) {
-  .ns-search,
-  .ov-options button {
+  .ns-search {
     min-height: 44px;
   }
   .ns-search {

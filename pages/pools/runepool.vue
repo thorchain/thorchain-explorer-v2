@@ -157,17 +157,11 @@
             aria-label="Search by address"
             placeholder="e.g. thor10cf…"
           />
-          <div class="ov-options" role="group" aria-label="Providers">
-            <button
-              v-for="g in groups"
-              :key="g.name"
-              type="button"
-              :aria-pressed="String(showLeft === g.left)"
-              @click="showLeft = g.left"
-            >
-              {{ g.name }} <span class="mono">{{ g.count }}</span>
-            </button>
-          </div>
+          <option-toggle
+            v-model="showLeft"
+            label="Providers"
+            :options="groups"
+          />
         </form>
       </div>
       <asset-table
@@ -356,10 +350,10 @@ export default {
     },
     groups() {
       return [
-        { name: 'Still in', left: false, count: this.active.length },
+        { text: 'Still in', key: false, count: this.active.length },
         {
-          name: 'Left',
-          left: true,
+          text: 'Left',
+          key: true,
           count: this.providers.length - this.active.length,
         },
       ]
