@@ -1,6 +1,6 @@
 <template>
   <div class="tradingview-widget-container">
-    <div id="tradingview-chart"></div>
+    <div ref="chart" class="chart"></div>
   </div>
 </template>
 
@@ -9,11 +9,6 @@ import { mapGetters } from 'vuex'
 
 export default {
   name: 'TradingViewWidget',
-  data() {
-    return {
-      scriptAdded: false,
-    }
-  },
   computed: {
     ...mapGetters({
       theme: 'getTheme',
@@ -51,9 +46,10 @@ export default {
   },
   methods: {
     loadChart() {
-      if (this.scriptAdded) {
-        document.getElementById('tradingview-chart').innerHTML = ''
-      }
+      // The script looks for its parent when it arrives. With a holder of its
+      // own, one that was replaced meanwhile still finds it.
+      const holder = document.createElement('div')
+      holder.style.height = '100%'
       const script = document.createElement('script')
       script.type = 'text/javascript'
       script.async = true
@@ -91,8 +87,8 @@ export default {
         lineType: 0,
         dateRanges: ['1w|60', '1m|30', '3m|60', '12m|1D', '60m|1W', 'all|1M'],
       })
-      document.getElementById('tradingview-chart').appendChild(script)
-      this.scriptAdded = true
+      holder.appendChild(script)
+      this.$refs.chart.replaceChildren(holder)
     },
   },
 }
@@ -100,13 +96,13 @@ export default {
 <style lang="scss" scoped>
 .tradingview-widget-container {
   width: 100%;
-  height: 300px;
+  height: 380px;
   position: relative;
   border-radius: $radius-lg;
   overflow: hidden;
 }
 
-#tradingview-chart {
+.chart {
   width: 100%;
   height: 100%;
 }

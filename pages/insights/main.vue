@@ -1,107 +1,202 @@
 <template>
-  <div class="container-page">
-    <card class="coin-info">
-      <trading-view-chart symbol="BINANCE:RUNEUSDT" />
-      <div class="crypto-stats">
-        <div class="crypto-stat">
-          <span class="name">Crypto Rank</span>
-          <skeleton-item :loading="!marketInfo.rank" class="value">
-            {{ marketInfo.rank }}
-          </skeleton-item>
-        </div>
-        <div class="crypto-stat">
-          <span class="name">Market Cap</span>
-          <skeleton-item :loading="!marketInfo.marketCap" class="value">
-            {{ marketInfo.marketCap | currency() }}
-          </skeleton-item>
-        </div>
-        <div class="crypto-stat">
-          <span class="name">Trade Volume</span>
-          <skeleton-item :loading="!marketInfo.tradeVolume" class="value">
-            {{ marketInfo.tradeVolume | currency() }}
-            <progress-icon
-              :data-number="marketInfo.change_24h"
-              :is-down="marketInfo.change_24h"
-              :filter="(v) => $options.filters.percent(v, '0,0', 1)"
-            >
-            </progress-icon>
-          </skeleton-item>
-        </div>
-        <div class="crypto-stat">
-          <span class="name">Total Supply</span>
-          <skeleton-item :loading="!marketInfo.totalSupply" class="value">
-            {{ marketInfo.totalSupply | number('0,0')
-            }}<RuneAsset height="0.7rem" />
-          </skeleton-item>
+  <div class="ov-page in-page" :aria-busy="String(loading)">
+    <div class="ov-title">
+      <div>
+        <h1>Insights</h1>
+        <p>How much THORChain is used, and what it earns from it.</p>
+      </div>
+      <span v-if="days.length" class="label">
+        Last {{ days.length }} full days · {{ range }}, UTC
+      </span>
+    </div>
+
+    <!-- has its own source, so it shows even when the insights fail -->
+    <section class="ov-card">
+      <div class="ov-head">
+        <div>
+          <h2>RUNE price</h2>
+          <span class="label">Against USDT and BTC on Binance</span>
         </div>
       </div>
-    </card>
-    <div class="chart-inner-container">
-      <Card title="Type Swap Chart">
+      <div class="in-price">
+        <trading-view-chart />
+        <dl>
+          <div v-for="m in marketFacts" :key="m.label">
+            <dt class="label">{{ m.label }}</dt>
+            <dd class="mono">
+              <i v-if="marketLoading" class="sk" style="width: 5rem" />
+              <template v-else>{{ m.value }}</template>
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <p v-if="failed" class="ov-card ov-empty">
+      Insights are unavailable right now.
+      <button type="button" class="in-retry" @click="load">Try again</button>
+    </p>
+
+    <template v-else>
+      <section class="ov-cells ov-stats">
+        <div v-for="s in stats" :key="s.label">
+          <span class="label">{{ s.label }}</span>
+          <span class="ov-value mono">
+            <i v-if="loading" class="sk" style="width: 6rem" />
+            <template v-else>{{ s.value }}</template>
+          </span>
+          <span class="label">
+            <i v-if="loading" class="sk" style="width: 8rem" />
+            <template v-else>{{ s.note }}</template>
+          </span>
+        </div>
+      </section>
+
+      <section class="ov-card">
+        <div class="ov-head">
+          <div>
+            <h2>Swap volume</h2>
+            <span class="label">
+              Per day, by the kind of asset swapped<template
+                v-if="unit === 'usd'"
+                >. The dashed line is the average</template
+              >
+            </span>
+          </div>
+          <option-toggle
+            v-model="unit"
+            label="Show volume as"
+            :options="units"
+          />
+        </div>
+        <div class="ov-legend label">
+          <span
+            v-for="s in volumeSeries"
+            :key="s.name"
+            @mouseenter="highlight('volume', s.name)"
+            @mouseleave="highlight('volume', null)"
+          >
+            <i class="swatch" :style="{ background: s.color }" />{{ s.name }}
+            <b class="mono">{{ pct(s.share) }}</b>
+          </span>
+        </div>
+        <i v-if="loading" class="in-chart tall sk" />
+        <p v-else-if="!volumeSeries.length" class="ov-empty">
+          No swap volume available.
+        </p>
         <VChart
-          v-if="swapChartVolume"
-          :option="swapChartVolume"
-          :autoresize="true"
+          v-else
+          ref="volume"
+          class="in-chart tall"
+          :option="volumeChart"
           :theme="chartTheme"
-        />
-        <ChartLoader v-if="!swapChartVolume" :bar-count="30" />
-      </Card>
-      <Card title="Swap Chart Normalized">
-        <VChart
-          v-if="swapChartVolumeNorm"
-          :option="swapChartVolumeNorm"
           :autoresize="true"
-          :theme="chartTheme"
         />
-        <ChartLoader v-if="!swapChartVolumeNorm" :bar-count="30" />
-      </Card>
-    </div>
-    <div class="chart-inner-container">
-      <Card title="Fees/Block Reward Chart">
-        <template #header>
-          <flip-side style="fill: var(--sec-font-color)"></flip-side>
-        </template>
-        <VChart
-          v-if="feesRewardsChart"
-          :option="feesRewardsChart"
-          :autoresize="true"
-          :theme="chartTheme"
-        />
-        <ChartLoader v-if="!feesRewardsChart" :bar-count="30" />
-      </Card>
-      <Card title="Fees/Block Reward Chart Normalized">
-        <template #header>
-          <flip-side style="fill: var(--sec-font-color)"></flip-side>
-        </template>
-        <VChart
-          v-if="feesRewardsChartNorm"
-          :option="feesRewardsChartNorm"
-          :autoresize="true"
-          :theme="chartTheme"
-        />
-        <ChartLoader v-if="!feesRewardsChartNorm" :bar-count="30" />
-      </Card>
-    </div>
-    <div class="chart-inner-container">
-      <Card title="Reserve income from Pools">
-        <VChart
-          v-if="rewardsHistory"
-          :option="rewardsHistory"
-          :autoresize="true"
-          :theme="chartTheme"
-        />
-        <ChartLoader v-if="!rewardsHistory" :bar-count="30" />
-      </Card>
-      <Card title="Supply / Burn">
-        <VChart
-          v-if="supplyHistory"
-          :option="supplyHistory"
-          :autoresize="true"
-          :theme="chartTheme"
-        />
-        <ChartLoader v-if="!supplyHistory" :bar-count="30" />
-      </Card>
-    </div>
+      </section>
+
+      <div class="in-pair wide-first">
+        <section class="ov-card">
+          <div class="ov-head">
+            <div>
+              <h2>Swap fees by pool</h2>
+              <span class="label">Which pools the fees came from, per day</span>
+            </div>
+            <nuxt-link class="ov-link" to="/network/earnings">
+              Where earnings go
+            </nuxt-link>
+          </div>
+          <div class="ov-legend label">
+            <span
+              v-for="s in poolSeries"
+              :key="s.name"
+              @mouseenter="highlight('fees', s.name)"
+              @mouseleave="highlight('fees', null)"
+            >
+              <i class="swatch" :style="{ background: s.color }" />{{ s.name }}
+              <b class="mono">{{ pct(s.share) }}</b>
+            </span>
+          </div>
+          <i v-if="loading" class="in-chart sk" />
+          <VChart
+            v-else
+            ref="fees"
+            class="in-chart"
+            :option="feesChart"
+            :theme="chartTheme"
+            :autoresize="true"
+          />
+        </section>
+
+        <section class="ov-card">
+          <div class="ov-head">
+            <div>
+              <h2>Fee rate</h2>
+              <span class="label">Fees as a share of the volume, per day</span>
+            </div>
+          </div>
+          <i v-if="loading" class="in-chart sk" />
+          <VChart
+            v-else
+            class="in-chart"
+            :option="rateChart"
+            :theme="chartTheme"
+            :autoresize="true"
+          />
+        </section>
+      </div>
+
+      <div class="in-pair">
+        <section class="ov-card">
+          <div class="ov-head">
+            <div>
+              <h2>Value in the pools</h2>
+              <span class="label">In USD, so price moves count too</span>
+            </div>
+            <nuxt-link class="ov-link" to="/pools/tvl">TVL by chain</nuxt-link>
+          </div>
+          <i v-if="loading" class="in-chart sk" />
+          <VChart
+            v-else
+            class="in-chart"
+            :option="pooledChart"
+            :theme="chartTheme"
+            :autoresize="true"
+          />
+        </section>
+
+        <section class="ov-card">
+          <div class="ov-head">
+            <div>
+              <h2>Liquidity added and withdrawn</h2>
+              <span class="label">
+                <template v-if="totals">
+                  {{ usd(totals.added) }} in, {{ usd(totals.withdrawn) }} out
+                </template>
+                <i v-else class="sk" style="width: 9rem" />
+              </span>
+            </div>
+            <nuxt-link class="ov-link" to="/pools/earnings">
+              What LPs earn
+            </nuxt-link>
+          </div>
+          <i v-if="loading" class="in-chart sk" />
+          <VChart
+            v-else
+            class="in-chart"
+            :option="liquidityChart"
+            :theme="chartTheme"
+            :autoresize="true"
+          />
+        </section>
+      </div>
+
+      <nav class="in-more" aria-label="More insights">
+        <nuxt-link class="ov-link" to="/insights/leaderboard">
+          Affiliate leaderboard
+        </nuxt-link>
+        <nuxt-link class="ov-link" to="/insights/burn">RUNE burn</nuxt-link>
+      </nav>
+    </template>
   </div>
 </template>
 
@@ -109,845 +204,473 @@
 import moment from 'moment'
 import { use } from 'echarts/core'
 import { SVGRenderer } from 'echarts/renderers'
-import { LineChart, BarChart } from 'echarts/charts'
+import { BarChart, LineChart } from 'echarts/charts'
 import {
-  TitleComponent,
-  TooltipComponent,
-  LegendComponent,
   GridComponent,
+  MarkLineComponent,
+  TooltipComponent,
 } from 'echarts/components'
 import VChart from 'vue-echarts'
-import { orderBy } from 'lodash'
-import { isRealPool } from '~/utils'
-import FlipSide from '~/assets/images/flipside.svg?inline'
-import TradingViewChart from '~/components/TradingViewChart.vue'
-import ChartLoader from '~/components/ChartLoader.vue'
+import { compactNumber } from '~/utils'
+import {
+  feesByPool,
+  insightDays,
+  insightTotals,
+  swapTypes,
+} from '~/utils/insightsOverview'
+import { shortAsset } from '~/utils/poolsOverview'
 
 use([
   SVGRenderer,
-  GridComponent,
-  LineChart,
   BarChart,
-  TitleComponent,
+  LineChart,
+  GridComponent,
+  MarkLineComponent,
   TooltipComponent,
-  LegendComponent,
 ])
 
+const UNITS = [
+  { key: 'usd', text: 'USD' },
+  { key: 'share', text: 'Share' },
+]
+const TYPES = {
+  native: { name: 'Native', color: 'var(--hue-blue)' },
+  trade: { name: 'Trade', color: 'var(--primary-color)' },
+  secured: { name: 'Secured', color: 'var(--hue-amber)' },
+  synth: { name: 'Synth', color: 'var(--hue-purple)' },
+}
+// Pools with their own colour in the fees chart; the rest are added up
+const SHOWN = 4
+const POOL_COLORS = {
+  'BTC.BTC': '#fb923c',
+  'ETH.ETH': '#60a5fa',
+}
+const SPARE = ['#f472b6', '#22d3ee', '#a78bfa', '#fbbf24']
+const OTHERS = '#546672'
+
+const short = new Intl.NumberFormat('en-US', {
+  notation: 'compact',
+  maximumFractionDigits: 1,
+})
+const shortUSD = (v) => `${v < 0 ? '−' : ''}$${short.format(Math.abs(v))}`
+
 export default {
-  components: {
-    VChart,
-    FlipSide,
-    TradingViewChart,
-    ChartLoader,
-  },
+  components: { VChart },
   data() {
     return {
-      churnHistory: undefined,
-      rewardsHistory: undefined,
-      supplyHistory: undefined,
-      marketInfo: {
-        price: undefined,
-        rank: undefined,
-        marketCap: undefined,
-        tradeVolume: undefined,
-        totalSupply: undefined,
-      },
-      cols: [
-        {
-          label: 'Churn Occurred',
-          field: 'timestamp',
-        },
-        {
-          label: 'Block ID',
-          field: 'BLOCK_ID',
-          type: 'number',
-          tdClass: 'mono',
-          formatFn: this.normalFormat,
-        },
-        {
-          label: 'Churn Length (days)',
-          field: 'DAYS_SINCE_LAST_CHURN',
-          type: 'number',
-          tdClass: 'mono',
-        },
-      ],
-      tvlOption: undefined,
-      swapChartVolumeNorm: undefined,
-      swapChartVolume: undefined,
-      feesRewardsChart: undefined,
-      feesRewardsChartNorm: undefined,
-      affiliateVolumeChart: undefined,
-      affiliateChart: undefined,
+      units: UNITS,
+      unit: 'usd',
+      loading: true,
+      failed: false,
+      days: [],
+      market: undefined,
+      marketLoading: true,
     }
   },
-
+  computed: {
+    totals() {
+      return insightTotals(this.days)
+    },
+    range() {
+      return `${this.date(0)} – ${this.date(this.days.length - 1)}`
+    },
+    stats() {
+      const t = this.totals ?? {}
+      const change = this.signed(t.pooledChange)
+      return [
+        {
+          label: 'Swap volume',
+          value: this.usd(t.volume),
+          note: `${this.usd(t.averageVolume)} a day on average`,
+        },
+        {
+          label: 'Swap fees',
+          value: this.usd(t.fees),
+          note: `${this.bps(t.feeRate)} of the volume`,
+        },
+        {
+          label: 'Value in the pools',
+          value: this.usd(t.pooled),
+          note: `${change} since ${this.date(0)}`,
+        },
+        {
+          label: 'RUNE burned',
+          value: `${this.amount(t.burned)} RUNE`,
+          note: `≈ ${this.usd(t.burnedUSD)}`,
+        },
+      ]
+    },
+    volumeSeries() {
+      return swapTypes(this.days).map((t) => ({ ...t, ...TYPES[t.key] }))
+    },
+    volumeChart() {
+      const share = this.unit === 'share'
+      const { days } = this
+      const series = this.volumeSeries.map((s) => ({
+        ...this.bars(s.name, s.color),
+        stack: 'volume',
+        data: share
+          ? s.values.map((v, i) => (days[i].volume ? v / days[i].volume : null))
+          : s.values,
+      }))
+      if (!share && series.length) {
+        series[0].markLine = this.averageLine(this.totals.averageVolume)
+      }
+      return this.option({
+        series,
+        axis: share
+          ? {
+              max: 1,
+              interval: 0.25,
+              axisLabel: { formatter: (v) => this.pct(v, 0) },
+            }
+          : { axisLabel: { formatter: shortUSD } },
+        rows: (i) => [
+          ...this.volumeSeries.map((s) => [
+            s.name,
+            share && days[i].volume
+              ? this.pct(s.values[i] / days[i].volume)
+              : this.usd(s.values[i]),
+            s.color,
+          ]),
+          ['Total', this.usd(days[i].volume)],
+          ['Swaps', this.count(days[i].swaps)],
+        ],
+      })
+    },
+    poolSeries() {
+      const spare = [...SPARE]
+      return feesByPool(this.days, SHOWN).map((s) => ({
+        ...s,
+        name: s.pool ? shortAsset(s.pool) : `${s.count} other pools`,
+        color: s.pool ? (POOL_COLORS[s.pool] ?? spare.shift()) : OTHERS,
+      }))
+    },
+    feesChart() {
+      return this.option({
+        series: this.poolSeries.map((s) => ({
+          ...this.bars(s.name, s.color),
+          stack: 'fees',
+          data: s.values,
+        })),
+        axis: { axisLabel: { formatter: shortUSD } },
+        rows: (i) => [
+          ...this.poolSeries.map((s) => [
+            s.name,
+            this.usd(s.values[i]),
+            s.color,
+          ]),
+          ['Total', this.usd(this.days[i].fees)],
+        ],
+      })
+    },
+    rateChart() {
+      const color = 'var(--primary-color)'
+      return this.option({
+        series: [
+          {
+            ...this.bars('Fee rate', color),
+            data: this.days.map((d) => d.feeRate && d.feeRate * 1e4),
+          },
+        ],
+        axis: { axisLabel: { formatter: (v) => `${v} bps` } },
+        rows: (i) => [
+          ['Fee rate', this.bps(this.days[i].feeRate), color],
+          ['Fees', this.usd(this.days[i].fees)],
+          ['Volume', this.usd(this.days[i].volume)],
+        ],
+      })
+    },
+    pooledChart() {
+      const color = 'var(--primary-color)'
+      return this.option({
+        series: [this.line('Value', color, 'pooled')],
+        axis: { scale: true, axisLabel: { formatter: shortUSD } },
+        rows: (i) => [['Value', this.usd(this.days[i].pooled), color]],
+      })
+    },
+    liquidityChart() {
+      const added = 'var(--primary-color)'
+      const withdrawn = 'var(--hue-red)'
+      return this.option({
+        series: [
+          {
+            ...this.bars('Added', added),
+            stack: 'liquidity',
+            data: this.days.map((d) => d.added),
+          },
+          {
+            ...this.bars('Withdrawn', withdrawn),
+            stack: 'liquidity',
+            data: this.days.map((d) => d.withdrawn && -d.withdrawn),
+          },
+        ],
+        axis: { axisLabel: { formatter: shortUSD } },
+        rows: (i) => {
+          const day = this.days[i]
+          return [
+            ['Added', this.usd(day.added), added],
+            ['Withdrawn', this.usd(day.withdrawn), withdrawn],
+          ]
+        },
+      })
+    },
+    marketFacts() {
+      const {
+        quote,
+        cmc_rank: rank,
+        circulating_supply: supply,
+      } = this.market ?? {}
+      return [
+        { label: 'Market cap', value: this.usd(quote?.USD?.market_cap) },
+        { label: 'Market cap rank', value: rank ? `#${rank}` : '—' },
+        {
+          label: 'Circulating supply',
+          value: supply ? `${this.amount(supply)} RUNE` : '—',
+        },
+        {
+          label: 'Traded on exchanges · 24h',
+          value: this.usd(quote?.USD?.volume_24h),
+        },
+      ]
+    },
+  },
   mounted() {
-    this.$api
-      .getSwapsHistory({
-        interval: 'day',
-        count: 30,
-      })
-      .then(({ data }) => {
-        this.swapChartVolume = this.swapsStats(data)
-      })
-      .catch((error) => {
-        console.error('Error fetching swap history:', error)
-      })
-
-    this.$api.getAffiliateSwapsMonthly().then(({ data }) => {
-      this.affiliateWallets(data)
-    })
-
-    this.$api.getDashboardPlots().then(({ data }) => {
-      this.feesRewards(data.earning.intervals)
-      this.supplyBurn(data.earning)
-      this.rewardsHistory = this.formatRewards(data.earning)
-    })
-
-    this.getCoinMarketInfo()
+    this.load()
+    this.loadMarket()
   },
   methods: {
-    formatRewards(d) {
-      const top = 6
-      const poolEarnings = orderBy(
-        d.intervals[d.intervals.length - 2].pools,
-        [(o) => Math.abs(+o.rewards)],
-        ['desc']
-      )
-        .filter(isRealPool)
-        .slice(0, top)
-        .map((p) => p.pool)
-
-      const xAxis = []
-      const pr = []
-      const pt = []
-
-      d?.intervals.forEach((interval, index) => {
-        if (index === d?.intervals?.length - 1) {
-          return
-        }
-
-        // Date
-        const date = moment(
-          Math.floor((~~interval.endTime + ~~interval.startTime) / 2) * 1e3
-        )
-        xAxis.push(date.format('dddd, MMM D'))
-
-        let otherEarnings = interval.pools.filter(
-          (p) => !poolEarnings.slice(0, top).includes(p.pool) && isRealPool(p)
-        )
-
-        // sum them all
-        otherEarnings = otherEarnings.reduce(
-          (a, c) => a + (-1 * +c.rewards * +interval.runePriceUSD) / 1e8,
-          0
-        )
-
-        if (index === 0) {
-          pr.push({
-            type: 'bar',
-            name: 'Other Pools',
-            showSymbol: false,
-            stack: 'Total',
-            data: [otherEarnings],
-          })
-        } else {
-          pr[0].data.push(otherEarnings)
-        }
-
-        // Pool Earning
-        let total = 0
-        for (let pi = 0; pi < top; pi++) {
-          const pool = interval.pools.find((p) => p.pool === poolEarnings[pi])
-          const value = (+pool.rewards * -1 * +interval.runePriceUSD) / 1e8
-          total += value
-
-          const earning = {
-            value,
-          }
-
-          if (index === 0) {
-            pr.push({
-              type: 'bar',
-              name: this.showAsset(poolEarnings[pi]),
-              showSymbol: false,
-              stack: 'Total',
-              data: [earning],
-            })
-          } else {
-            pr[pi + 1].data.push(earning)
-          }
-        }
-
-        pt.push({
-          value: total,
-        })
-      })
-
-      return this.basicChartFormat(
-        (value) => `$${this.normalFormat(value, '0,0.00a')}`,
-        [
-          ...pr,
-          {
-            type: 'line',
-            name: 'Total Income',
-            showSymbol: false,
-            areaStyle: {
-              color: 'rgba(0, 0, 47, 0.2)',
-            },
-            data: pt,
-            smooth: true,
-            lineStyle: {
-              width: 2,
-            },
-            z: 3,
-          },
-        ],
-        xAxis,
-        {
-          legend: {
-            show: false,
-          },
-          yAxis: [
-            {
-              type: 'value',
-              name: '',
-              position: 'right',
-              show: false,
-              splitLine: {
-                show: true,
-              },
-            },
-          ],
-        },
-        (param) => {
-          return `
-            <div class="tooltip-header">
-              ${param[0].name}
-            </div>
-            <div class="tooltip-body">
-              ${param
-                .filter((a) => a.value)
-                .sort((a, b) => {
-                  if (
-                    a.seriesName === 'Total Income' ||
-                    a.seriesName === 'Other Pools'
-                  )
-                    return 1
-                  if (
-                    b.seriesName === 'Total Income' ||
-                    b.seriesName === 'Other Pools'
-                  )
-                    return -1
-                  return b.value - a.value
-                })
-                .map(
-                  (p, i) => `
-                  ${
-                    param.length - 2 === i
-                      ? ` <span style="border-top: 1px solid var(--border-color); margin: 2px 0;"></span>`
-                      : ''
-                  }
-                  <span>
-                    <div class="tooltip-item">
-                      <div class="data-color" style="background-color: ${p.color}">
-                      </div>
-                      <span style="text-align: left;">
-                        ${p.seriesName}
-                      </span>
-                    </div>
-                    <b>$${p.value ? this.$options.filters.number(p.value, '0,0.00a') : '-'}</b>
-                  </span>`
-                )
-                .join('')}
-            </div>
-          `
-        }
-      )
-    },
-    async getCoinMarketInfo() {
+    async load() {
+      this.loading = true
+      this.failed = false
       try {
-        const response = await this.$api.getCoinMarketInfo()
-        const data = response.data
-
-        this.marketInfo.price = data.quote.USD.price
-        this.marketInfo.rank = data.cmc_rank
-        this.marketInfo.marketCap = data.quote.USD.market_cap
-        this.marketInfo.tradeVolume = data.quote.USD.volume_24h
-        this.marketInfo.change_24h = data.quote.USD.volume_change_24h
-        this.marketInfo.percent_change_24h = data.quote.USD.percent_change_24h
-        this.marketInfo.totalSupply = data.total_supply
+        // Holds swaps, earnings, TVL and liquidity changes of the last 30 days
+        const { data } = await this.$api.getDashboardPlots()
+        const days = insightDays(data)
+        if (!days.length) throw new Error('No days returned')
+        this.days = Object.freeze(days)
       } catch (error) {
-        console.error('Error coin market info:', error)
+        console.warn('Failed to load insights:', error)
+        this.failed = true
       }
+      this.loading = false
     },
-    affiliateWallets(d) {
-      const xAxis = []
-      const volume = []
-      const filteredData = []
-      d.forEach((interval, index) => {
-        if (interval.affiliate === 'No Affiliate') {
-          return
-        }
-        filteredData.push(interval)
-      })
-      const sortedData = filteredData.sort(
-        (a, b) => b.total_volume_usd - a.total_volume_usd
-      )
-      sortedData.forEach((interval) => {
-        xAxis.push(interval.affiliate)
-        volume.push(interval.total_volume_usd)
-      })
-
-      let colors = ['#63FDD9', '#00CCFF', '#F3BA2F', '#FF4954']
-      if (this.theme === 'light') {
-        colors = ['#3ca38b', '#00CCFF', '#F3BA2F', '#FF4954']
+    async loadMarket() {
+      try {
+        this.market = (await this.$api.getCoinMarketInfo()).data
+      } catch (error) {
+        console.warn('Failed to load the RUNE market data:', error)
       }
-
-      const series = [
-        {
-          name: 'Volume',
-          type: 'bar',
-          stack: 'Total',
-          showSymbol: false,
-          symbol: 'circle',
-          emphasis: {
-            focus: 'series',
-          },
-          data: volume,
-          itemStyle: {
-            color(param) {
-              return colors[param.dataIndex % 4]
-            },
-          },
+      this.marketLoading = false
+    },
+    // What all charts here share; `rows` gives the tooltip lines of a day
+    option({ series, axis, rows }) {
+      const label = {
+        fontFamily: 'Roboto Mono',
+        fontSize: 11,
+        color: 'var(--text-faint-color)',
+      }
+      const line = ([name, value, color]) =>
+        `<div class="tooltip-item space"><span class="tooltip-item">${
+          color
+            ? `<div class="data-color" style="background-color: ${color}"></div>`
+            : ''
+        }${name}</span><b>${value}</b></div>`
+      const bars = series[0]?.type === 'bar'
+      return {
+        tooltip: {
+          confine: true,
+          trigger: 'axis',
+          axisPointer: { type: bars ? 'shadow' : 'line' },
+          formatter: ([{ dataIndex }]) =>
+            `<div class="tooltip-header">${this.date(dataIndex, 'ddd, MMM D')}</div>
+            <div class="tooltip-body">${rows(dataIndex).map(line).join('')}</div>`,
         },
-      ]
-
-      this.affiliateVolumeChart = this.basicChartFormat(
-        (value) => `$${this.$options.filters.number(value, '0,0.00 a')}`,
+        grid: { left: 4, right: 24, top: 10, bottom: 4, containLabel: true },
+        xAxis: {
+          type: 'category',
+          boundaryGap: bars,
+          data: this.days.map((_, i) => this.date(i)),
+          axisLine: {
+            onZero: false,
+            lineStyle: { color: 'var(--border-color)' },
+          },
+          axisTick: { show: false },
+          axisLabel: { ...label, hideOverlap: true },
+        },
+        yAxis: {
+          type: 'value',
+          splitNumber: 3,
+          axisLine: { show: false },
+          axisTick: { show: false },
+          splitLine: {
+            show: true,
+            lineStyle: { type: 'dashed', color: 'var(--border-color)' },
+          },
+          ...axis,
+          axisLabel: { ...label, ...axis.axisLabel },
+        },
         series,
-        xAxis,
-        {
-          legend: {
-            show: false,
-          },
-          yAxis: [
-            {
-              type: 'value',
-              name: '',
-              position: 'right',
-              show: false,
-              splitLine: {
-                show: true,
-              },
-            },
-          ],
-        }
-      )
+      }
     },
-    focusFormatter(series, totalVolume, axis = false) {
-      let colors = ['#63FDD9', '#00CCFF', '#F3BA2F', '#FF4954']
-      if (this.theme === 'light') {
-        colors = ['#3ca38b', '#00CCFF', '#F3BA2F', '#FF4954']
+    bars(name, color) {
+      return {
+        name,
+        type: 'bar',
+        barCategoryGap: '24%',
+        itemStyle: { color, borderRadius: 0 },
+        // echarts can't lighten a CSS variable, and would draw no fill at all
+        emphasis: { focus: 'series', itemStyle: { color } },
+        blur: { itemStyle: { opacity: 0.2 } },
       }
-
-      if (axis) {
-        const formatter = (param) => {
-          return `
-            <div class="tooltip-header">
-              ${param[0].name}
-            </div>
-            <div class="tooltip-body">
-              ${param
-                .map((p) => {
-                  if (p.value > 0) {
-                    return `
-                  <div class="tooltip-body">
-                    <span>
-                      <span class="series-name-color">
-                        <div class="data-color" style="background-color: ${p.color}"></div>
-                        ${p.seriesName}
-                      </span>
-                      <b>$${this.$options.filters.number(p.value, '0,0.00 a')}</b>
-                    </span>
-                  </div>
-                  `
-                  } else {
-                    return ''
-                  }
-                })
-                .join('\n')}
-              <span class="tooltip-total">
-                <span>Total</span>
-                <b>$${this.$options.filters.number(totalVolume[param[0].dataIndex], '0,0.00 a')}</b>
-              </span>
-            </div>
-          `
-        }
-
-        return formatter
-      }
-
-      const formatter = (param) => {
-        return `
-            <div class="tooltip-header">
-              ${param.name}
-            </div>
-            <div class="tooltip-body">
-              ${series
-                .map((p, i) => {
-                  if (p.data[param.dataIndex] > 0) {
-                    return `
-                    <span>
-                      <span class="series-name-color">
-                        <div class="data-color" style="background-color: ${colors[i]}"></div>
-                        ${p.name}
-                      </span>
-                      <b style="color: ${param.seriesIndex === i ? param.color : 'rgb(102, 102, 102)'}">$${this.$options.filters.number(p.data[param.dataIndex], '0,0.00 a')}</b>
-                    </span>
-                  `
-                  } else {
-                    return ''
-                  }
-                })
-                .join('\n')}
-              <span class="tooltip-total">
-                <span>Total</span>
-                <b>$${this.$options.filters.number(totalVolume[param.dataIndex], '0,0.00 a')}</b>
-              </span>
-            </div>
-          `
-      }
-
-      return formatter
     },
-    feesRewards(d) {
-      const xAxis = []
-      const liquidityFees = []
-      const rewards = []
-      const halfLine = []
-      const totalVolume = []
-      d.forEach((interval, index) => {
-        const intervalDate = moment(
-          Math.floor((+interval.endTime + +interval.startTime) / 2) * 1e3
-        )
-
-        if (intervalDate.isSame(moment(), 'day')) {
-          return
-        }
-
-        xAxis.push(intervalDate.format('dddd, MMM D'))
-        liquidityFees.push(
-          (interval.liquidityFees * interval.runePriceUSD) / 1e8
-        )
-        const reward = (interval.blockRewards * interval.runePriceUSD) / 1e8
-        rewards.push(reward > 0 ? reward : 0)
-        halfLine.push(0.5)
-        totalVolume.push((interval.earnings * interval.runePriceUSD) / 1e8)
-      })
-
-      const series = [
-        {
-          name: 'Liquidity Fees',
-          type: 'bar',
-          stack: 'Total',
-          showSymbol: false,
-          symbol: 'circle',
-          data: liquidityFees,
-        },
-        {
-          name: 'Block Rewards',
-          type: 'bar',
-          stack: 'Total',
-          showSymbol: false,
-          symbol: 'circle',
-          data: rewards,
-        },
-      ]
-
-      const formatter = this.focusFormatter(series, totalVolume, true)
-
-      this.feesRewardsChart = this.basicChartFormat(
-        undefined,
-        series,
-        xAxis,
-        {
-          yAxis: [
-            {
-              type: 'value',
-              name: '',
-              position: 'right',
-              show: false,
-              splitLine: {
-                show: true,
-              },
-            },
-          ],
-        },
-        formatter
-      )
-
-      const normSeries = series.map((s, i) => {
-        return {
-          name: s.name,
-          type: 'bar',
-          stack: 'total',
-          yAxisIndex: 0,
-          data: s.data.map((d, j) => d / totalVolume[j]),
-        }
-      })
-
-      normSeries.push({
-        name: 'Half Line',
+    line(name, color, key) {
+      return {
+        name,
         type: 'line',
-        stack: 'Total',
+        smooth: false,
         showSymbol: false,
-        symbol: 'circle',
-        emphasis: {
-          focus: 'series',
-        },
-        yAxisIndex: 1,
-        data: halfLine,
-      })
-
-      this.feesRewardsChartNorm = this.basicChartFormat(
-        (value) => `${this.percentageFormat(value, 2)}`,
-        normSeries,
-        xAxis,
-        {
-          yAxis: [
-            {
-              type: 'value',
-              name: '',
-              position: 'right',
-              show: false,
-              splitLine: {
-                show: true,
-              },
-              max: 1,
-            },
-            {
-              type: 'value',
-              name: '',
-              position: 'left',
-              show: false,
-              splitLine: {
-                show: true,
-              },
-              max: 1,
-            },
-          ],
-        }
-      )
-    },
-    swapsStats(d) {
-      const xAxis = []
-      const pn = []
-      const pt = []
-      const ps = []
-      const psec = []
-
-      d?.intervals.forEach((interval, index) => {
-        if (index === d?.intervals?.length - 1) {
-          return
-        }
-        xAxis.push(
-          moment(
-            Math.floor((~~interval.endTime + ~~interval.startTime) / 2) * 1e3
-          ).format('dddd, MMM D')
-        )
-        ps.push(
-          (+interval.synthRedeemVolumeUSD + +interval.synthMintVolumeUSD) /
-            10 ** 2
-        )
-        pt.push(
-          (+interval.fromTradeVolumeUSD + +interval.toTradeVolumeUSD) / 10 ** 2
-        )
-        pn.push(
-          (+interval.toRuneVolumeUSD + +interval.toAssetVolumeUSD) / 10 ** 2
-        )
-        psec.push(
-          (+interval.fromSecuredVolumeUSD + +interval.toSecuredVolumeUSD) /
-            10 ** 2
-        )
-      })
-
-      const totalVolume = xAxis.map((_, i) => pn[i] + pt[i] + ps[i] + psec[i])
-
-      const normSeries = [
-        { name: 'Native Swap Volume', data: pn },
-        { name: 'Trade Swap Volume', data: pt },
-        { name: 'Synth Swap Volume', data: ps },
-        { name: 'Secured Swap Volume', data: psec },
-      ].map((s) => {
-        return {
-          name: s.name,
-          type: 'bar',
-          stack: 'total',
-          data: s.data.map((d, j) => d / totalVolume[j]),
-        }
-      })
-
-      this.swapChartVolumeNorm = this.basicChartFormat(
-        (value) => `${this.percentageFormat(value, 2)}`,
-        normSeries,
-        xAxis,
-        {
-          yAxis: [
-            {
-              type: 'value',
-              name: '',
-              position: 'right',
-              show: false,
-              splitLine: {
-                show: true,
-              },
-              max: 1,
-            },
-          ],
-        }
-      )
-
-      return this.basicChartFormat(
-        (value) => `$ ${this.$options.filters.number(+value, '0,0.00a')}`,
-        [
-          {
-            type: 'bar',
-            name: 'Native Swap Volume',
-            stack: 'total',
-            showSymbol: false,
-            data: pn,
-          },
-          {
-            type: 'bar',
-            name: 'Trade Swaps',
-            stack: 'total',
-            showSymbol: false,
-            data: pt,
-          },
-          {
-            type: 'bar',
-            name: 'Synth Swaps',
-            stack: 'total',
-            showSymbol: false,
-            data: ps,
-          },
-          {
-            type: 'bar',
-            name: 'Secured Swaps',
-            stack: 'total',
-            showSymbol: false,
-            data: psec,
-          },
-        ],
-        xAxis,
-        undefined,
-        (param) => {
-          return `
-        <div class="tooltip-header">
-          ${param[0].name}
-        </div>
-        <div class="tooltip-body">
-          ${param
-            .sort((a, b) => {
-              return b.value - a.value
-            })
-            .map(
-              (p) => `
-              <span>
-                <div class="tooltip-item">
-                  <div class="data-color" style="background-color: ${p.color}">
-                  </div>
-                  <span style="text-align: left;">
-                    ${p.seriesName}
-                  </span>
-                </div>
-                <b>$${p.value ? this.$options.filters.number(p.value, '0,0.00a') : '-'}</b>
-              </span>`
-            )
-            .join('')}
-        </div>
-        <span style="border-top: 1px solid var(--border-color); margin: 2px 0;"></span>
-        <hr>
-        <span class="tooltip-item space">
-          <span>Total Volume</span>
-          <b>$${this.$options.filters.number(
-            param.reduce((a, c) => a + (c.value ? c.value : 0), 0),
-            '0,0.00a'
-          )}</b>
-        </span>
-        <span class="tooltip-item space">
-          <span style="text-align: left;">
-            Swap Count
-          </span>
-          <b>${this.$options.filters.number(d?.intervals[param[0]?.dataIndex]?.totalCount, '0,0.00a')}</b>
-        </span>
-      `
-        }
-      )
-    },
-    supplyBurn(data) {
-      try {
-        const xAxis = []
-        const su = []
-        const bu = []
-        let burnCumulative = 0
-
-        if (data.length === 0) {
-          console.warn('No earnings data available to format.')
-          return
-        }
-
-        data.intervals.forEach((interval, index) => {
-          const intervalDate = moment(
-            Math.floor((+interval.endTime + +interval.startTime) / 2) * 1e3
-          )
-
-          if (intervalDate.isSame(moment(), 'day')) {
-            return
-          }
-
-          xAxis.push(intervalDate.format('dddd, MMM D'))
-          const burns = interval?.pools?.find(
-            (p) => p.pool === 'income_burn'
-          )?.earnings
-
-          const burn = +burns / 1e8
-          burnCumulative += burn
-          bu.push(burn)
-          su.push(5 * 1e8 - burnCumulative)
-        })
-
-        this.supplyHistory = this.basicChartFormat(
-          (value) => `$ ${this.normalFormat(value, '0,0.00')}`,
-          [
-            {
-              type: 'bar',
-              name: 'Burned Rune',
-              showSymbol: false,
-              data: bu,
-              yAxisIndex: 1,
-              itemStyle: {
-                borderRadius: [8, 8, 0, 0],
-                color: '#ff9962',
-              },
-            },
-          ],
-          xAxis,
-          {
-            yAxis: [
-              {
-                type: 'value',
-                name: 'Max Supply',
-                position: 'left',
-                show: false,
-                splitLine: {
-                  show: true,
-                },
-                min: su[su.length - 1] - 50,
-                max: 'dataMax',
-              },
-              {
-                type: 'value',
-                name: 'Burned Rune',
-                position: 'right',
-                show: false,
-                splitLine: {
-                  show: true,
-                },
-                min: 'dataMin',
-                max: 'dataMax',
-              },
-            ],
-          },
-          (param) => {
-            return `
-        <div class="tooltip-header">
-          <div class="data-color" style="background-color: ${param[0].color}"></div>
-          ${param[0].name}
-        </div>
-        <div class="tooltip-body">
-          ${param
-            .map(
-              (p) => `<span>
-              <span>${p.seriesName}</span>
-              <b>${p.value ? this.$options.filters.number(p.value, '0,0.00') : '-'}</b>
-            </span>`
-            )
-            .join('')}
-        </div>
-      `
-          }
-        )
-      } catch (error) {
-        console.error('Error fetching supply history:', error)
+        symbolSize: 8,
+        lineStyle: { width: 2, color },
+        itemStyle: { color },
+        emphasis: { itemStyle: { color }, lineStyle: { color } },
+        data: this.days.map((d) => d[key]),
       }
+    },
+    averageLine(value) {
+      return {
+        silent: true,
+        symbol: 'none',
+        animation: false,
+        label: { show: false },
+        lineStyle: { type: 'dashed', width: 1, color: 'var(--sec-font-color)' },
+        data: [{ yAxis: value }],
+      }
+    },
+    highlight(ref, seriesName) {
+      const chart = this.$refs[ref]
+      if (!chart) return
+      chart.dispatchAction({ type: 'downplay' })
+      if (seriesName) chart.dispatchAction({ type: 'highlight', seriesName })
+    },
+    date(index, format = 'MMM D') {
+      const day = this.days[index]
+      return day ? moment.utc(day.time).format(format) : '—'
+    },
+    known(value) {
+      return value !== null && Number.isFinite(value)
+    },
+    amount(value) {
+      return this.known(value) ? compactNumber(value) : '—'
+    },
+    usd(value) {
+      return this.known(value) ? `$${compactNumber(value)}` : '—'
+    },
+    count(value) {
+      return this.known(value) ? value.toLocaleString('en-US') : '—'
+    },
+    bps(share) {
+      return this.known(share) ? `${(share * 1e4).toFixed(1)} bps` : '—'
+    },
+    pct(share, decimals = 1) {
+      return this.known(share) ? `${(share * 100).toFixed(decimals)}%` : '—'
+    },
+    signed(change) {
+      if (!this.known(change)) return '—'
+      return `${change < 0 ? '−' : '+'}${this.pct(Math.abs(change))}`
     },
   },
 }
 </script>
 
-<style lang="scss">
-.echarts {
-  width: 100%;
-  height: 400px;
-}
+<style lang="scss" scoped>
+@import '~assets/styles/overview-cards';
 
-.legend-item {
-  display: flex;
-  align-items: center;
-  font-size: $font-size-s;
-  padding: $space-0 0.1rem;
-
-  .legend-fill {
-    width: 5px;
-    height: 5px;
-    border-radius: $radius-full;
-    margin-right: $space-5;
-  }
-
-  .value {
-    font-weight: bold;
-    margin-left: $space-5;
-  }
-}
-
-.container-page {
+.in-page {
   display: flex;
   flex-direction: column;
-  gap: $space-10;
 }
+.in-chart {
+  // other pages set a min-height on every chart
+  min-height: 0;
+  width: 100%;
+  height: 240px;
 
-.crypto-stats {
-  display: flex;
-  margin-top: $space-20;
-  flex-wrap: wrap;
-  gap: $space-20;
-  justify-content: center;
+  &.tall {
+    height: 320px;
 
-  .crypto-stat {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--border-color);
-    border-radius: $radius-lg;
-    padding: $space-16;
-    align-items: center;
-    justify-content: center;
-    background-color: var(--card-bg);
-
-    .value {
-      display: flex;
-      font-weight: bold;
-      justify-content: center;
-      align-items: center;
-      gap: 5px;
-      font-size: $font-size-md;
-      color: var(--sec-font-color);
-      margin: $space-5 $space-0;
-      min-width: 20%;
-      min-height: 1.2rem;
+    @media (max-width: 640px) {
+      height: 260px;
     }
   }
+  // not on the chart itself, whose own flex layout sizes the canvas
+  &.sk {
+    display: block;
+  }
+}
+.in-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $space-16;
+
+  &.wide-first {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+  > .ov-card {
+    justify-content: space-between;
+  }
+  @media (max-width: 900px) {
+    &,
+    &.wide-first {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}
+.in-price {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  align-items: center;
+  gap: $space-20;
+
+  @media (max-width: 900px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  dl {
+    margin: 0;
+
+    > div {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: $space-12;
+      padding: $space-10 0;
+
+      & + div {
+        border-top: 1px solid var(--divider-color);
+      }
+    }
+  }
+  dt {
+    font-weight: 400;
+  }
+  dd {
+    margin: 0;
+    color: var(--sec-font-color);
+    font-size: $font-size-s;
+  }
+}
+.in-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-8 $space-20;
+}
+.in-retry {
+  margin-left: $space-8;
+  border: 0;
+  background: none;
+  color: var(--primary-color);
+  font: inherit;
+  cursor: pointer;
 }
 </style>
