@@ -51,8 +51,8 @@
           <div>
             <h2>APR by pool</h2>
             <span class="label">
-              Wider pools are deeper, taller ones earn more for their size. The
-              area is the swap fees.
+              APR is fees / depth, scaled to a year. Wider pools are deeper, and
+              the area is the swap fees.
             </span>
           </div>
           <span v-if="ready" class="label pe-average">
@@ -75,7 +75,10 @@
                 v-for="b in chart.bars"
                 :key="b.name"
                 :class="['pe-bar', { others: !b.asset, on: b === active }]"
-                :style="{ width: `${b.width * 100}%` }"
+                :style="{
+                  width: `${b.width * 100}%`,
+                  '--bar': b.asset ? assetColorPalette(b.asset) : null,
+                }"
                 @mouseenter="point(b)"
                 @mouseleave="point(null)"
                 @focusin="point(b)"
@@ -288,16 +291,16 @@
               </small>
             </span>
           </template>
-          <template #feeRate="{ row }">
+          <template #feesDepth="{ row }">
             <span class="pe-money">
-              <span :class="{ faint: !row.feeRate }">{{
-                pct(row.feeRate, 3)
+              <span :class="{ faint: !row.feesDepth }">{{
+                pct(row.feesDepth, 3)
               }}</span>
               <small
-                v-if="row.feeRateChange"
-                :class="['pe-change', tone(row.feeRateChange)]"
+                v-if="row.feesDepthChange"
+                :class="['pe-change', tone(row.feesDepthChange)]"
               >
-                {{ signed(row.feeRateChange) }}
+                {{ signed(row.feesDepthChange) }}
               </small>
             </span>
           </template>
@@ -366,11 +369,10 @@ export default {
         { key: 'volume', label: 'Volume', num: true },
         { key: 'fees', label: 'Swap fees', num: true },
         {
-          key: 'feeRate',
-          label: 'Fees / volume',
+          key: 'feesDepth',
+          label: 'Fees / depth',
           num: true,
-          tip: 'Swap fees ÷ swap volume: what swappers paid for each dollar swapped. The change is relative to the ratio of the period before.',
-          noneTip: 'No swaps in this period',
+          tip: 'Swap fees of this period ÷ the value of both sides of the pool. The change is relative to the ratio of the period before.',
         },
         {
           key: 'distributed',
@@ -724,19 +726,19 @@ export default {
     width: 100%;
     min-height: 1px;
     border-radius: $radius-xs $radius-xs 0 0;
-    background: color-mix(in srgb, var(--primary-color) 70%, transparent);
-    transition: background 0.15s;
+    background: var(--bar, var(--primary-color));
+    // keeps colours close to the card's, like XRP's, visible
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--sec-font-color) 25%, transparent);
+    opacity: 0.75;
+    transition: opacity 0.15s;
   }
-  &.others i {
-    background: var(--text-faint-color);
+  &.others {
+    --bar: var(--text-faint-color);
   }
   &:hover i,
   &.on i {
-    background: var(--primary-color);
-  }
-  &.others:hover i,
-  &.others.on i {
-    background: var(--font-color);
+    opacity: 1;
   }
 }
 .pe-tip {
