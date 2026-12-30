@@ -176,7 +176,7 @@
               </span>
             </div>
             <nuxt-link class="ov-link" to="/pools/earnings">
-              What LPs earn
+              Changes by pool
             </nuxt-link>
           </div>
           <i v-if="loading" class="in-chart sk" />

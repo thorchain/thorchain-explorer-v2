@@ -6,7 +6,7 @@
           <nuxt-link to="/pools">Pools</nuxt-link> / Pool earnings
         </nav>
         <h1>Pool earnings</h1>
-        <p>What liquidity providers (LPs) earn in each pool.</p>
+        <p>What changed in the pools over the period.</p>
       </div>
       <div class="pe-period">
         <span class="label">{{ range }}</span>
@@ -49,21 +49,16 @@
       <section class="ov-card">
         <div class="ov-head">
           <div>
-            <h2>Return by pool</h2>
+            <h2>APR by pool</h2>
             <span class="label">
-              Wider pools are deeper, taller ones return more. The area is what
-              LPs earned.
+              Wider pools are deeper, taller ones earn more for their size. The
+              area is the swap fees.
             </span>
           </div>
           <span v-if="ready" class="label pe-average">
-            <i />All pools <b class="mono">{{ pct(totals.yearly) }}</b> a year
+            <i />All pools <b class="mono">{{ pct(totals.apr) }}</b>
           </span>
         </div>
-        <p v-if="ready && claimed.length" class="pe-note">
-          LPs of <b>{{ claimed.map((r) => r.name).join(' and ') }}</b> can’t
-          redeem anything now: synths are owed the whole pool. The returns shown
-          are what the pool earned.
-        </p>
         <div v-if="!ready" class="pe-chart sk" />
         <div v-else class="pe-chart">
           <div class="pe-plot">
@@ -76,25 +71,65 @@
               <span class="mono">{{ +(line * 100).toFixed(2) }}%</span>
             </div>
             <div class="pe-bars">
-              <component
-                :is="b.asset ? 'nuxt-link' : 'div'"
+              <div
                 v-for="b in chart.bars"
                 :key="b.name"
-                v-tooltip="barTooltip(b)"
-                :to="b.asset ? `/pool/${b.asset}` : null"
-                :aria-label="barTooltip(b)"
                 :class="['pe-bar', { others: !b.asset, on: b === active }]"
                 :style="{ width: `${b.width * 100}%` }"
-                @mouseenter.native="hovered = b.asset"
-                @mouseleave.native="hovered = null"
+                @mouseenter="point(b)"
+                @mouseleave="point(null)"
+                @focusin="point(b)"
+                @focusout="point(null)"
               >
-                <i :style="{ height: `${b.height * 100}%` }" />
-              </component>
+                <component
+                  :is="b.asset ? 'nuxt-link' : 'div'"
+                  :to="b.asset ? `/pool/${b.asset}` : null"
+                  :role="b.asset ? null : 'img'"
+                  :aria-label="barLabel(b)"
+                >
+                  <i :style="{ height: `${b.height * 100}%` }" />
+                </component>
+              </div>
+            </div>
+            <div
+              v-if="tip"
+              class="pe-tip"
+              :style="tip.style"
+              aria-hidden="true"
+            >
+              <div class="tooltip-header">
+                <asset-icon
+                  v-if="tip.bar.asset"
+                  :asset="tip.bar.asset"
+                  height="1.1rem"
+                />
+                <b>{{ tip.bar.name }}</b>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <td />
+                    <td />
+                    <td>Change</td>
+                    <td>Of all pools</td>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="line in tip.lines" :key="line.label">
+                    <th scope="row">{{ line.label }}</th>
+                    <td class="mono">{{ line.value }}</td>
+                    <td :class="['mono pe-change', tone(line.change)]">
+                      {{ line.changeText }}
+                    </td>
+                    <td class="mono">{{ line.share }}</td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
             <div
               v-if="top"
               class="pe-mean"
-              :style="{ bottom: `${(totals.yearly / top) * 100}%` }"
+              :style="{ bottom: `${(totals.apr / top) * 100}%` }"
             />
           </div>
           <div class="pe-names" aria-hidden="true">
@@ -119,9 +154,9 @@
         <asset-table
           :columns="columns"
           :rows="rows"
-          initial-sort="earnings"
+          initial-sort="fees"
           noun="pools"
-          min-width="900px"
+          min-width="1120px"
           :limit="15"
           :marked="hovered"
           :loading="loading"
@@ -139,21 +174,11 @@
               </nuxt-link>
             </span>
           </template>
-          <template #yearly="{ row }">
-            <span
-              v-tooltip="isClaimed(row) ? claimedTip : null"
-              :class="{ faint: !row.yearly, 'pe-claimed': isClaimed(row) }"
-              >{{ pct(row.yearly) }}</span
-            >
-          </template>
-          <template
-            v-for="key in ['earnings', 'fees', 'volume']"
-            #[key]="{ row }"
-          >
+          <template v-for="key in ['volume', 'fees']" #[key]="{ row }">
             <span :key="key" class="pe-money">
               <span
                 v-tooltip="exact(row[key])"
-                :class="{ faint: !row[key], strong: key === 'earnings' }"
+                :class="{ faint: !row[key], strong: key === 'fees' }"
               >
                 {{ usd(row[key]) }}
               </span>
@@ -165,19 +190,126 @@
               </small>
             </span>
           </template>
-          <template #kept="{ row }">
-            <span :class="{ faint: !row.kept }">{{ pct(row.kept, 1) }}</span>
+          <template #distributed="{ row }">
+            <VMenu :triggers="['hover', 'focus', 'touch']" placement="top">
+              <button
+                type="button"
+                class="pe-split"
+                :aria-label="`${row.name}: how the fees were distributed`"
+              >
+                <span v-for="part in split(row)" :key="part.key">
+                  <small
+                    v-if="part.change"
+                    :class="['pe-change', tone(part.change)]"
+                  >
+                    {{ signed(part.change) }}
+                  </small>
+                  <span :class="{ faint: !part.rune }">{{
+                    usd(part.rune)
+                  }}</span>
+                  <small class="unit">{{ part.short }}</small>
+                </span>
+              </button>
+              <template #popper>
+                <div class="pe-pop">
+                  <div class="tooltip-header">
+                    <asset-icon :asset="row.asset" height="1.1rem" />
+                    <b>{{ row.name }}</b> fees distributed
+                  </div>
+                  <div class="pe-pop-bar" aria-hidden="true">
+                    <i
+                      v-for="part in split(row)"
+                      :key="part.key"
+                      :style="{
+                        flexGrow: part.share || 0,
+                        background: part.color,
+                      }"
+                    />
+                  </div>
+                  <table>
+                    <tbody>
+                      <tr v-for="part in split(row)" :key="part.key">
+                        <th scope="row">
+                          <i
+                            class="data-color"
+                            :style="{ background: part.color }"
+                          />
+                          {{ part.name }}
+                        </th>
+                        <td class="mono">{{ usd(part.rune) }}</td>
+                        <td class="mono">{{ pct(part.share, 1) }}</td>
+                        <td :class="['mono pe-change', tone(part.change)]">
+                          {{ part.change ? signed(part.change) : '—' }}
+                        </td>
+                      </tr>
+                      <tr class="total">
+                        <th scope="row">Total</th>
+                        <td class="mono">{{ usd(row.distributed) }}</td>
+                        <td />
+                        <td
+                          :class="[
+                            'mono pe-change',
+                            tone(row.distributedChange),
+                          ]"
+                        >
+                          {{
+                            row.distributedChange
+                              ? signed(row.distributedChange)
+                              : '—'
+                          }}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  <p>
+                    Others are nodes, TCY stakers, the burn, the POL reserve and
+                    the dev and marketing funds. Changes are against the
+                    {{ period.before }} before.
+                  </p>
+                </div>
+              </template>
+            </VMenu>
+          </template>
+          <template #yearlyFees="{ row }">
+            <span
+              v-tooltip="exact(row.yearlyFees)"
+              :class="{ faint: !row.yearlyFees }"
+              >{{ usd(row.yearlyFees) }}</span
+            >
+          </template>
+          <template #apr="{ row }">
+            <span class="pe-money">
+              <span :class="{ faint: !row.apr }">{{ pct(row.apr) }}</span>
+              <small
+                v-if="row.aprChange"
+                :class="['pe-change', tone(row.aprChange)]"
+              >
+                {{ points(row.aprChange) }}
+              </small>
+            </span>
           </template>
           <template #feeRate="{ row }">
             {{ (row.feeRate * 1e4).toFixed(1) }} bp
           </template>
           <template #depth="{ row }">
-            <span v-tooltip="exact(row.depth)">{{ usd(row.depth) }}</span>
+            <span class="pe-depth">
+              <span v-for="side in depthSides(row)" :key="side.key">
+                <small
+                  v-if="side.change"
+                  :class="['pe-change', tone(side.change)]"
+                >
+                  {{ signed(side.change) }}
+                </small>
+                <span v-tooltip="side.exact">{{ side.amount }}</span>
+                <small class="unit">{{ side.unit }}</small>
+              </span>
+            </span>
           </template>
           <template #note>
             <span>
               USD at the current RUNE price. Changes are in RUNE, against the
-              {{ period.before }} before.
+              {{ period.before }} before; depth changes are since the start of
+              the period.
             </span>
           </template>
         </asset-table>
@@ -191,8 +323,7 @@ import { mapGetters } from 'vuex'
 import moment from 'moment'
 import AssetTable from './components/assetTable.vue'
 import { compactNumber } from '~/utils'
-import { claimedBySynths } from '~/utils/poolOverview'
-import { earningRows, earningTotals, returnBars } from '~/utils/poolEarnings'
+import { earningRows, earningTotals, aprBars } from '~/utils/poolEarnings'
 
 const PERIODS = [
   { key: 'day', text: '24h', before: 'day', api: '' },
@@ -216,34 +347,14 @@ export default {
       // { pools, previous } by period, so going back to one is instant
       histories: {},
       failed: false,
-      thorPools: undefined,
-      claimedTip:
-        'Earned by the pool. Its LPs can’t redeem anything while synths are owed the whole pool.',
       // the pool pointed at, in the chart or the table
       hovered: null,
+      // the bar pointed at, which gets the popover
+      pointed: null,
       columns: [
         { key: 'name', label: 'Pool' },
-        {
-          key: 'earnings',
-          label: 'LP earnings',
-          num: true,
-          tip: 'What stayed in the pool for its liquidity providers.',
-        },
-        {
-          key: 'yearly',
-          label: 'Yearly return',
-          num: true,
-          tip: 'LP earnings of this period over a year, divided by the value of both sides of the pool. Price moves are not included.',
-        },
-        { key: 'fees', label: 'Swap fees', num: true },
-        {
-          key: 'kept',
-          label: 'Kept by LPs',
-          num: true,
-          tip: 'LP earnings ÷ swap fees. The rest goes to nodes, TCY, the burn and the protocol’s funds.',
-          noneTip: 'No swap fees in this period',
-        },
         { key: 'volume', label: 'Volume', num: true },
+        { key: 'fees', label: 'Swap fees', num: true },
         {
           key: 'feeRate',
           label: 'Fee rate',
@@ -252,10 +363,28 @@ export default {
           noneTip: 'No swaps in this period',
         },
         {
+          key: 'distributed',
+          label: 'Distributed',
+          num: true,
+          tip: 'Where the fees went: to the pool’s liquidity providers (LPs), and to nodes and the protocol.',
+        },
+        {
+          key: 'yearlyFees',
+          label: 'Est. yearly earnings',
+          num: true,
+          tip: 'Swap fees of this period over a year.',
+        },
+        {
+          key: 'apr',
+          label: 'APR',
+          num: true,
+          tip: 'Estimated yearly earnings ÷ the value of both sides of the pool. It is what the pool earns, not what its LPs receive. Changes are in percentage points.',
+        },
+        {
           key: 'depth',
           label: 'Depth',
           num: true,
-          tip: 'Value of both sides of the pool at the end of the period.',
+          tip: 'Asset and RUNE in the pool at the end of the period, and how much each changed since its start.',
         },
       ],
     }
@@ -285,11 +414,8 @@ export default {
     totals() {
       return earningTotals(this.rows, this.history?.previous, this.period.key)
     },
-    claimed() {
-      return this.rows.filter(this.isClaimed)
-    },
     chart() {
-      return returnBars(this.rows, this.period.key)
+      return aprBars(this.rows, this.period.key)
     },
     top() {
       return this.chart.lines.at(-1)
@@ -303,6 +429,38 @@ export default {
         bars.find((b) => !b.asset) ??
         null
       )
+    },
+    tip() {
+      const bar = this.pointed
+      if (!bar || !this.ready) return null
+      const line = (label, value, change, format, share) => ({
+        label,
+        value,
+        change,
+        changeText: change ? format(change) : '—',
+        share: share === undefined ? '' : this.pct(share, 1),
+      })
+      return {
+        bar,
+        style: this.tipPlace(bar),
+        lines: [
+          line('APR', this.pct(bar.apr), bar.aprChange, this.points),
+          line(
+            'Fees',
+            this.usd(bar.fees),
+            bar.feesChange,
+            this.signed,
+            this.totals.fees > 0 ? bar.fees / this.totals.fees : null
+          ),
+          line(
+            'Depth',
+            this.usd(bar.depth),
+            bar.runeDepthChange,
+            this.signed,
+            bar.width
+          ),
+        ],
+      }
     },
     // Whole UTC days
     range() {
@@ -318,35 +476,33 @@ export default {
     stats() {
       const t = this.totals
       if (!t) {
-        return ['LP earnings', 'Yearly return', 'Swap fees', 'Volume'].map(
-          (label) => ({ label })
-        )
+        return ['Volume', 'Swap fees', 'APR', 'Pool depth'].map((label) => ({
+          label,
+        }))
       }
-      const before = `vs the ${this.period.before} before`
       return [
-        {
-          label: 'LP earnings',
-          value: this.usd(t.earnings),
-          change: t.earningsChange,
-          note: t.earningsChange ? before : '',
-          tone: 'good',
-        },
-        {
-          label: 'Yearly return',
-          value: this.pct(t.yearly),
-          note: `on ${this.usd(t.depth)} in the pools${this.period.key === 'year' ? '' : ', at this pace'}`,
-        },
-        {
-          label: 'Swap fees',
-          value: this.usd(t.fees),
-          change: t.feesChange,
-          note: `· LPs kept ${this.pct(t.kept, 1)}`,
-        },
         {
           label: 'Volume',
           value: this.usd(t.volume),
           change: t.volumeChange,
           note: `· ${this.$options.filters.number(t.swaps, '0,0')} swaps`,
+        },
+        {
+          label: 'Swap fees',
+          value: this.usd(t.fees),
+          change: t.feesChange,
+          note: `· ${this.pct(t.lpShare, 1)} to LPs`,
+        },
+        {
+          label: 'APR',
+          value: this.pct(t.apr),
+          note: `est. ${this.usd(t.yearlyFees)} of fees a year`,
+        },
+        {
+          label: 'Pool depth',
+          value: this.usd(t.depth),
+          change: t.depthChange,
+          note: '· since the start of the period',
         },
       ].map((s) => ({
         ...s,
@@ -355,11 +511,13 @@ export default {
     },
   },
   watch: {
+    chart() {
+      this.pointed = null
+    },
     'period.key': 'load',
   },
   mounted() {
     this.load()
-    this.loadThorPools()
   },
   methods: {
     async load() {
@@ -385,17 +543,6 @@ export default {
         if (key === this.period.key) this.failed = true
       }
     },
-    // only for the note, so the page works without it
-    async loadThorPools() {
-      try {
-        this.thorPools = Object.freeze((await this.$api.getThorPools()).data)
-      } catch (error) {
-        console.warn('Failed to load the THORNode pools:', error)
-      }
-    },
-    isClaimed({ asset }) {
-      return claimedBySynths(this.thorPools?.find((p) => p.asset === asset))
-    },
     setPeriod(period) {
       if (period === this.period.key) return
       this.$router.replace({ query: { ...this.$route.query, period } })
@@ -406,8 +553,39 @@ export default {
     exact(rune) {
       return `${this.$options.filters.number(rune, '0,0.00')} RUNE`
     },
+    depthSides(row) {
+      return [
+        ['assetDepth', row.ticker],
+        ['runeDepth', 'RUNE'],
+      ].map(([key, unit]) => ({
+        key,
+        unit,
+        amount: compactNumber(row[key]),
+        exact: `${this.$options.filters.number(row[key], '0,0.00[000000]')} ${unit}`,
+        change: row[`${key}Change`],
+      }))
+    },
     pct(share, decimals = 2) {
       return share === null ? '—' : `${(share * 100).toFixed(decimals)}%`
+    },
+    points(change) {
+      const value = (Math.abs(change) * 100).toFixed(2)
+      return `${change < 0 ? '−' : '+'}${value} pp`
+    },
+    split(row) {
+      const part = (key, name, short, color) => ({
+        key,
+        name,
+        short,
+        color,
+        rune: row[key],
+        share: row.distributed > 0 ? row[key] / row.distributed : null,
+        change: row[`${key}Change`],
+      })
+      return [
+        part('lps', 'Liquidity providers', 'LPs', '#2cbe8c'),
+        part('others', 'Others', 'Others', '#60a5fa'),
+      ]
     },
     signed(share) {
       // past ten times, a percentage is hard to read
@@ -416,10 +594,34 @@ export default {
       return `${share < 0 ? '−' : '+'}${pct}%`
     },
     tone(change) {
+      if (!change) return null
       return change < 0 ? 'bad' : 'good'
     },
-    barTooltip(b) {
-      return `${b.name}: ${this.pct(b.yearly)} a year on ${this.usd(b.depth)}. LPs earned ${this.usd(b.earnings)}.`
+    point(bar) {
+      this.pointed = bar
+      this.hovered = bar && bar.asset
+    },
+    // Just above a low bar, beside a tall one, and always inside the plot
+    tipPlace(bar) {
+      const { bars } = this.chart
+      const start = bars
+        .slice(0, bars.indexOf(bar))
+        .reduce((total, b) => total + b.width, 0)
+      const end = start + bar.width
+      const share = (v) => `${v * 100}%`
+      if (bar.height < 0.45) {
+        return {
+          left: `clamp(0px, ${share((start + end) / 2)} - var(--tip) / 2, 100% - var(--tip))`,
+          bottom: `calc(${share(bar.height)} + 10px)`,
+        }
+      }
+      const top = `min(${share(1 - bar.height)}, 100% - 130px)`
+      return (start + end) / 2 > 0.5
+        ? { top, right: `min(${share(1 - start)} + 10px, 100% - var(--tip))` }
+        : { top, left: `min(${share(end)} + 10px, 100% - var(--tip))` }
+    },
+    barLabel(b) {
+      return `${b.name}: ${this.pct(b.apr)} APR on ${this.usd(b.depth)}, ${this.usd(b.fees)} in swap fees.`
     },
   },
 }
@@ -444,17 +646,6 @@ export default {
   color: var(--tone);
 }
 
-.pe-note {
-  padding: $space-10 $space-12;
-  border: 1px solid color-mix(in srgb, var(--warning-color) 30%, transparent);
-  border-radius: $radius-md;
-  background: color-mix(in srgb, var(--warning-color) 7%, transparent);
-  font-size: $font-size-s;
-  line-height: 1.5;
-}
-.pe-claimed {
-  color: var(--warning-color);
-}
 .pe-average {
   display: inline-flex;
   align-items: center;
@@ -502,13 +693,20 @@ export default {
   display: flex;
 }
 .pe-bar {
-  display: flex;
-  align-items: flex-end;
   min-width: 0;
   height: 100%;
   // a gap that leaves the widths in proportion
   padding-right: 2px;
 
+  > * {
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+
+    &:focus-visible {
+      outline: 2px solid var(--primary-color);
+    }
+  }
   i {
     display: block;
     width: 100%;
@@ -524,8 +722,46 @@ export default {
   &.on i {
     background: var(--primary-color);
   }
-  &:focus-visible {
-    outline: 2px solid var(--primary-color);
+  &.others:hover i,
+  &.others.on i {
+    background: var(--font-color);
+  }
+}
+.pe-tip {
+  --tip: 290px;
+
+  position: absolute;
+  z-index: 2;
+  width: var(--tip);
+  padding: $space-10;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-lg;
+  background: var(--card-bg-color);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 35%);
+  font-size: $font-size-xs;
+  color: var(--sec-font-color);
+  pointer-events: none;
+
+  table {
+    width: 100%;
+    margin-top: $space-5;
+    border-collapse: collapse;
+  }
+  th {
+    font-weight: 400;
+    text-align: left;
+  }
+  td {
+    padding: $space-4 $space-0 $space-4 $space-8;
+    text-align: right;
+    white-space: nowrap;
+  }
+  thead td {
+    font-size: 11px;
+    color: var(--font-color);
+  }
+  @media (max-width: 640px) {
+    --tip: 270px;
   }
 }
 .pe-mean {
@@ -594,6 +830,79 @@ export default {
   }
   small {
     font-size: 11px;
+  }
+}
+.pe-split {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: help;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+  }
+}
+.pe-pop {
+  display: flex;
+  flex-direction: column;
+  gap: $space-8;
+  width: 290px;
+  max-width: 100%;
+  font-size: $font-size-xs;
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th {
+    font-weight: 400;
+    text-align: left;
+  }
+  .data-color {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: $space-4;
+  }
+  td {
+    padding: $space-4 $space-0 $space-4 $space-8;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .total > * {
+    border-top: 1px solid var(--border-color);
+    font-weight: 600;
+  }
+  p {
+    margin: 0;
+    line-height: 1.5;
+    color: var(--font-color);
+  }
+}
+.pe-pop-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+
+  i {
+    flex: 0 1 0;
+    border-radius: $radius-xs;
+  }
+}
+.pe-split,
+.pe-depth {
+  display: inline-flex;
+  flex-direction: column;
+
+  small {
+    font-size: 11px;
+  }
+  .unit {
+    color: var(--font-color);
   }
 }
 </style>
