@@ -9,62 +9,85 @@
         @input="descending = isNumber($event)"
       />
     </label>
-    <div class="at-scroll">
-      <table :style="{ '--min-width': minWidth }">
-        <thead>
-          <tr>
-            <th scope="col" class="rank">#</th>
-            <th
-              v-for="c in columns"
-              :key="c.key"
-              scope="col"
-              :class="{ num: c.num }"
-              :aria-sort="ariaSort(c.key)"
-            >
-              <button v-tooltip="c.tip" type="button" @click="sortBy(c)">
-                {{ c.label }}
-                <span aria-hidden="true" class="arrow">{{
-                  c.key === sortKey ? (descending ? '▾' : '▴') : ''
-                }}</span>
-              </button>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="(row, i) in shown"
-            :key="row.asset"
-            :class="{ marked: row.asset === marked }"
-            @mouseenter="$emit('hover', row)"
-            @mouseleave="$emit('hover', null)"
-          >
-            <td class="rank mono">{{ i + 1 }}</td>
-            <component
-              :is="c.num ? 'td' : 'th'"
-              v-for="c in columns"
-              :key="c.key"
-              :scope="c.num ? null : 'row'"
-              :class="{ num: c.num, mono: c.num }"
-              :data-label="c.label"
-            >
-              <div class="at-cell">
-                <i
-                  v-if="row[c.key] === undefined && loading"
-                  class="sk"
-                  style="width: 4rem"
-                />
-                <span
-                  v-else-if="row[c.key] === undefined || row[c.key] === null"
-                  v-tooltip="row[c.key] === null ? c.noneTip : null"
-                  class="faint"
-                  >—</span
+    <!-- The header can't stick to the page from inside a box that scrolls
+      sideways, so a copy above that box does -->
+    <div>
+      <div
+        v-for="part in layout ? ['copy', 'body'] : ['body']"
+        :key="part"
+        :ref="part"
+        :class="part === 'copy' ? 'at-copy' : 'at-scroll'"
+        :style="part === 'copy' ? layout.box : null"
+        :aria-hidden="part === 'copy' ? 'true' : null"
+        @scroll="part === 'body' && syncScroll()"
+      >
+        <table
+          :style="{
+            '--min-width': minWidth,
+            ...(part === 'copy' && layout.table),
+          }"
+        >
+          <thead>
+            <tr>
+              <th scope="col" class="rank" :style="cellStyle(part, 0)">#</th>
+              <th
+                v-for="(c, i) in columns"
+                :key="c.key"
+                scope="col"
+                :class="{ num: c.num }"
+                :style="cellStyle(part, i + 1)"
+                :aria-sort="ariaSort(c.key)"
+              >
+                <button
+                  v-tooltip="c.tip"
+                  type="button"
+                  :tabindex="part === 'copy' ? -1 : null"
+                  @click="sortBy(c)"
                 >
-                <slot v-else :name="c.key" :row="row" />
-              </div>
-            </component>
-          </tr>
-        </tbody>
-      </table>
+                  {{ c.label }}
+                  <span aria-hidden="true" class="arrow">{{
+                    c.key === sortKey ? (descending ? '▾' : '▴') : ''
+                  }}</span>
+                </button>
+              </th>
+            </tr>
+          </thead>
+          <tbody v-if="part === 'body'">
+            <tr
+              v-for="(row, i) in shown"
+              :key="row.asset"
+              :class="{ marked: row.asset === marked }"
+              @mouseenter="$emit('hover', row)"
+              @mouseleave="$emit('hover', null)"
+            >
+              <td class="rank mono">{{ i + 1 }}</td>
+              <component
+                :is="c.num ? 'td' : 'th'"
+                v-for="c in columns"
+                :key="c.key"
+                :scope="c.num ? null : 'row'"
+                :class="{ num: c.num, mono: c.num }"
+                :data-label="c.label"
+              >
+                <div class="at-cell">
+                  <i
+                    v-if="row[c.key] === undefined && loading"
+                    class="sk"
+                    style="width: 4rem"
+                  />
+                  <span
+                    v-else-if="row[c.key] === undefined || row[c.key] === null"
+                    v-tooltip="row[c.key] === null ? c.noneTip : null"
+                    class="faint"
+                    >—</span
+                  >
+                  <slot v-else :name="c.key" :row="row" />
+                </div>
+              </component>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
     <div class="at-foot">
       <span>
@@ -108,7 +131,13 @@ export default {
     loading: Boolean,
   },
   data() {
-    return { sortKey: this.initialSort, descending: true, extra: 0 }
+    return {
+      sortKey: this.initialSort,
+      descending: true,
+      extra: 0,
+      // sizes of the header, for its copy; null until measured
+      layout: null,
+    }
   },
   computed: {
     shown() {
@@ -121,7 +150,47 @@ export default {
       return label.replace(/^[A-Z](?![A-Z])/, (c) => c.toLowerCase())
     },
   },
+  mounted() {
+    this.measure()
+    this.observer = new ResizeObserver(this.measure)
+    // the cells, as a new value can move the columns without resizing the table
+    const table = this.$refs.body[0].querySelector('table')
+    for (const el of [table, ...table.tHead.rows[0].cells]) {
+      this.observer.observe(el)
+    }
+    // the site header has another height on phones
+    window.addEventListener('resize', this.measure, { passive: true })
+  },
+  beforeDestroy() {
+    this.observer?.disconnect()
+    window.removeEventListener('resize', this.measure)
+  },
   methods: {
+    measure() {
+      const table = this.$refs.body?.[0]?.querySelector('table')
+      if (!table) return
+      const px = (el, side) => `${el.getBoundingClientRect()[side]}px`
+      const site = document.getElementById('header')
+      const layout = {
+        box: {
+          top: site ? px(site, 'height') : '0px',
+          marginBottom: `-${px(table.tHead, 'height')}`,
+        },
+        table: { width: px(table, 'width') },
+        cells: [...table.tHead.rows[0].cells].map((c) => px(c, 'width')),
+      }
+      if (JSON.stringify(layout) !== JSON.stringify(this.layout)) {
+        this.layout = layout
+        this.$nextTick(this.syncScroll)
+      }
+    },
+    syncScroll() {
+      const { copy, body } = this.$refs
+      if (copy?.[0]) copy[0].scrollLeft = body[0].scrollLeft
+    },
+    cellStyle(part, i) {
+      return part === 'copy' ? { width: this.layout.cells[i] } : null
+    },
     showMore() {
       this.extra += this.step || this.rows.length
     },
@@ -148,6 +217,22 @@ export default {
 <style lang="scss" scoped>
 .at-scroll {
   overflow-x: auto;
+}
+.at-copy {
+  position: sticky;
+  z-index: 5;
+  overflow: hidden;
+  background: var(--card-bg-color);
+  box-shadow: 0 1px 0 var(--divider-color);
+
+  table {
+    table-layout: fixed;
+    min-width: 0;
+  }
+  // the focus ring is on the real header underneath
+  &:has(+ .at-scroll thead :focus-visible) {
+    visibility: hidden;
+  }
 }
 table {
   width: 100%;
@@ -248,6 +333,9 @@ select:focus-visible {
 
 // Phones: each row becomes a card, with its column names beside the values
 @media (max-width: 640px) {
+  .at-copy {
+    display: none;
+  }
   .at-sort {
     display: flex;
     align-items: center;
