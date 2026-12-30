@@ -23,10 +23,6 @@ export const mainnetNav = {
           link: '/network',
         },
         {
-          name: 'Network Settings',
-          link: '/network/settings',
-        },
-        {
           name: 'Votes',
           link: '/network/votes',
         },
@@ -45,6 +41,10 @@ export const mainnetNav = {
         {
           name: 'Map of Chains',
           link: '/network/mapofchains',
+        },
+        {
+          name: 'Network Settings',
+          link: '/network/settings',
         },
       ],
     },

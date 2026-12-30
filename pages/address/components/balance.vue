@@ -38,7 +38,7 @@
           <tr v-for="(row, i) in rows" :key="i">
             <th scope="row">
               <span class="asset">
-                <asset-icon :asset="iconAsset(row.asset)" :chain="false" />
+                <asset-icon :asset="iconAsset(row.asset)" />
                 <span>
                   <b>{{ assetName(row.asset) }}</b>
                   <span class="sub">{{ getAssetSubtitle(row.asset) }}</span>

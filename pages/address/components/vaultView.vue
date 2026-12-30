@@ -309,7 +309,7 @@
         <div class="vv-outs">
           <div v-for="o in outbounds" :key="o.key" class="vv-out">
             <div class="vv-out__top">
-              <img class="vv-icon" :src="assetImage(o.asset)" @error="imgErr" />
+              <asset-icon class="vv-icon" :asset="o.asset" height="24px" />
               <div class="vv-out__amt">
                 <span>
                   <b class="mono">{{
