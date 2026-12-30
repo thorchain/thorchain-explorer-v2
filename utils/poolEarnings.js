@@ -8,70 +8,92 @@ const PER_YEAR = { day: 365, week: 365 / 7, month: 12, year: 1 }
 const sum = (rows, key) => rows.reduce((total, r) => total + r[key], 0)
 const ratio = (part, whole) => (whole > 0 ? part / whole : null)
 
-// What LPs earned in the period, over a year, against what the pools hold
-const yearlyReturn = (earnings, depth, period) =>
-  depth > 0 ? (earnings / depth) * PER_YEAR[period] : null
+// The period's swap fees over a year, against what the pools hold
+const yearlyRate = (fees, depth, period) =>
+  depth > 0 ? (fees / depth) * PER_YEAR[period] : null
+
+const difference = (now, before) =>
+  now === null || before === null ? null : now - before
 
 /**
- * One row per pool, in RUNE; `depth` counts both sides. `earnings` is what the
- * LPs kept of the swap fees, the rest left the pool for nodes and the
- * protocol. The changes are against the period before: undefined while that
- * isn't known, null for a pool that had nothing then.
+ * One row per pool, in RUNE; `depth` counts both sides. `lps` is the part of
+ * the swap fees that stayed in the pool for its LPs, `others` the part that
+ * left it for nodes and the protocol; together they are `distributed`.
+ *
+ * Changes are against the period before: undefined while that isn't known,
+ * null for a pool that had nothing then. The depth has its own start in the
+ * same period, so it changes against that instead. `aprChange` is a
+ * difference, not a ratio.
  */
 export function earningRows(pools, previous, period) {
   return (pools ?? []).map((p) => {
     const before = previous?.find((o) => o.pool === p.pool)
-    const change = (key) =>
-      previous ? changeOf(+p[key], +before?.[key]) : undefined
-    const earnings = +p.earnings / E8
-    const fees = +p.swapFees / E8
-    const volume = +p.swapVolume / E8
+    const change = (pick) =>
+      previous ? changeOf(pick(p), before ? pick(before) : 0) : undefined
+    const lps = (r) => +r.earnings / E8
+    const others = (r) => -r.rewards / E8
+    const fees = (r) => +r.swapFees / E8
+    const volume = (r) => +r.swapVolume / E8
     const depth = (+p.endRuneDepth * 2) / E8
+    const apr = yearlyRate(fees(p), depth, period)
     return {
       asset: p.pool,
       name: shortAsset(p.pool),
       ticker: tickerOf(p.pool),
-      earnings,
-      fees,
-      volume,
+      fees: fees(p),
+      volume: volume(p),
+      lps: lps(p),
+      others: others(p),
+      distributed: lps(p) + others(p),
+      yearlyFees: fees(p) * PER_YEAR[period],
+      apr,
       depth,
+      startDepth: (+p.startRuneDepth * 2) / E8,
+      assetDepth: +p.endAssetDepth / E8,
+      runeDepth: +p.endRuneDepth / E8,
       swaps: +p.swapCount || 0,
-      yearly: yearlyReturn(earnings, depth, period),
-      kept: ratio(earnings, fees),
-      feeRate: ratio(fees, volume),
-      earningsChange: change('earnings'),
-      feesChange: change('swapFees'),
-      volumeChange: change('swapVolume'),
+      feeRate: ratio(fees(p), volume(p)),
+      feesChange: change(fees),
+      volumeChange: change(volume),
+      lpsChange: change(lps),
+      othersChange: change(others),
+      distributedChange: change((r) => lps(r) + others(r)),
+      aprChange:
+        previous &&
+        difference(
+          apr,
+          before
+            ? yearlyRate(fees(before), (+p.startRuneDepth * 2) / E8, period)
+            : null
+        ),
+      assetDepthChange: changeOf(+p.endAssetDepth, +p.startAssetDepth),
+      runeDepthChange: changeOf(+p.endRuneDepth, +p.startRuneDepth),
     }
   })
 }
 
-/** All pools together, in the shape of a row; null without pools. */
+/** All pools together; null without pools. */
 export function earningTotals(rows, previous, period) {
   if (!rows.length) return null
-  const [earnings, fees, volume, depth, swaps] = [
-    'earnings',
-    'fees',
-    'volume',
-    'depth',
-    'swaps',
-  ].map((key) => sum(rows, key))
-  const change = (now, key) =>
+  const total = (key) => sum(rows, key)
+  const change = (now, pick) =>
     previous
-      ? changeOf(now, previous.reduce((t, o) => t + +o[key], 0) / E8)
+      ? changeOf(now, previous.reduce((t, o) => t + pick(o), 0) / E8)
       : undefined
+  const fees = total('fees')
+  const volume = total('volume')
+  const depth = total('depth')
   return {
-    earnings,
     fees,
     volume,
     depth,
-    swaps,
-    yearly: yearlyReturn(earnings, depth, period),
-    kept: ratio(earnings, fees),
-    feeRate: ratio(fees, volume),
-    earningsChange: change(earnings, 'earnings'),
-    feesChange: change(fees, 'swapFees'),
-    volumeChange: change(volume, 'swapVolume'),
+    swaps: total('swaps'),
+    yearlyFees: total('yearlyFees'),
+    apr: yearlyRate(fees, depth, period),
+    lpShare: ratio(total('lps'), total('distributed')),
+    feesChange: change(fees, (o) => +o.swapFees),
+    volumeChange: change(volume, (o) => +o.swapVolume),
+    depthChange: changeOf(depth, total('startDepth')),
   }
 }
 
@@ -86,11 +108,11 @@ export function gridlines(max) {
 }
 
 /**
- * Bars as wide as a pool is deep and as high as its yearly return, so their
- * area is what the LPs earned. Pools under `minShare` of the depth are too
+ * Bars as wide as a pool is deep and as high as its APR, so their area is the
+ * swap fees. Pools under `minShare` of the depth are too
  * narrow to see and become one bar.
  */
-export function returnBars(rows, period, minShare = 0.01) {
+export function aprBars(rows, period, minShare = 0.01) {
   const total = sum(rows, 'depth')
   if (!(total > 0)) return { bars: [], lines: [0] }
   const big = rows
@@ -99,25 +121,25 @@ export function returnBars(rows, period, minShare = 0.01) {
   const rest = rows.filter((r) => r.depth > 0 && r.depth / total < minShare)
   const bars = big.map((r) => ({ ...r, count: 1 }))
   if (rest.length) {
-    const earnings = sum(rest, 'earnings')
+    const fees = sum(rest, 'fees')
     const depth = sum(rest, 'depth')
     bars.push({
       asset: null,
       name: `${rest.length} smaller pool${rest.length > 1 ? 's' : ''}`,
       count: rest.length,
-      earnings,
+      fees,
       depth,
-      yearly: yearlyReturn(earnings, depth, period),
+      apr: yearlyRate(fees, depth, period),
     })
   }
-  const lines = gridlines(Math.max(...bars.map((b) => b.yearly)))
+  const lines = gridlines(Math.max(...bars.map((b) => b.apr)))
   const top = lines.at(-1)
   return {
     lines,
     bars: bars.map((b) => ({
       ...b,
       width: b.depth / total,
-      height: top ? Math.max(0, b.yearly) / top : 0,
+      height: top ? Math.max(0, b.apr) / top : 0,
     })),
   }
 }
