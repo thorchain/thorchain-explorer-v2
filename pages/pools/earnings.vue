@@ -64,6 +64,11 @@
             <i />All pools <b class="mono">{{ pct(totals.yearly) }}</b> a year
           </span>
         </div>
+        <p v-if="ready && claimed.length" class="pe-note">
+          LPs of <b>{{ claimed.map((r) => r.name).join(' and ') }}</b> can’t
+          redeem anything now: synths are owed the whole pool. The returns shown
+          are what the pool earned.
+        </p>
         <div v-if="!ready" class="pe-chart sk" />
         <div v-else class="pe-chart">
           <div class="pe-plot">
@@ -140,7 +145,11 @@
             </span>
           </template>
           <template #yearly="{ row }">
-            <span :class="{ faint: !row.yearly }">{{ pct(row.yearly) }}</span>
+            <span
+              v-tooltip="isClaimed(row) ? claimedTip : null"
+              :class="{ faint: !row.yearly, 'pe-claimed': isClaimed(row) }"
+              >{{ pct(row.yearly) }}</span
+            >
           </template>
           <template
             v-for="key in ['earnings', 'fees', 'volume']"
@@ -187,6 +196,7 @@ import { mapGetters } from 'vuex'
 import moment from 'moment'
 import AssetTable from './components/assetTable.vue'
 import { compactNumber } from '~/utils'
+import { claimedBySynths } from '~/utils/poolOverview'
 import { earningRows, earningTotals, returnBars } from '~/utils/poolEarnings'
 
 const PERIODS = [
@@ -211,6 +221,9 @@ export default {
       // { pools, previous } by period, so going back to one is instant
       histories: {},
       failed: false,
+      thorPools: undefined,
+      claimedTip:
+        'Earned by the pool. Its LPs can’t redeem anything while synths are owed the whole pool.',
       // the pool pointed at, in the chart or the table
       hovered: null,
       columns: [
@@ -276,6 +289,9 @@ export default {
     },
     totals() {
       return earningTotals(this.rows, this.history?.previous, this.period.key)
+    },
+    claimed() {
+      return this.rows.filter(this.isClaimed)
     },
     chart() {
       return returnBars(this.rows, this.period.key)
@@ -348,6 +364,7 @@ export default {
   },
   mounted() {
     this.load()
+    this.loadThorPools()
   },
   methods: {
     async load() {
@@ -372,6 +389,17 @@ export default {
         // another period may have been picked meanwhile
         if (key === this.period.key) this.failed = true
       }
+    },
+    // only for the note, so the page works without it
+    async loadThorPools() {
+      try {
+        this.thorPools = Object.freeze((await this.$api.getThorPools()).data)
+      } catch (error) {
+        console.warn('Failed to load the THORNode pools:', error)
+      }
+    },
+    isClaimed({ asset }) {
+      return claimedBySynths(this.thorPools?.find((p) => p.asset === asset))
     },
     setPeriod(period) {
       if (period === this.period.key) return
@@ -421,6 +449,17 @@ export default {
   color: var(--tone);
 }
 
+.pe-note {
+  padding: $space-10 $space-12;
+  border: 1px solid color-mix(in srgb, var(--warning-color) 30%, transparent);
+  border-radius: $radius-md;
+  background: color-mix(in srgb, var(--warning-color) 7%, transparent);
+  font-size: $font-size-s;
+  line-height: 1.5;
+}
+.pe-claimed {
+  color: var(--warning-color);
+}
 .pe-average {
   display: inline-flex;
   align-items: center;
