@@ -94,7 +94,6 @@ export function earningTotals(rows, previous, period) {
     swaps: total('swaps'),
     yearlyFees: total('yearlyFees'),
     apr: yearlyRate(fees, depth, period),
-    lpShare: ratio(total('lps'), total('distributed')),
     feesChange: change(fees, (o) => +o.swapFees),
     volumeChange: change(volume, (o) => +o.swapVolume),
     depthChange: changeOf(depth, total('startDepth')),
@@ -145,5 +144,45 @@ export function aprBars(rows, period, minShare = 0.01) {
       width: b.depth / total,
       height: top ? Math.max(0, b.apr) / top : 0,
     })),
+  }
+}
+
+/**
+ * The pools by swap fees: the `limit` largest that earned any, then all others
+ * as `rest`. `width` is against the longest bar, `share` against all fees.
+ */
+export function feesRanking(rows, limit = 8) {
+  const total = sum(rows, 'fees')
+  if (!(total > 0)) return { top: [], rest: null }
+  const sorted = [...rows].sort((a, b) => b.fees - a.fees)
+  const top = sorted.slice(0, limit).filter((r) => r.fees > 0)
+  const others = sorted.slice(top.length)
+  const rest = others.length
+    ? { count: others.length, fees: sum(others, 'fees') }
+    : null
+  const longest = Math.max(top[0].fees, rest?.fees ?? 0)
+  const bar = (r) => ({
+    ...r,
+    share: r.fees / total,
+    width: Math.max(0, r.fees) / longest,
+  })
+  return { top: top.map(bar), rest: rest && bar(rest) }
+}
+
+/**
+ * How concentrated the fees are, in words; null with fewer than three pools,
+ * where there is nothing to compare. Third place is only "distant" with less
+ * than half of what the second made.
+ */
+export function feesSummary({ top }) {
+  if (top.length < 3) return null
+  const [first, second, third] = top
+  const share = ((first.share + second.share) * 100).toFixed(0)
+  return {
+    lead: `2 pools made ${share}% of the money.`,
+    rest:
+      third.fees < second.fees / 2
+        ? `${third.name} is a distant third.`
+        : `${third.name} is third with ${(third.share * 100).toFixed(0)}%.`,
   }
 }

@@ -6,7 +6,7 @@
           <nuxt-link to="/pools">Pools</nuxt-link> / Pool earnings
         </nav>
         <h1>Pool earnings</h1>
-        <p>What changed in the pools over the period.</p>
+        <p>Which pools bring in the most swap fees, and where those fees go.</p>
       </div>
       <div class="pe-period">
         <span class="label">{{ range }}</span>
@@ -27,130 +27,144 @@
     </p>
 
     <template v-else>
-      <section class="ov-cells ov-stats">
+      <section class="ov-cells ov-stats pe-stats">
         <div v-for="s in stats" :key="s.label">
           <span class="label">{{ s.label }}</span>
           <span :class="['ov-value mono', s.tone]">
             <i v-if="!ready" class="sk" style="width: 6rem" />
-            <template v-else>{{ s.value }}</template>
+            <template v-else>
+              {{ s.value }}
+              <small v-if="s.change" :class="['pe-change', tone(s.change)]">
+                {{ signed(s.change) }}
+              </small>
+            </template>
           </span>
           <span class="label">
             <i v-if="!ready" class="sk" style="width: 9rem" />
-            <template v-else>
-              <span v-if="s.change" :class="['pe-change', tone(s.change)]">
-                {{ signed(s.change) }}
-              </span>
-              {{ s.note }}
-            </template>
+            <template v-else>{{ s.note }}</template>
           </span>
         </div>
       </section>
 
-      <section class="ov-card">
-        <div class="ov-head">
-          <div>
-            <h2>APR by pool</h2>
-            <span class="label">
-              APR is fees / depth, scaled to a year. Wider pools are deeper, and
-              the area is the swap fees.
+      <div class="pe-pair">
+        <section class="ov-card">
+          <div class="ov-head">
+            <div>
+              <h2>APR by pool</h2>
+              <span class="label">
+                APR is fees / depth, scaled to a year. Wider pools are deeper,
+                and the area is the swap fees.
+              </span>
+            </div>
+            <span v-if="ready" class="label pe-average">
+              <i />All pools <b class="mono">{{ pct(totals.apr) }}</b>
             </span>
           </div>
-          <span v-if="ready" class="label pe-average">
-            <i />All pools <b class="mono">{{ pct(totals.apr) }}</b>
-          </span>
-        </div>
-        <div v-if="!ready" class="pe-chart sk" />
-        <div v-else class="pe-chart">
-          <div class="pe-plot">
-            <div
-              v-for="line in chart.lines"
-              :key="line"
-              class="pe-line"
-              :style="{ bottom: `${(line / top) * 100}%` }"
-            >
-              <span class="mono">{{ +(line * 100).toFixed(2) }}%</span>
-            </div>
-            <div class="pe-bars">
+          <div v-if="!ready" class="pe-chart sk" />
+          <div v-else class="pe-chart">
+            <div class="pe-plot">
               <div
+                v-for="line in chart.lines"
+                :key="line"
+                class="pe-line"
+                :style="{ bottom: `${(line / top) * 100}%` }"
+              >
+                <span class="mono">{{ +(line * 100).toFixed(2) }}%</span>
+              </div>
+              <div class="pe-bars">
+                <div
+                  v-for="b in chart.bars"
+                  :key="b.name"
+                  :class="['pe-bar', { others: !b.asset, on: b === active }]"
+                  :style="{
+                    width: `${b.width * 100}%`,
+                    '--bar': b.asset ? assetColorPalette(b.asset) : null,
+                  }"
+                  @mouseenter="point(b)"
+                  @mouseleave="point(null)"
+                  @focusin="point(b)"
+                  @focusout="point(null)"
+                >
+                  <component
+                    :is="b.asset ? 'nuxt-link' : 'div'"
+                    :to="b.asset ? `/pool/${b.asset}` : null"
+                    :role="b.asset ? null : 'img'"
+                    :aria-label="barLabel(b)"
+                  >
+                    <i :style="{ height: `${b.height * 100}%` }" />
+                  </component>
+                </div>
+              </div>
+              <div
+                v-if="tip"
+                class="pe-tip"
+                :style="tip.style"
+                aria-hidden="true"
+              >
+                <div class="tooltip-header">
+                  <asset-icon
+                    v-if="tip.bar.asset"
+                    :asset="tip.bar.asset"
+                    height="1.1rem"
+                  />
+                  <b>{{ tip.bar.name }}</b>
+                </div>
+                <table>
+                  <thead>
+                    <tr>
+                      <td />
+                      <td />
+                      <td>Change</td>
+                      <td>Of all pools</td>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="line in tip.lines" :key="line.label">
+                      <th scope="row">{{ line.label }}</th>
+                      <td class="mono">{{ line.value }}</td>
+                      <td :class="['mono pe-change', tone(line.change)]">
+                        {{ line.changeText }}
+                      </td>
+                      <td class="mono">{{ line.share }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div
+                v-if="top"
+                class="pe-mean"
+                :style="{ bottom: `${(totals.apr / top) * 100}%` }"
+              />
+            </div>
+            <div class="pe-names" aria-hidden="true">
+              <span
                 v-for="b in chart.bars"
                 :key="b.name"
-                :class="['pe-bar', { others: !b.asset, on: b === active }]"
-                :style="{
-                  width: `${b.width * 100}%`,
-                  '--bar': b.asset ? assetColorPalette(b.asset) : null,
+                :class="{
+                  wide: b.width >= (b.asset ? 0.18 : 0.11),
+                  mid: b.width >= 0.055,
                 }"
-                @mouseenter="point(b)"
-                @mouseleave="point(null)"
-                @focusin="point(b)"
-                @focusout="point(null)"
+                :style="{ width: `${b.width * 100}%` }"
               >
-                <component
-                  :is="b.asset ? 'nuxt-link' : 'div'"
-                  :to="b.asset ? `/pool/${b.asset}` : null"
-                  :role="b.asset ? null : 'img'"
-                  :aria-label="barLabel(b)"
-                >
-                  <i :style="{ height: `${b.height * 100}%` }" />
-                </component>
-              </div>
+                <asset-icon v-if="b.asset" :asset="b.asset" height="1.1rem" />
+                <b class="mono">{{ b.asset ? b.name : 'Others' }}</b>
+              </span>
             </div>
-            <div
-              v-if="tip"
-              class="pe-tip"
-              :style="tip.style"
-              aria-hidden="true"
-            >
-              <div class="tooltip-header">
-                <asset-icon
-                  v-if="tip.bar.asset"
-                  :asset="tip.bar.asset"
-                  height="1.1rem"
-                />
-                <b>{{ tip.bar.name }}</b>
-              </div>
-              <table>
-                <thead>
-                  <tr>
-                    <td />
-                    <td />
-                    <td>Change</td>
-                    <td>Of all pools</td>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="line in tip.lines" :key="line.label">
-                    <th scope="row">{{ line.label }}</th>
-                    <td class="mono">{{ line.value }}</td>
-                    <td :class="['mono pe-change', tone(line.change)]">
-                      {{ line.changeText }}
-                    </td>
-                    <td class="mono">{{ line.share }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div
-              v-if="top"
-              class="pe-mean"
-              :style="{ bottom: `${(totals.apr / top) * 100}%` }"
-            />
           </div>
-          <div class="pe-names" aria-hidden="true">
-            <span
-              v-for="b in chart.bars"
-              :key="b.name"
-              :class="{
-                wide: b.width >= (b.asset ? 0.08 : 0.05),
-                mid: b.width >= 0.025,
-              }"
-              :style="{ width: `${b.width * 100}%` }"
-            >
-              <asset-icon v-if="b.asset" :asset="b.asset" height="1.1rem" />
-              <b class="mono">{{ b.asset ? b.name : 'Others' }}</b>
-            </span>
-          </div>
-        </div>
-      </section>
+        </section>
+
+        <fees-by-pool
+          :ranking="ranking"
+          :range="shortRange"
+          :before="period.before"
+          :marked="hovered"
+          :loading="!ready"
+          :usd="usd"
+          :signed="signed"
+          :tone="tone"
+          @hover="hovered = $event"
+        />
+      </div>
 
       <section class="ov-card pe-table">
         <h2>Pools</h2>
@@ -335,8 +349,14 @@
 import { mapGetters } from 'vuex'
 import moment from 'moment'
 import AssetTable from './components/assetTable.vue'
+import FeesByPool from './components/feesByPool.vue'
 import { compactNumber } from '~/utils'
-import { earningRows, earningTotals, aprBars } from '~/utils/poolEarnings'
+import {
+  earningRows,
+  earningTotals,
+  aprBars,
+  feesRanking,
+} from '~/utils/poolEarnings'
 
 const PERIODS = [
   { key: 'day', text: '24h', before: 'day', api: '' },
@@ -347,7 +367,7 @@ const PERIODS = [
 const DEFAULT_PERIOD = PERIODS[1]
 
 export default {
-  components: { AssetTable },
+  components: { AssetTable, FeesByPool },
   asyncData({ redirect }) {
     if (process.env.NETWORK === 'mainnet') {
       return
@@ -429,6 +449,9 @@ export default {
     chart() {
       return aprBars(this.rows, this.period.key)
     },
+    ranking() {
+      return feesRanking(this.rows)
+    },
     top() {
       return this.chart.lines.at(-1)
     },
@@ -474,52 +497,87 @@ export default {
         ],
       }
     },
-    // Whole UTC days
-    range() {
+    // Whole UTC days, the last one included
+    days() {
       const first = this.history?.pools[0]
-      if (!first) return ''
-      const start = moment.unix(+first.startTime).utc()
-      const end = moment.unix(+first.endTime - 1).utc()
+      if (!first) return null
+      return {
+        start: moment.unix(+first.startTime).utc(),
+        end: moment.unix(+first.endTime - 1).utc(),
+      }
+    },
+    range() {
+      if (!this.days) return ''
+      const { start, end } = this.days
       const last = `${end.format('MMM D, YYYY')} UTC`
       if (start.isSame(end, 'day')) return last
       const sameYear = start.isSame(end, 'year')
       return `${start.format(sameYear ? 'MMM D' : 'MMM D, YYYY')} – ${last}`
     },
+    shortRange() {
+      if (!this.days) return ''
+      const { start, end } = this.days
+      if (start.isSame(end, 'day')) return end.format('MMM D')
+      if (!start.isSame(end, 'year')) {
+        return `${start.format('MMM D, YYYY')} – ${end.format('MMM D, YYYY')}`
+      }
+      const sameMonth = start.isSame(end, 'month')
+      return `${start.format('MMM D')} – ${end.format(sameMonth ? 'D' : 'MMM D')}`
+    },
     stats() {
       const t = this.totals
       if (!t) {
-        return ['Volume', 'Swap fees', 'APR', 'Pool depth'].map((label) => ({
-          label,
-        }))
+        return [
+          'Swap fees',
+          'Volume',
+          'From the top 2 pools',
+          'Fees ÷ depth',
+          'Pool depth',
+        ].map((label) => ({ label }))
       }
+      const { number } = this.$options.filters
+      const lead = this.ranking.top.slice(0, 2)
+      const versus = this.history.previous
+        ? ` · vs previous ${this.period.before}`
+        : ''
       return [
+        {
+          label: 'Swap fees',
+          value: this.usd(t.fees),
+          tone: 'good',
+          change: t.feesChange,
+          note: `${number(t.fees, '0,0')} RUNE${versus}`,
+        },
         {
           label: 'Volume',
           value: this.usd(t.volume),
           change: t.volumeChange,
-          note: `· ${this.$options.filters.number(t.swaps, '0,0')} swaps`,
+          note: `${number(t.swaps, '0,0')} swaps`,
         },
         {
-          label: 'Swap fees',
-          value: this.usd(t.fees),
-          change: t.feesChange,
-          note: `· ${this.pct(t.lpShare, 1)} to LPs`,
+          label: 'From the top 2 pools',
+          value: lead.length
+            ? this.pct(
+                lead.reduce((total, r) => total + r.share, 0),
+                1
+              )
+            : '—',
+          note: lead.length
+            ? `of all fees · ${lead.map((r) => r.name).join(' and ')}`
+            : 'no fees in this period',
         },
         {
-          label: 'APR',
-          value: this.pct(t.apr),
-          note: `est. ${this.usd(t.yearlyFees)} of fees a year`,
+          label: 'Fees ÷ depth',
+          value: this.pct(t.apr, 1),
+          note: 'Annualised · not what LPs earn',
         },
         {
           label: 'Pool depth',
           value: this.usd(t.depth),
           change: t.depthChange,
-          note: '· since the start of the period',
+          note: 'Since the start of the period',
         },
-      ].map((s) => ({
-        ...s,
-        note: s.change ? s.note : s.note.replace(/^· /, ''),
-      }))
+      ]
     },
   },
   watch: {
@@ -660,6 +718,32 @@ export default {
   color: var(--tone);
 }
 
+// five figures; the first takes a whole row where they stand in pairs
+.pe-stats {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+
+  @media (max-width: 1100px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > div:first-child {
+      grid-column: 1 / -1;
+    }
+  }
+}
+.ov-value .pe-change {
+  font-size: $font-size-xs;
+  color: var(--tone, var(--font-color));
+}
+
+.pe-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $space-16;
+
+  @media (max-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .pe-average {
   display: inline-flex;
   align-items: center;
@@ -671,6 +755,9 @@ export default {
   }
 }
 .pe-chart {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   width: 100%;
 
   &.sk {
@@ -679,6 +766,8 @@ export default {
 }
 .pe-plot {
   position: relative;
+  // as tall as the card beside it
+  flex: 1 0 auto;
   height: 260px;
   margin: $space-8 $space-0 $space-0 44px;
 
