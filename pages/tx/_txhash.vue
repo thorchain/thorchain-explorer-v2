@@ -7,6 +7,7 @@
         bondOverview ||
         leaveOverview ||
         nodeOperationOverview ||
+        tcyOverview ||
         mimirOverview ||
         refundOverview ||
         multiOutboundOverview ||
@@ -37,6 +38,7 @@
         :overview="nodeOperationOverview"
         :node-snapshot="nodeSnapshot"
       />
+      <TcyHero v-else-if="tcyOverview" :overview="tcyOverview" />
       <MimirVoteHero
         v-else-if="mimirOverview"
         :overview="mimirOverview"
@@ -163,6 +165,7 @@ import {
 } from './state/limitOrder.js'
 import { resolveLeaveTx } from './state/leave.js'
 import { resolveNodeOperation } from './state/nodeOperation.js'
+import { resolveTcyOperation } from './state/tcyOperation.js'
 import { parseActionReason } from './state/parseActionReason.js'
 import { computeMimirConsensus } from './state/mimirConsensus.js'
 import {
@@ -182,6 +185,7 @@ import SendHero from './components/hero/SendHero.vue'
 import BondHero from './components/hero/BondHero.vue'
 import LeaveHero from './components/hero/LeaveHero.vue'
 import NodeOperationHero from './components/hero/NodeOperationHero.vue'
+import TcyHero from './components/hero/TcyHero.vue'
 import MimirVoteHero from './components/hero/MimirVoteHero.vue'
 import RefundHero from './components/hero/RefundHero.vue'
 import MultiOutboundHero from './components/hero/MultiOutboundHero.vue'
@@ -221,6 +225,7 @@ export default {
     BondHero,
     LeaveHero,
     NodeOperationHero,
+    TcyHero,
     MimirVoteHero,
     RefundHero,
     MultiOutboundHero,
@@ -281,6 +286,9 @@ export default {
       nodeSnapshot: null,
       nodeSnapshotAddress: null,
       networkInfo: null,
+      // The staker's TCY stake now, in 1e8 units; null until it is known.
+      tcyStaked: null,
+      tcyStakedAddress: null,
       mimirConsensus: null,
       mimirConsensusKey: null,
       streamingProgress: null,
@@ -318,6 +326,7 @@ export default {
         this.bondOverview ||
         this.leaveOverview ||
         this.nodeOperationOverview ||
+        this.tcyOverview ||
         this.mimirOverview ||
         this.refundOverview ||
         this.multiOutboundOverview ||
@@ -612,6 +621,55 @@ export default {
         kind: 'nodeOperation',
         status: this.getOverviewStatus({ pending }),
         hash: this.$route.params.txhash,
+        timeDisplay: time.main,
+        timeAgoDisplay: time.paren,
+        heightDisplay: height ? `#${this.normalFormat(height)}` : '-',
+      }
+    },
+    // TCY stake, unstake and claim — see tcyOperation.js. The address's stake
+    // now comes from the watcher below.
+    tcyOverview() {
+      const operation = resolveTcyOperation({
+        rawActions: this.rawActions,
+        txMemo: this.txMemo,
+        thorTx: this.thorTx,
+        thorStatus: this.thorStatus,
+      })
+      if (!operation) return null
+
+      const { amounts, claimCoin, date, height, pending, ...fields } = operation
+      const asset = 'THOR.TCY'
+      const timeStamp = date ? moment.unix(date / 1e9) : null
+      const time = this.splitTrailingParen(
+        timeStamp ? `${timeStamp.format('L LT')} (${timeStamp.fromNow()})` : ''
+      )
+      const display = (value) =>
+        value == null ? '-' : this.formatAssetAmount(value, asset)
+      const usd = (value) => {
+        if (value == null) return '-'
+        const priced = this.amountToUSD(asset, value, this.pools)
+        return priced || !value ? this.formatUsdValue(priced || 0) : '-'
+      }
+
+      return {
+        ...fields,
+        kind: 'tcy',
+        status: this.getOverviewStatus({ pending }),
+        hash: this.$route.params.txhash,
+        asset,
+        amountDisplay: display(operation.amount),
+        amountUsdDisplay: usd(operation.amount),
+        amountParts: amounts.length > 1 ? amounts.map(display) : [],
+        claimAsset: claimCoin?.asset || null,
+        claimNetwork: claimCoin
+          ? this.getNetworkBadge(this.parseMemoAsset(claimCoin.asset))
+          : '',
+        claimCoinDisplay: claimCoin
+          ? this.formatAssetAmount(claimCoin.amount, claimCoin.asset)
+          : '',
+        stakedNowDisplay: display(this.tcyStaked),
+        stakedNowUsdDisplay: usd(this.tcyStaked),
+        priceDisplay: usd(1e8),
         timeDisplay: time.main,
         timeAgoDisplay: time.paren,
         heightDisplay: height ? `#${this.normalFormat(height)}` : '-',
@@ -3198,6 +3256,15 @@ export default {
         }
       },
     },
+    tcyOverview: {
+      immediate: true,
+      handler(overview) {
+        const staker = overview?.staker
+        if (staker && staker !== this.tcyStakedAddress) {
+          this.fetchTcyStaked(staker)
+        }
+      },
+    },
     mimirOverview: {
       immediate: true,
       handler(overview) {
@@ -3345,6 +3412,18 @@ export default {
         } catch (error) {
           console.error('Failed to fetch network info:', error)
         }
+      }
+    },
+    async fetchTcyStaked(address) {
+      this.tcyStakedAddress = address
+      try {
+        const { data } = await this.$api.getTCYStaker(address)
+        this.tcyStaked = Number(data.amount)
+      } catch (error) {
+        // THORNode answers 4xx for an address with nothing staked.
+        const status = error?.response?.status
+        if (status === 400 || status === 404) this.tcyStaked = 0
+        else console.error('Failed to fetch TCY stake:', error)
       }
     },
     // StreamingSwapHero's live progress (count/quantity/interval/in/out/
