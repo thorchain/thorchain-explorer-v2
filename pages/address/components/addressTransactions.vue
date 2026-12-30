@@ -65,13 +65,14 @@
                 <span v-if="side.direction === 'SELF'" class="word">
                   This address
                 </span>
-                <nuxt-link
+                <!-- no copying a lookalike address off a scam row -->
+                <Address
                   v-else-if="side.address"
-                  v-tooltip="side.address"
-                  class="link-2 mono"
-                  :to="`/address/${side.address}`"
-                  >{{ name(side.address) }}</nuxt-link
-                >
+                  :address="side.address"
+                  :use-custom-name="true"
+                  :show-copy-icon="!isScam(row)"
+                  copy-size="small"
+                />
               </span>
             </td>
             <td class="r mono c-block">
@@ -92,11 +93,11 @@
 <script>
 import moment from 'moment'
 import AddressIcon from './addressIcon.vue'
+import Address from '~/components/transactions/Address.vue'
 import Hash from '~/components/transactions/Hash.vue'
 import ActionSteps from '~/components/transactions/ActionSteps.vue'
 import TransactionStatus from '~/components/transactions/TransactionStatus.vue'
 import { isScamAddress } from '~/const/scam-addresses'
-import addressMap from '~/utils/address'
 import {
   poisonedTxs,
   stepTypes,
@@ -106,7 +107,7 @@ import {
 
 export default {
   name: 'AddressTransactions',
-  components: { ActionSteps, AddressIcon, Hash, TransactionStatus },
+  components: { ActionSteps, Address, AddressIcon, Hash, TransactionStatus },
   props: {
     actions: { type: Array, default: () => [] },
     owner: { type: String, required: true },
@@ -141,9 +142,6 @@ export default {
         }
       }
       return [...sides.values()]
-    },
-    name(address) {
-      return addressMap[address] || this.addressFormatV2(address)
     },
     since(date) {
       return moment(date).fromNow()

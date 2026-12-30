@@ -658,11 +658,10 @@ export default {
   }
 
   .node {
-    color: var(--sec-font-color);
+    color: var(--primary-color);
     text-decoration: none;
 
     &:hover {
-      color: var(--primary-color);
       text-decoration: underline;
     }
   }
