@@ -32,11 +32,29 @@ export function tcyFunctions(mimir, constants) {
 export function nextPayout(height, fund, step) {
   if (!height) return null
   const blocks = PAYOUT_BLOCKS - (height % PAYOUT_BLOCKS)
+  const known = step > 0 && Number.isFinite(fund)
+  const amount = known ? Math.floor(fund / step) * step : null
   return {
     blocks,
+    height: height + blocks,
     seconds: blocks * BLOCK_SECONDS,
-    amount: step ? Math.floor(fund / step) * step : null,
+    amount,
+    rest: known ? fund - amount : null,
   }
+}
+
+/**
+ * The fund as a bar with one segment per step, the last one part filled. Past
+ * `max` segments the full ones become a single one, as they'd be too thin.
+ */
+export function fundSegments(fund, step, max = 20) {
+  if (!(step > 0) || !Number.isFinite(fund)) return []
+  const full = Math.floor(fund / step)
+  const last = { size: 1, fill: fund / step - full, partial: true }
+  const whole = (size) => ({ size, fill: 1, partial: false })
+  return full >= max
+    ? [whole(full), last]
+    : [...Array.from({ length: full }, () => whole(1)), last]
 }
 
 /**
@@ -67,8 +85,8 @@ export function tcyEconomics(info, runePrice) {
   }
 }
 
-/** Payout rounds, newest first. */
-export function payoutRows(payouts, supply) {
+/** Payout rounds, newest first. `steps` needs the size of a step in RUNE. */
+export function payoutRows(payouts, supply, step) {
   return (payouts ?? [])
     .map((p) => ({
       height: +p.blockHeight,
@@ -76,6 +94,7 @@ export function payoutRows(payouts, supply) {
       amount: e8(p.amount),
       usd: e8(p.amount) * e8(p.price),
       recipients: +p.recipientCount,
+      steps: step > 0 ? Math.round(e8(p.amount) / step) : null,
       per1000: supply ? (e8(p.amount) / supply) * 1000 : null,
     }))
     .sort((a, b) => b.height - a.height)
