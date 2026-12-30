@@ -34,9 +34,10 @@ export function earningRows(pools, previous, period) {
     const others = (r) => -r.rewards / E8
     const fees = (r) => +r.swapFees / E8
     const volume = (r) => +r.swapVolume / E8
-    const feeRate = (r) => ratio(fees(r), volume(r))
     const depth = (+p.endRuneDepth * 2) / E8
+    const startDepth = (+p.startRuneDepth * 2) / E8
     const apr = yearlyRate(fees(p), depth, period)
+    const feesDepth = ratio(fees(p), depth)
     return {
       asset: p.pool,
       name: shortAsset(p.pool),
@@ -49,14 +50,17 @@ export function earningRows(pools, previous, period) {
       yearlyFees: fees(p) * PER_YEAR[period],
       apr,
       depth,
-      startDepth: (+p.startRuneDepth * 2) / E8,
+      startDepth,
       assetDepth: +p.endAssetDepth / E8,
       runeDepth: +p.endRuneDepth / E8,
       swaps: +p.swapCount || 0,
-      feeRate: feeRate(p),
+      feesDepth,
       feesChange: change(fees),
       volumeChange: change(volume),
-      feeRateChange: change(feeRate),
+      // the period before ended with the depth this one started with
+      feesDepthChange: change((r) =>
+        r === p ? feesDepth : ratio(fees(r), startDepth)
+      ),
       lpsChange: change(lps),
       othersChange: change(others),
       distributedChange: change((r) => lps(r) + others(r)),
@@ -64,9 +68,7 @@ export function earningRows(pools, previous, period) {
         previous &&
         difference(
           apr,
-          before
-            ? yearlyRate(fees(before), (+p.startRuneDepth * 2) / E8, period)
-            : null
+          before ? yearlyRate(fees(before), startDepth, period) : null
         ),
       assetDepthChange: changeOf(+p.endAssetDepth, +p.startAssetDepth),
       runeDepthChange: changeOf(+p.endRuneDepth, +p.startRuneDepth),
