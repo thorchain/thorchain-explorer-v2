@@ -23,8 +23,7 @@
           :id="`navbar-${item.name}`"
           :key="index"
           :to="item.link"
-          class="navbar-item"
-          :class="{ active: isInSubmenu(item) }"
+          :class="['navbar-item', { active: isActive(item) }]"
           @click.native="closeAllSubmenus"
         >
           <div class="navbar-wrap">
@@ -36,7 +35,10 @@
           v-if="item.submenu && isMobile"
           :id="`menu-item-${index}`"
           :key="`item-${index}`"
-          :class="['navbar-item', { active: $route.path.includes(item.link) }]"
+          :class="[
+            'navbar-item',
+            { active: isActive(item) || $route.path.includes(item.link) },
+          ]"
           @click.stop="toggleSubmenu(index)"
         >
           <div class="navbar-wrap">
@@ -58,6 +60,7 @@
               )"
               :key="subIndex"
               :to="subItem.link"
+              exact-path
               class="submenu-item"
               :class="{ active: isActive(subItem) }"
               @click.native="closeAllSubmenus"
@@ -81,6 +84,7 @@
               )"
               :key="subIndex"
               :to="subItem.link"
+              exact-path
               class="submenu-item"
             >
               {{ subItem.name }}
@@ -459,6 +463,7 @@ export default {
         }
       }
 
+      &.active,
       &.nuxt-link-active {
         span {
           color: var(--primary-color);

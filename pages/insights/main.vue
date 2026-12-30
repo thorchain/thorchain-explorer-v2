@@ -145,6 +145,56 @@
         </section>
       </div>
 
+      <section class="ov-card">
+        <div class="ov-head">
+          <div>
+            <h2>Swap fees and reward emission</h2>
+            <span class="label">
+              <i v-if="incomeLoading" class="sk" style="width: 16rem" />
+              <template v-else-if="income">
+                {{
+                  incomeUnit === 'share'
+                    ? 'Share of the income per month'
+                    : 'Income per month, in RUNE'
+                }}<template v-if="income.offSince"
+                  >. Emission has been close to zero since
+                  {{ monthOf(income.offSince) }}</template
+                >
+              </template>
+            </span>
+          </div>
+          <option-toggle
+            v-model="incomeUnit"
+            label="Show income as"
+            :options="incomeUnits"
+          />
+        </div>
+        <div v-if="income" class="ov-legend label">
+          <span
+            v-for="s in incomeSeries"
+            :key="s.name"
+            @mouseenter="highlight('income', s.name)"
+            @mouseleave="highlight('income', null)"
+          >
+            <i class="swatch" :style="{ background: s.color }" />{{ s.name }}
+            <b class="mono">{{ amount(s.total) }} RUNE</b>
+            <span class="mono">{{ pct(s.share) }}</span>
+          </span>
+        </div>
+        <i v-if="incomeLoading" class="in-chart tall sk" />
+        <p v-else-if="!income" class="ov-empty">
+          Income history is unavailable right now.
+        </p>
+        <VChart
+          v-else
+          ref="income"
+          class="in-chart tall"
+          :option="incomeChart"
+          :theme="chartTheme"
+          :autoresize="true"
+        />
+      </section>
+
       <div class="in-pair">
         <section class="ov-card">
           <div class="ov-head">
@@ -214,6 +264,8 @@ import VChart from 'vue-echarts'
 import { compactNumber } from '~/utils'
 import {
   feesByPool,
+  incomeHistory,
+  incomeTotals,
   insightDays,
   insightTotals,
   swapTypes,
@@ -231,6 +283,10 @@ use([
 
 const UNITS = [
   { key: 'usd', text: 'USD' },
+  { key: 'share', text: 'Share' },
+]
+const INCOME_UNITS = [
+  { key: 'rune', text: 'RUNE' },
   { key: 'share', text: 'Share' },
 ]
 const TYPES = {
@@ -260,9 +316,13 @@ export default {
     return {
       units: UNITS,
       unit: 'usd',
+      incomeUnits: INCOME_UNITS,
+      incomeUnit: 'rune',
       loading: true,
       failed: false,
       days: [],
+      months: [],
+      incomeLoading: true,
       market: undefined,
       marketLoading: true,
     }
@@ -381,6 +441,69 @@ export default {
         ],
       })
     },
+    income() {
+      return incomeTotals(this.months)
+    },
+    incomeSeries() {
+      const { fees, feesShare, emission, emissionShare } = this.income
+      return [
+        {
+          key: 'fees',
+          name: 'Swap fees',
+          color: 'var(--primary-color)',
+          total: fees,
+          share: feesShare,
+        },
+        {
+          key: 'emission',
+          name: 'Reward emission',
+          color: 'var(--hue-purple)',
+          total: emission,
+          share: emissionShare,
+        },
+      ]
+    },
+    incomeChart() {
+      const { months } = this
+      const running = months.length - 1
+      const share = this.incomeUnit === 'share'
+      // emission can be just below 0, which is no share of anything
+      const shareOf = (m, key) => {
+        const total = m.fees + Math.max(0, m.emission)
+        return total > 0 ? Math.max(0, m[key]) / total : null
+      }
+      return this.option({
+        labels: months.map((m) => this.monthOf(m.time)),
+        title: (i) =>
+          `${this.monthOf(months[i].time)}${i === running ? ' so far' : ''}`,
+        series: this.incomeSeries.map((s) => ({
+          ...this.bars(s.name, s.color),
+          stack: 'income',
+          data: months.map((m) => (share ? shareOf(m, s.key) : m[s.key])),
+        })),
+        // the months just below 0 are too small to see, and would add an empty
+        // band under the chart; the tooltip has them
+        axis: share
+          ? {
+              max: 1,
+              interval: 0.25,
+              axisLabel: { formatter: (v) => this.pct(v, 0) },
+            }
+          : { min: 0, axisLabel: { formatter: (v) => short.format(v) } },
+        rows: (i) => {
+          const month = months[i]
+          const rune = (value) => `${this.amount(value)} RUNE`
+          return [
+            ...this.incomeSeries.map((s) => [
+              s.name,
+              share ? this.pct(shareOf(month, s.key)) : rune(month[s.key]),
+              s.color,
+            ]),
+            ['Total', rune(month.fees + month.emission)],
+          ]
+        },
+      })
+    },
     pooledChart() {
       const color = 'var(--primary-color)'
       return this.option({
@@ -438,6 +561,7 @@ export default {
   mounted() {
     this.load()
     this.loadMarket()
+    this.loadIncome()
   },
   methods: {
     async load() {
@@ -463,8 +587,25 @@ export default {
       }
       this.marketLoading = false
     },
-    // What all charts here share; `rows` gives the tooltip lines of a day
-    option({ series, axis, rows }) {
+    async loadIncome() {
+      try {
+        // All months since the first one, April 2021
+        const { data } = await this.$api.earnings('month', 100)
+        this.months = Object.freeze(incomeHistory(data.intervals))
+      } catch (error) {
+        console.warn('Failed to load the income history:', error)
+      }
+      this.incomeLoading = false
+    },
+    // What all charts here share; `rows` gives the tooltip lines of a
+    // point. Points are the loaded days unless `labels` and `title` say else
+    option({
+      series,
+      axis,
+      rows,
+      labels = this.days.map((_, i) => this.date(i)),
+      title = (i) => this.date(i, 'ddd, MMM D'),
+    }) {
       const label = {
         fontFamily: 'Roboto Mono',
         fontSize: 11,
@@ -483,14 +624,14 @@ export default {
           trigger: 'axis',
           axisPointer: { type: bars ? 'shadow' : 'line' },
           formatter: ([{ dataIndex }]) =>
-            `<div class="tooltip-header">${this.date(dataIndex, 'ddd, MMM D')}</div>
+            `<div class="tooltip-header">${title(dataIndex)}</div>
             <div class="tooltip-body">${rows(dataIndex).map(line).join('')}</div>`,
         },
         grid: { left: 4, right: 24, top: 10, bottom: 4, containLabel: true },
         xAxis: {
           type: 'category',
           boundaryGap: bars,
-          data: this.days.map((_, i) => this.date(i)),
+          data: labels,
           axisLine: {
             onZero: false,
             lineStyle: { color: 'var(--border-color)' },
@@ -556,6 +697,9 @@ export default {
     date(index, format = 'MMM D') {
       const day = this.days[index]
       return day ? moment.utc(day.time).format(format) : '—'
+    },
+    monthOf(time) {
+      return moment.utc(time).format('MMM YYYY')
     },
     known(value) {
       return value !== null && Number.isFinite(value)

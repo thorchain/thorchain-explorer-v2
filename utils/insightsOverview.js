@@ -154,3 +154,40 @@ export function feesByPool(days, limit) {
   }
   return shown
 }
+
+/**
+ * Income per month in RUNE: swap fees, and what the reserve emitted on top.
+ * Midgard's blockRewards can dip below 0, which is kept. The last month is
+ * still running.
+ */
+export function incomeHistory(intervals) {
+  return (intervals ?? []).map((it) => ({
+    time: +it.startTime * 1000,
+    fees: +it.liquidityFees / E8,
+    emission: +it.blockRewards / E8,
+  }))
+}
+
+// Emission under this share of a month's income counts as switched off
+const EMISSION_OFF = 0.01
+
+/**
+ * Both sources over the whole history; null without months. `offSince` is the
+ * first month after emission last mattered, null while it still does.
+ */
+export function incomeTotals(months) {
+  if (!months.length) return null
+  const fees = sum(months, (m) => m.fees)
+  const emission = sum(months, (m) => m.emission)
+  const last = months.findLastIndex(
+    (m) => m.emission > EMISSION_OFF * (m.fees + m.emission)
+  )
+  return {
+    fees,
+    emission,
+    total: fees + emission,
+    feesShare: ratio(fees, fees + emission),
+    emissionShare: ratio(emission, fees + emission),
+    offSince: months[last + 1]?.time ?? null,
+  }
+}
