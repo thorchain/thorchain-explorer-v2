@@ -136,6 +136,13 @@ export function counterpartPools(counterparts, poolVolume, limit) {
 export const lpClaim = (pool) =>
   +pool?.pool_units > 0 ? +pool.LP_units / +pool.pool_units : null
 
+/**
+ * Whether synths are owed at least both sides of the pool, which leaves nothing
+ * for its LPs to redeem. Takes THORNode's pool: Midgard overcounts synths.
+ */
+export const claimedBySynths = (pool) =>
+  +pool?.balance_asset > 0 && +pool.synth_supply >= +pool.balance_asset * 2
+
 /** What LP units can be redeemed for, in the pool's asset and RUNE. */
 export function redeemable(units, pool) {
   const share = +pool?.pool_units > 0 ? +units / +pool.pool_units : 0

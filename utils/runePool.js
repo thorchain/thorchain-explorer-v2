@@ -1,5 +1,6 @@
 // Logic behind /pools/runepool, kept out of the .vue file so it can be tested.
 import { networkSetting } from './pendulum.js'
+import { claimedBySynths } from './poolOverview.js'
 import { shortAsset } from './poolsOverview.js'
 
 const E8 = 1e8
@@ -55,7 +56,7 @@ export function positionRows(positions, thorPools) {
         added: (+p.rune_deposit_value * 2) / E8,
         share: pool ? ratio(+p.units, +pool.LP_units) : undefined,
         synths: pool ? ratio(+pool.synth_supply, both) : undefined,
-        claimed: !!pool && both > 0 && +pool.synth_supply >= both,
+        claimed: claimedBySynths(pool),
         moved: Math.max(+p.last_add_height || 0, +p.last_withdraw_height || 0),
       }
     })
