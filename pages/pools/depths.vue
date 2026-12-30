@@ -26,17 +26,12 @@
       <nuxt-link class="ov-link" :to="`/pool/${pool}`">
         Open {{ ticker }} pool
       </nuxt-link>
-      <div class="ov-options" role="group" aria-label="Period">
-        <button
-          v-for="p in periods"
-          :key="p.mode"
-          type="button"
-          :aria-pressed="String(period.mode === p.mode)"
-          @click="setQuery('period', p.mode)"
-        >
-          {{ p.text }}
-        </button>
-      </div>
+      <option-toggle
+        label="Period"
+        :options="periods.map((p) => ({ key: p.mode, text: p.text }))"
+        :value="period.mode"
+        @input="setQuery('period', $event)"
+      />
     </div>
 
     <p v-if="!loading && !points.length" class="ov-card ov-empty">
@@ -470,7 +465,7 @@ small {
   align-items: center;
   gap: $space-12 $space-16;
 
-  .ov-options {
+  .option-toggle {
     margin-left: auto;
 
     @media (max-width: 640px) {

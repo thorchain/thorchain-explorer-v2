@@ -8,17 +8,12 @@
         <h1>Earnings</h1>
         <p>What THORChain earns, and where every RUNE of it goes.</p>
       </div>
-      <div class="er-periods" role="group" aria-label="Period">
-        <button
-          v-for="o in periods"
-          :key="o.key"
-          type="button"
-          :aria-pressed="String(period === o.key)"
-          @click="setPeriod(o.key)"
-        >
-          {{ o.text }}
-        </button>
-      </div>
+      <option-toggle
+        label="Period"
+        :options="periods"
+        :value="period"
+        @input="setPeriod"
+      />
     </div>
 
     <p v-if="failed" class="ov-card ov-empty">
@@ -638,7 +633,6 @@ export default {
   color: var(--sec-font-color);
 }
 
-.er-periods,
 .er-filter {
   display: flex;
   flex-wrap: wrap;

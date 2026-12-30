@@ -33,17 +33,12 @@
             Both sides of every pool, at the prices of the time
           </span>
         </div>
-        <div class="ov-options" role="group" aria-label="Period">
-          <button
-            v-for="p in periods"
-            :key="p.mode"
-            type="button"
-            :aria-pressed="String(period.mode === p.mode)"
-            @click="setPeriod(p.mode)"
-          >
-            {{ p.text }}
-          </button>
-        </div>
+        <option-toggle
+          label="Period"
+          :options="periods.map((p) => ({ key: p.mode, text: p.text }))"
+          :value="period.mode"
+          @input="setPeriod"
+        />
       </div>
       <div v-if="loading" class="tv-chart sk" />
       <p v-else-if="!series.length" class="ov-empty">

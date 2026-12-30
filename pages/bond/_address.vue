@@ -34,30 +34,13 @@
           Last churn · block
           <b class="mono">{{ pf.lastChurn.height | number('0,0') }}</b>
         </span>
-        <div
+        <option-toggle
           v-tooltip="usdReady ? null : 'RUNE prices are not available yet'"
-          class="unit-toggle"
-          role="group"
-          aria-label="Show amounts in"
-        >
-          <button
-            type="button"
-            :class="{ active: !isUsd }"
-            :aria-pressed="String(!isUsd)"
-            @click="unit = 'rune'"
-          >
-            RUNE
-          </button>
-          <button
-            type="button"
-            :class="{ active: isUsd }"
-            :aria-pressed="String(isUsd)"
-            :disabled="!usdReady"
-            @click="unit = 'usd'"
-          >
-            USD
-          </button>
-        </div>
+          label="Show amounts in"
+          :options="unitOptions"
+          :value="isUsd ? 'usd' : 'rune'"
+          @input="unit = $event"
+        />
         <span v-if="isUsd" class="unit-note dim small">
           Past churns at RUNE's price on payout day, current bond and churn at
           today's price
@@ -819,24 +802,11 @@
           </div>
         </div>
         <div class="bp-head-actions bp-head-actions--history">
-          <div class="unit-toggle" role="group" aria-label="Group history by">
-            <button
-              type="button"
-              :class="{ active: !byMonth }"
-              :aria-pressed="String(!byMonth)"
-              @click="byMonth = false"
-            >
-              By churn
-            </button>
-            <button
-              type="button"
-              :class="{ active: byMonth }"
-              :aria-pressed="String(byMonth)"
-              @click="byMonth = true"
-            >
-              By month
-            </button>
-          </div>
+          <option-toggle
+            v-model="byMonth"
+            label="Group history by"
+            :options="historyGroups"
+          />
           <label v-if="!byMonth" class="bp-search">
             <search-icon class="bp-search__icon" />
             <input
@@ -1224,6 +1194,10 @@ export default {
       expanded: {},
       // churn history grouped by calendar month
       byMonth: false,
+      historyGroups: [
+        { key: false, text: 'By churn' },
+        { key: true, text: 'By month' },
+      ],
       search: '',
       sort: 'latest',
       // Bond by node: default = bond, largest first (the portfolio order)
@@ -1263,6 +1237,12 @@ export default {
       return this.isUsd
         ? avgEarningPrice(this.runePf, +this.runePrice, this.priceHistory)
         : null
+    },
+    unitOptions() {
+      return [
+        { key: 'rune', text: 'RUNE' },
+        { key: 'usd', text: 'USD', disabled: !this.usdReady },
+      ]
     },
     isUsd() {
       return this.unit === 'usd' && this.usdReady
@@ -2411,42 +2391,6 @@ $refund: #e0559a;
   gap: $space-8;
   font-size: 0.85rem;
   color: var(--sec-font-color);
-}
-.unit-toggle {
-  display: inline-flex;
-  padding: 3px;
-  border: 1px solid var(--border-color);
-  border-radius: 999px;
-  background: var(--card-bg-color);
-
-  button {
-    appearance: none;
-    border: 0;
-    border-radius: 999px;
-    padding: $space-4 $space-12;
-    background: transparent;
-    color: var(--font-color);
-    font: inherit;
-    font-size: 0.78rem;
-    font-weight: 600;
-    cursor: pointer;
-
-    &:hover:not(:disabled) {
-      color: var(--sec-font-color);
-    }
-    &:focus-visible {
-      outline: 2px solid var(--primary-color);
-      outline-offset: 1px;
-    }
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.5;
-    }
-    &.active {
-      background: color-mix(in srgb, var(--primary-color) 18%, transparent);
-      color: var(--primary-color);
-    }
-  }
 }
 .unit-note {
   align-self: center;

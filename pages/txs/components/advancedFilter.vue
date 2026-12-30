@@ -98,17 +98,13 @@
           <div class="range">
             <div class="range__head">
               <span class="field-label">Range</span>
-              <div class="switch" role="group" aria-label="Range by">
-                <button
-                  v-for="r in ['Block height', 'Date']"
-                  :key="r"
-                  type="button"
-                  :aria-pressed="String(rangeBy === r)"
-                  @click="rangeBy = r"
-                >
-                  {{ r }}
-                </button>
-              </div>
+              <option-toggle
+                v-model="rangeBy"
+                label="Range by"
+                :options="
+                  ['Block height', 'Date'].map((r) => ({ key: r, text: r }))
+                "
+              />
             </div>
             <div v-if="rangeBy === 'Date'" class="range__row">
               <date-picker
@@ -525,30 +521,6 @@ input:focus-visible,
 
     ::v-deep .mx-datepicker {
       width: 100%;
-    }
-  }
-}
-
-.switch {
-  display: flex;
-  gap: $space-4;
-  padding: $space-3;
-  border: 1px solid var(--border-color);
-  border-radius: $radius-lg;
-
-  button {
-    min-height: 30px;
-    padding: 0 $space-10;
-    border: none;
-    border-radius: $radius-md;
-    background: none;
-    color: var(--font-color);
-    font-size: $font-size-xs;
-    font-weight: 600;
-
-    &[aria-pressed='true'] {
-      background: var(--active-bg-color);
-      color: var(--sec-font-color);
     }
   }
 }
