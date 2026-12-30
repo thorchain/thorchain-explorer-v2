@@ -19,10 +19,6 @@ export default {
     return {
       routes: [
         {
-          text: 'Pool Earnings',
-          link: '/pools/earnings',
-        },
-        {
           text: 'Rune Pool',
           link: '/pools/runepool',
         },
@@ -32,7 +28,12 @@ export default {
   computed: {
     ownTitle() {
       const path = this.$route.path.replace(/\/+$/, '')
-      return ['/pools', '/pools/tvl', '/pools/depths'].includes(path)
+      return [
+        '/pools',
+        '/pools/tvl',
+        '/pools/depths',
+        '/pools/earnings',
+      ].includes(path)
     },
   },
 }
