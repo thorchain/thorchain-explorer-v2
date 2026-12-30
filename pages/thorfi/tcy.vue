@@ -50,6 +50,24 @@
       </div>
     </div>
 
+    <!-- Economics -->
+    <section v-if="info !== null" class="ov-card">
+      <div class="ov-head">
+        <h2>Economics</h2>
+        <span class="label">Market caps use total supply</span>
+      </div>
+      <div class="ov-cells tc-economics">
+        <div v-for="e in economicsCells" :key="e.label">
+          <span class="label">{{ e.label }}</span>
+          <span class="ov-value mono">
+            <i v-if="!info" class="sk" style="width: 6rem" />
+            <template v-else>{{ e.value || '—' }}</template>
+          </span>
+          <span class="label">{{ e.note }}</span>
+        </div>
+      </div>
+    </section>
+
     <!-- Earnings and staking -->
     <div class="tc-row tc-row--wide">
       <section class="ov-card">
@@ -497,6 +515,7 @@ import {
   stakingDays,
   tcyApr,
   tcyClaims,
+  tcyEconomics,
   tcyFunctions,
   tcySupply,
 } from '~/utils/tcy'
@@ -598,8 +617,34 @@ export default {
     apr() {
       return tcyApr(this.info, this.runePrice)
     },
-    marketCap() {
-      return this.info && this.info.TCYSupply * this.info.price
+    economics() {
+      return tcyEconomics(this.info, this.runePrice)
+    },
+    economicsCells() {
+      const e = this.economics
+      const { info } = this
+      return [
+        {
+          label: 'Market cap',
+          value: e && this.usd(e.marketCap),
+          note: info && `${compactAxis(info.TCYSupply)} TCY`,
+        },
+        {
+          label: 'vs RUNE market cap',
+          value: e?.vsRune && this.pct(e.vsRune),
+          note: e?.runeCap && `RUNE market cap ${this.usd(e.runeCap)}`,
+        },
+        {
+          label: 'Multiple',
+          value: e?.multiple && `${e.multiple.toFixed(1)}×`,
+          note: 'Market cap ÷ yearly earnings',
+        },
+        {
+          label: 'Yearly earnings',
+          value: e?.yearlyEarnings && `≈ ${this.usd(e.yearlyEarnings)}`,
+          note: 'Last 7 days × 52',
+        },
+      ]
     },
     poolDepth() {
       const pool = this.pools?.find((p) => p.asset === 'THOR.TCY')
@@ -650,7 +695,7 @@ export default {
           extra: this.payoutExtra,
         },
         {
-          label: 'Earned, last 7 days',
+          label: 'Earnings (7D)',
           value: info && this.compact(week),
           unit: 'RUNE',
           note: info && runePrice && `≈ ${this.usd(week * runePrice)}`,
@@ -661,7 +706,7 @@ export default {
           note:
             info &&
             [
-              `Market cap ${this.usd(this.marketCap)}`,
+              runePrice && `${(info.price / runePrice).toFixed(4)} RUNE`,
               this.poolDepth && `pool depth ≈ ${this.usd(this.poolDepth)}`,
             ]
               .filter(Boolean)
@@ -691,11 +736,6 @@ export default {
           note:
             info &&
             `${value(info.total_tcy_locked)} · ${this.compact(info.stcy_minted / 1e8)} sTCY minted`,
-        },
-        {
-          label: 'Price / earnings',
-          value: this.apr ? `${(1 / this.apr).toFixed(1)}×` : '',
-          note: 'Market cap ÷ a year of earnings',
         },
       ]
     },
@@ -952,6 +992,13 @@ function compactAxis(value) {
 @import '~assets/styles/overview-cards';
 @import '~assets/styles/thorfi';
 
+.tc-economics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+
+  @media (max-width: 1100px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .tc-total {
   font-size: $font-size-sm;
   color: var(--tone, var(--sec-font-color));
