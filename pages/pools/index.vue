@@ -336,7 +336,6 @@ export default {
         { key: 'month', text: '30D', note: 'Last 30 days', api: 'Month' },
         { key: 'year', text: 'Year', note: 'Last year', api: 'Year' },
       ],
-      period: 'day',
       // pool history by period; null when it could not be loaded
       histories: {},
       loaded: false,
@@ -409,6 +408,10 @@ export default {
     tab() {
       const { tab } = this.$route.query
       return TABS.includes(tab) ? tab : 'pools'
+    },
+    period() {
+      const { period } = this.$route.query
+      return this.periods.some((p) => p.key === period) ? period : 'day'
     },
     day() {
       return this.histories.day ?? undefined
@@ -679,13 +682,16 @@ export default {
     // On phones the open tab can be scrolled out of the row, and the counts
     // widen the tabs as they load
     tab: 'showTab',
+    period: 'loadHistory',
     tabCounts: 'showTab',
   },
   async mounted() {
     this.showTab()
     // Pools, RUNE price and block height come from the store
     await Promise.all([
-      this.loadHistory(),
+      this.loadHistory(this.period),
+      // the table shows the last 24 hours whatever the period
+      this.period !== 'day' && this.loadHistory('day'),
       this.load('thorNetwork', this.$api.getThorNetwork()),
       this.load('vaults', this.$api.getAsgard()),
       this.load('tradeAssets', this.$api.getTradeAssets(), (d) => d ?? []),
@@ -727,11 +733,11 @@ export default {
       }
     },
     setPeriod(period) {
-      this.period = period
-      this.loadHistory()
+      const query = { ...this.$route.query, period }
+      if (period === 'day') delete query.period
+      this.$router.replace({ query })
     },
-    async loadHistory() {
-      const { period } = this
+    async loadHistory(period) {
       if (this.histories[period]) return
       const { api } = this.periods.find((o) => o.key === period)
       let pools = null

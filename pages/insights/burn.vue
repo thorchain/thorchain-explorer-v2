@@ -90,7 +90,9 @@
         <option-toggle
           class="burn-interval"
           label="Period"
-          :options="Object.entries(intervals).map(([key, text]) => ({ key, text }))"
+          :options="
+            Object.entries(intervals).map(([key, text]) => ({ key, text }))
+          "
           :value="selectedInterval"
           @input="changeInterval"
         />
@@ -159,7 +161,7 @@ use([
   LegendComponent,
 ])
 export default {
-  components: { Burn, RuneAsset, VChart,Rune },
+  components: { Burn, RuneAsset, VChart, Rune },
   data() {
     return {
       selectedUnit: 'rune',
@@ -177,7 +179,6 @@ export default {
       uncirculatedSupply: undefined,
       circulatingSupply: undefined,
       burnChart: undefined,
-      selectedInterval: '24h',
       intervals: {
         '24h': '24H',
         '7d': '7D',
@@ -197,12 +198,19 @@ export default {
     ...mapGetters({
       runePrice: 'getRunePrice',
     }),
+    selectedInterval() {
+      const { period } = this.$route.query
+      return Object.keys(this.intervals).includes(period) ? period : '24h'
+    },
     displayTotalBurned() {
       if (this.selectedUnit === 'dollar') {
         return this.totalBurned * this.runePrice
       }
       return this.totalBurned
     },
+  },
+  watch: {
+    selectedInterval: 'fetchData',
   },
   mounted() {
     this.updateInterval = setInterval(() => {
@@ -383,9 +391,10 @@ export default {
       )
     },
 
-    changeInterval(intervalKey) {
-      this.selectedInterval = intervalKey
-      this.fetchData(intervalKey)
+    changeInterval(period) {
+      const query = { ...this.$route.query, period }
+      if (period === '24h') delete query.period
+      this.$router.replace({ query })
     },
     getBurnData() {
       this.$api
