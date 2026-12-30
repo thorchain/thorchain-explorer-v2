@@ -317,7 +317,8 @@ export default {
 .lp-table {
   gap: 0;
   padding: 0;
-  overflow: hidden;
+  // hidden would keep the table header from sticking to the page
+  overflow: clip;
 }
 .lp-controls {
   display: flex;
