@@ -2,26 +2,29 @@
   <section class="identity">
     <div class="top">
       <div class="who">
-        <Avatar :name="address" class="avatar" aria-hidden="true" />
+        <slot name="avatar">
+          <Avatar :name="address" class="avatar" aria-hidden="true" />
+        </slot>
         <div class="who__text">
           <div class="title">
-            <h1>Address</h1>
+            <h1>{{ title }}</h1>
             <span v-if="label" class="label">{{ label }}</span>
             <slot name="chips" />
           </div>
           <div class="full">
             <span class="mono">{{ address }}</span>
             <Copy :str-copy="address" class="tool" />
-            <qr-btn :qrcode="address" class="tool" />
+            <qr-btn v-if="qr" :qrcode="address" class="tool" />
           </div>
           <p v-if="activity" class="activity">
             <address-icon name="clock" :size="13" />
             {{ activity }}
           </p>
+          <slot name="details" />
         </div>
       </div>
       <div class="total">
-        <span>Total value</span>
+        <span>{{ totalLabel }}</span>
         <span v-if="total === null" class="sk" />
         <strong v-else-if="total === 0 && totalFailed" class="mono">—</strong>
         <strong v-else class="mono">{{ +total.toFixed(2) | currency }}</strong>
@@ -38,8 +41,11 @@
         class="cell"
         @click="cell.tab && $emit('open', cell.tab)"
       >
-        <span class="tile" :class="{ [cell.key]: cell.value !== null }">
-          <address-icon :name="cell.key" :size="16" />
+        <span
+          class="tile"
+          :class="{ [cell.icon || cell.key]: cell.value !== null }"
+        >
+          <address-icon :name="cell.icon || cell.key" :size="16" />
         </span>
         <span class="cell__text">
           <span class="cell__label">{{ cell.label }}</span>
@@ -63,14 +69,18 @@ export default {
   components: { AddressIcon },
   props: {
     address: { type: String, required: true },
+    title: { type: String, default: 'Address' },
     label: { type: String, default: '' },
+    qr: { type: Boolean, default: true },
     activity: { type: String, default: '' },
     // null while nothing is known yet
     total: { type: Number, default: null },
     // some of it couldn't be loaded, so a total of 0 is not a real 0
     totalFailed: { type: Boolean, default: false },
+    totalLabel: { type: String, default: 'Total value' },
     totalNote: { type: String, default: '' },
-    // { key, label, value, note, tab, loading, failed }; value null: none
+    // { key, icon, label, value, note, tab, loading, failed }; value null: none,
+    // icon: an AddressIcon name when it isn't the key
     cells: { type: Array, required: true },
   },
 }
@@ -273,7 +283,8 @@ button.cell {
   background: color-mix(in srgb, var(--hue) 16%, transparent);
   color: var(--hue);
 
-  &.wallet {
+  &.wallet,
+  &.clock {
     --hue: var(--sec-font-color);
   }
   &.liquidity {
@@ -282,7 +293,11 @@ button.cell {
   &.bond {
     --hue: var(--hue-blue);
   }
-  &.tcy {
+  &.transfer {
+    --hue: var(--hue-blue);
+  }
+  &.tcy,
+  &.out {
     --hue: var(--hue-amber);
   }
 }
