@@ -1,160 +1,106 @@
 <template>
   <div class="vault-view">
-    <!-- Header -->
-    <div class="vv-header">
-      <span class="vv-badge">AV</span>
-      <div class="vv-identity">
-        <div class="vv-title-row">
-          <span class="vv-title">Asgard vault</span>
-          <span :class="['vv-status', { 'vv-status--active': isActive }]">
-            <span class="vv-status__dot" />
-            {{ statusLabel }}
-          </span>
-        </div>
-        <div class="vv-pubkey">
+    <!-- No QR code: funds sent straight to a vault without a memo are lost -->
+    <identity-card
+      :address="address"
+      title="Asgard vault"
+      :qr="false"
+      :total="pools ? totalValue : null"
+      total-label="Vault value"
+      :total-note="
+        unpricedCount ? `Without ${unpricedCount} unpriced assets` : ''
+      "
+      :cells="cells"
+    >
+      <template #avatar>
+        <span class="badge" aria-hidden="true">AV</span>
+      </template>
+      <template #chips>
+        <span class="status" :class="statusLabel.toLowerCase()">
+          {{ statusLabel }}
+        </span>
+        <button
+          v-for="p in panels"
+          :key="p.key"
+          type="button"
+          class="chip-button"
+          :aria-expanded="String(panel === p.key)"
+          @click="togglePanel(p.key)"
+        >
+          {{ p.text }}
+          <span class="caret" :class="{ open: panel === p.key }" />
+        </button>
+      </template>
+      <template #details>
+        <div class="pubkey">
+          Public key
           <span v-tooltip="vault.pub_key" class="mono">
             {{ short(vault.pub_key, 14, 6) }}
           </span>
           <Copy :str-copy="vault.pub_key" size="small" />
         </div>
-      </div>
-      <span class="vv-spacer" />
-      <div class="vv-header-actions">
-        <span class="vv-btn-group">
-          <button
-            type="button"
-            :class="['vv-btn', { 'vv-btn--on': panel === 'members' }]"
-            @click="togglePanel('members')"
-          >
-            {{ (vault.membership || []).length }} node members
-          </button>
-          <nuxt-link
-            v-tooltip="'Show members on the Nodes page'"
-            :to="{ path: '/nodes', query: { search: thorAddress } }"
-            class="vv-btn vv-btn--icon"
-            aria-label="Show vault members on the Nodes page"
-          >
-            <svg
-              aria-hidden="true"
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path
-                d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"
-              />
-              <path
-                d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
-              />
-            </svg>
-          </nuxt-link>
-        </span>
-        <button
-          type="button"
-          :class="['vv-btn', { 'vv-btn--on': panel === 'routers' }]"
-          @click="togglePanel('routers')"
-        >
-          {{ (vault.routers || []).length }} routers
-        </button>
-      </div>
-    </div>
+      </template>
+    </identity-card>
 
-    <div v-if="panel" class="vv-panel">
-      <template v-if="panel === 'members'">
+    <section v-if="panel === 'members'" class="section">
+      <div class="section-head">
+        <h2>Node members</h2>
+        <nuxt-link
+          :to="{ path: '/nodes', query: { search: thorAddress } }"
+          class="link hint"
+        >
+          View on the Nodes page
+        </nuxt-link>
+      </div>
+      <div class="panel">
         <nuxt-link
           v-for="n in memberNodes"
           :key="n"
           :to="`/node/${n}`"
-          class="vv-chip mono"
+          class="panel__item mono"
         >
           {{ short(n, 8, 6) }}
         </nuxt-link>
-        <span v-if="!memberNodes.length" class="vv-muted">
-          Loading node members…
+        <span v-if="!memberNodes.length" class="hint">
+          {{ nodes ? 'No node members found' : 'Loading node members…' }}
         </span>
-      </template>
-      <template v-else>
+      </div>
+    </section>
+
+    <section v-else-if="panel === 'routers'" class="section">
+      <div class="section-head">
+        <h2>Routers</h2>
+      </div>
+      <div class="panel">
         <nuxt-link
           v-for="r in vault.routers"
           :key="r.chain"
           :to="`/address/${r.router}`"
-          class="vv-chip"
+          class="panel__item"
         >
-          <img
-            class="vv-icon-sm"
-            :src="assetImage(baseChainAsset(r.chain))"
-            @error="imgErr"
-          />
-          <span class="vv-chip__chain">{{ r.chain }}</span>
+          <asset-icon :asset="baseChainAsset(r.chain)" height="1.2rem" />
+          <b>{{ r.chain }}</b>
           <span class="mono">{{ short(r.router, 8, 6) }}</span>
         </nuxt-link>
-      </template>
-    </div>
+      </div>
+    </section>
 
-    <!-- Stat strip -->
-    <div class="vv-stats">
-      <div class="vv-stat">
-        <span class="vv-label">Vault value</span>
-        <span class="vv-stat__big mono">{{ usd0(totalValue) }}</span>
-      </div>
-      <div class="vv-stat">
-        <span class="vv-label">Holdings</span>
-        <span class="vv-stat__val mono">
-          {{ assetCount }}
-          <small>assets on {{ groups.length }} chains</small>
-        </span>
-      </div>
-      <div class="vv-stat">
-        <span class="vv-label">Pending outbound</span>
-        <span class="vv-stat__val vv-stat__val--warn mono">
-          <template v-if="queueLoaded">
-            {{ usd0(pendingValue) }}
-            <small>· {{ outAll.length }} txs</small>
-          </template>
-          <template v-else>—</template>
-        </span>
-      </div>
-      <div class="vv-stat">
-        <span class="vv-label">Ins / Outs</span>
-        <span class="vv-stat__val mono">
-          {{ vault.inbound_tx_count | number('0,0') }}
-          <span class="vv-faint">/</span>
-          {{ vault.outbound_tx_count | number('0,0') }}
-        </span>
-      </div>
-      <div class="vv-stat">
-        <span class="vv-label">Created at block</span>
-        <span class="vv-stat__val mono">
-          {{ vault.block_height | number('0,0') }}
-        </span>
-      </div>
-    </div>
-
-    <div class="vv-body">
-      <!-- Holdings by chain -->
-      <div class="vv-col">
-        <div class="vv-section-head">
-          <div class="vv-section-title">
-            <span>Holdings by chain</span>
-            <small v-if="unpricedCount">{{ unpricedCount }} unpriced</small>
-          </div>
-          <div class="vv-section-actions">
-            <button type="button" class="vv-btn-sm" @click="setAll(true)">
+    <div class="columns">
+      <section class="section">
+        <div class="section-head">
+          <h2>Holdings by chain</h2>
+          <div v-if="groups.length" class="actions">
+            <button type="button" class="text-button" @click="setAll(true)">
               Expand all
             </button>
-            <button type="button" class="vv-btn-sm" @click="setAll(false)">
+            <button type="button" class="text-button" @click="setAll(false)">
               Collapse all
             </button>
           </div>
         </div>
 
-        <div v-if="totalValue > 0" class="vv-alloc">
-          <div class="vv-alloc__bar">
+        <div v-if="totalValue > 0" class="split">
+          <div class="split__bar">
             <span
               v-for="g in groups"
               :key="g.chain"
@@ -162,7 +108,7 @@
               :style="{ background: g.color, width: g.share + '%' }"
             />
           </div>
-          <div class="vv-alloc__legend">
+          <div class="split__legend">
             <span v-for="g in groups.slice(0, 6)" :key="g.chain">
               <i :style="{ background: g.color }" />
               {{ g.name }}
@@ -171,220 +117,211 @@
           </div>
         </div>
 
-        <div class="vv-table">
-          <div class="vv-row vv-row--head">
-            <span>Chain · Asset</span>
-            <span class="r">Balance</span>
-            <span class="r hide-sm">Price</span>
-            <span class="r">Value</span>
-            <span class="r hide-sm">Share</span>
-          </div>
-
-          <div v-for="g in groups" :key="g.chain" class="vv-group">
-            <div class="vv-row vv-row--group">
-              <div class="vv-group__main">
-                <button
-                  type="button"
-                  class="vv-chevron"
-                  :class="{ 'vv-chevron--closed': !isOpen(g.chain) }"
-                  :aria-label="`Toggle ${g.name}`"
-                  @click="toggle(g.chain)"
-                >
-                  ▾
-                </button>
-                <img
-                  class="vv-icon"
-                  :src="assetImage(baseChainAsset(g.chain))"
-                  @error="imgErr"
-                />
-                <span class="vv-group__name">{{ g.name }}</span>
-                <span v-if="g.address" class="vv-addr">
-                  <span v-tooltip="g.address" class="mono">
-                    {{ short(g.address, 10, 8) }}
-                  </span>
-                  <Copy :str-copy="g.address" size="small" />
-                  <a
-                    v-if="g.explorerUrl"
-                    v-tooltip="'View on chain explorer'"
-                    v-bind="explorerLinkAttrs(g.explorerUrl, 'noopener')"
-                    target="_blank"
-                    class="vv-ext"
-                    :aria-label="`View ${g.name} address on explorer`"
-                  >
-                    <svg
-                      aria-hidden="true"
-                      width="12"
-                      height="12"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
+        <p v-if="!groups.length" class="section-empty">
+          This vault holds no assets.
+        </p>
+        <div v-else>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Chain · asset</th>
+                <th scope="col" class="r wide">Balance</th>
+                <th scope="col" class="r wide">Price</th>
+                <th scope="col" class="r">Value</th>
+                <th scope="col" class="r wide">Share</th>
+              </tr>
+            </thead>
+            <tbody v-for="g in groups" :key="g.chain">
+              <tr>
+                <th scope="row">
+                  <span class="asset">
+                    <button
+                      type="button"
+                      class="toggle"
+                      :aria-expanded="String(isOpen(g.chain))"
+                      :aria-label="`${g.name} assets`"
+                      @click="toggle(g.chain)"
                     >
-                      <path d="M14 4h6v6" />
-                      <path d="M20 4 10 14" />
-                      <path
-                        d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"
-                      />
-                    </svg>
-                  </a>
-                </span>
-                <span class="vv-muted">
-                  {{
-                    g.assets.length === 1
-                      ? '1 asset'
-                      : `${g.assets.length} assets`
-                  }}
-                </span>
-              </div>
-              <span class="r mono vv-strong">{{ usd0(g.value) }}</span>
-              <span class="r mono hide-sm">{{ pct(g.share) }}</span>
-            </div>
-
-            <template v-if="isOpen(g.chain)">
-              <div
-                v-for="a in g.assets"
-                :key="a.asset"
-                class="vv-row vv-row--asset"
-              >
-                <div class="vv-asset">
-                  <img
-                    class="vv-icon-sm"
-                    :src="assetImage(a.asset)"
-                    @error="imgErr"
-                  />
-                  <nuxt-link :to="`/pool/${a.asset}`" class="vv-asset__sym">
-                    {{ a.ticker }}
-                  </nuxt-link>
-                  <span v-tooltip="a.contract" class="vv-asset__contract mono">
-                    {{ a.contract ? short(a.contract, 6, 4) : 'Native' }}
+                      <span class="caret" :class="{ open: isOpen(g.chain) }" />
+                    </button>
+                    <asset-icon :asset="baseChainAsset(g.chain)" />
+                    <span>
+                      <b>{{ g.name }}</b>
+                      <span class="sub chain-sub">
+                        {{ g.assets.length }}
+                        {{ g.assets.length === 1 ? 'asset' : 'assets' }}
+                        <template v-if="g.address">
+                          <span v-tooltip="g.address" class="mono address">
+                            {{ short(g.address, 6, 4) }}
+                          </span>
+                          <Copy :str-copy="g.address" size="small" />
+                          <a
+                            v-if="g.explorerUrl"
+                            v-tooltip="'View on chain explorer'"
+                            v-bind="
+                              explorerLinkAttrs(g.explorerUrl, 'noopener')
+                            "
+                            target="_blank"
+                            class="external"
+                            :aria-label="`View ${g.name} address on its explorer`"
+                          >
+                            <external-icon aria-hidden="true" />
+                          </a>
+                        </template>
+                      </span>
+                    </span>
                   </span>
-                </div>
-                <span class="r mono">{{ a.balance | number('0,0.0000') }}</span>
-                <span class="r mono vv-dim hide-sm">
-                  {{ a.price ? usdPrice(a.price) : '—' }}
-                </span>
-                <span :class="['r', 'mono', { 'vv-faint': !a.price }]">
-                  {{ a.price ? usd2(a.value) : 'Unpriced' }}
-                </span>
-                <div class="r hide-sm">
-                  <div class="vv-minibar">
-                    <span
-                      :style="{
-                        background: g.color,
-                        width: (g.value ? (a.value / g.value) * 100 : 0) + '%',
-                      }"
-                    />
-                  </div>
-                </div>
-              </div>
-            </template>
+                </th>
+                <td colspan="2" class="wide" />
+                <td class="r mono strong">{{ usd0(g.value) }}</td>
+                <td class="r mono strong wide">{{ pct(g.share) }}</td>
+              </tr>
+              <template v-if="isOpen(g.chain)">
+                <tr v-for="a in g.assets" :key="a.asset" class="asset-row">
+                  <th scope="row">
+                    <span class="asset">
+                      <asset-icon :asset="a.asset" height="1.3rem" />
+                      <span>
+                        <nuxt-link :to="`/pool/${a.asset}`" class="link">
+                          {{ a.ticker }}
+                        </nuxt-link>
+                        <span
+                          v-tooltip="a.contract"
+                          class="sub wide-block mono"
+                        >
+                          {{ a.contract ? short(a.contract, 6, 4) : 'Native' }}
+                        </span>
+                        <span class="sub narrow-block mono">
+                          {{ a.balance | number('0,0.0000') }}
+                        </span>
+                      </span>
+                    </span>
+                  </th>
+                  <td class="r mono wide">
+                    {{ a.balance | number('0,0.0000') }}
+                  </td>
+                  <td class="r mono wide price">
+                    {{ a.price ? usdPrice(a.price) : '—' }}
+                  </td>
+                  <td class="r mono">
+                    <template v-if="a.price">{{ usd2(a.value) }}</template>
+                    <span v-else class="faint">No price</span>
+                  </td>
+                  <td class="r mono wide" :class="{ faint: !a.value }">
+                    {{ a.price ? pct(a.share) : '—' }}
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2>Ongoing outbounds</h2>
+          <span class="hint">~6s blocks</span>
+        </div>
+        <div class="filter">
+          <div class="tabs" role="group" aria-label="Outbounds">
+            <button
+              v-for="f in filters"
+              :key="f.key"
+              type="button"
+              :aria-pressed="String(outFilter === f.key)"
+              @click="outFilter = f.key"
+            >
+              {{ f.key }}
+              <span class="mono">{{ f.count }}</span>
+            </button>
           </div>
         </div>
-      </div>
-
-      <!-- Ongoing outbounds -->
-      <div class="vv-col">
-        <div class="vv-section-head">
-          <div class="vv-section-title">
-            <span>Ongoing outbounds</span>
-          </div>
-          <small class="vv-muted">~6s blocks</small>
-        </div>
-
-        <option-toggle
-          v-model="outFilter"
-          label="Outbounds"
-          :options="filters"
-        />
-
-        <div class="vv-outs">
-          <div v-for="o in outbounds" :key="o.key" class="vv-out">
-            <div class="vv-out__top">
-              <asset-icon class="vv-icon" :asset="o.asset" height="24px" />
-              <div class="vv-out__amt">
+        <p v-if="!queueLoaded" class="section-empty">Loading outbounds…</p>
+        <p v-else-if="queueFailed" class="section-empty">
+          Couldn't load the outbounds.
+        </p>
+        <p v-else-if="!outbounds.length" class="section-empty">
+          No outbounds in this state
+        </p>
+        <ul v-else class="outs">
+          <li v-for="o in outbounds" :key="o.key">
+            <div class="out__top">
+              <asset-icon :asset="o.asset" />
+              <span class="out__amount">
                 <span>
                   <b class="mono">{{
                     o.amount | number(o.amount < 100 ? '0,0.0000' : '0,0')
                   }}</b>
-                  <span class="vv-dim">{{ o.ticker }}</span>
+                  {{ o.ticker }}
                 </span>
-                <span v-if="o.usd" class="vv-muted mono">
-                  ≈ {{ usd0(o.usd) }}
-                </span>
-              </div>
-              <span class="vv-type">{{ o.type }}</span>
-              <span :class="['vv-pill', `vv-pill--${o.status.toLowerCase()}`]">
-                <span class="vv-status__dot" />
+                <span v-if="o.usd" class="sub mono">≈ {{ usd0(o.usd) }}</span>
+              </span>
+              <span class="pill">{{ o.type }}</span>
+              <span class="pill" :class="o.status.toLowerCase()">
                 {{ o.status }}
               </span>
             </div>
-            <div class="vv-out__addr">
-              <span class="vv-faint">To</span>
-              <span v-tooltip="o.to" class="mono vv-ellipsis">
-                {{ short(o.to, 10, 8) }}
-              </span>
-              <a
-                v-if="o.toUrl"
-                v-bind="explorerLinkAttrs(o.toUrl, 'noopener')"
-                target="_blank"
-                class="vv-ext"
-                aria-label="View recipient on chain explorer"
-              >
-                <svg
-                  aria-hidden="true"
-                  width="11"
-                  height="11"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M14 4h6v6" />
-                  <path d="M20 4 10 14" />
-                  <path
-                    d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"
-                  />
-                </svg>
-              </a>
-              <span class="vv-spacer" />
-              <span class="vv-faint">In</span>
-              <nuxt-link :to="`/tx/${o.inHash}`" class="mono">
-                {{ short(o.inHash, 4, 4) }}
-              </nuxt-link>
-            </div>
-            <div v-if="o.status === 'Scheduled'" class="vv-out__sched">
+            <div class="out__line">
               <span>
-                Out at
-                <b class="mono">{{ o.height | number('0,0') }}</b>
+                To
+                <a
+                  v-if="o.toUrl"
+                  v-tooltip="o.to"
+                  v-bind="explorerLinkAttrs(o.toUrl, 'noopener')"
+                  target="_blank"
+                  class="link-2 mono"
+                  >{{ short(o.to, 8, 6) }}</a
+                >
+                <span v-else v-tooltip="o.to" class="mono">{{
+                  short(o.to, 8, 6)
+                }}</span>
+              </span>
+              <span>
+                In
+                <nuxt-link :to="`/tx/${o.inHash}`" class="link mono">{{
+                  short(o.inHash, 6, 6)
+                }}</nuxt-link>
+              </span>
+            </div>
+            <div v-if="o.status === 'Scheduled'" class="out__line">
+              <span>
+                Out at <b class="mono">{{ o.height | number('0,0') }}</b>
               </span>
               <span v-if="o.blocksLeft !== undefined">
                 <b class="mono">{{ o.blocksLeft | number('0,0') }}</b>
                 blocks · {{ eta(o.blocksLeft) }}
               </span>
             </div>
-          </div>
-          <div v-if="!queueLoaded" class="vv-empty">Loading outbounds…</div>
-          <div v-else-if="!outbounds.length" class="vv-empty">
-            No outbounds in this state
-          </div>
-        </div>
-      </div>
+          </li>
+        </ul>
+      </section>
     </div>
   </div>
 </template>
 
 <script>
 import { mapGetters } from 'vuex'
-import { assetFromString, getExplorerAddressUrl, explorerLinkAttrs } from '~/utils'
+import moment from 'moment'
+import IdentityCard from './identityCard.vue'
+import {
+  assetFromString,
+  compactNumber,
+  explorerLinkAttrs,
+  getExplorerAddressUrl,
+} from '~/utils'
+import ExternalIcon from '@/assets/images/external.svg?inline'
 
 const QUEUE_POLL_MS = 30000
+const BLOCK_SECONDS = 6
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 export default {
+  name: 'VaultView',
+  components: { ExternalIcon, IdentityCard },
   props: {
+    // the one in the URL: any of the vault's chain addresses
+    address: { type: String, required: true },
     vault: { type: Object, required: true },
   },
   data() {
@@ -395,6 +332,7 @@ export default {
       scheduled: [],
       outQueue: [],
       queueLoaded: false,
+      queueFailed: false,
       pollId: undefined,
     }
   },
@@ -414,8 +352,67 @@ export default {
       return (this.vault.addresses || []).find((a) => a.chain === 'THOR')
         ?.address
     },
-    isActive() {
-      return this.vault.status === 'ActiveVault'
+    panels() {
+      const { membership, routers } = this.vault
+      return [
+        {
+          key: 'members',
+          text: plural(membership?.length ?? 0, 'node member'),
+        },
+        { key: 'routers', text: plural(routers?.length ?? 0, 'router') },
+      ]
+    },
+    cells() {
+      const { inbound_tx_count: ins, outbound_tx_count: outs } = this.vault
+      const count = (v) => this.$options.filters.number(v, '0,0')
+      const pending = this.outAll.length
+      const age = this.chainsHeight?.THOR - this.vault.block_height
+      return [
+        {
+          key: 'holdings',
+          icon: 'wallet',
+          label: 'Holdings',
+          value: this.assetCount ? plural(this.assetCount, 'asset') : null,
+          note: this.assetCount
+            ? `On ${plural(this.groups.length, 'chain')}`
+            : 'No assets left',
+        },
+        {
+          key: 'outbound',
+          icon: 'out',
+          label: 'Pending outbound',
+          loading: !this.queueLoaded || !this.pools,
+          failed: this.queueFailed,
+          value:
+            pending && !this.queueFailed
+              ? this.usdShort(this.pendingValue)
+              : null,
+          note: this.queueFailed
+            ? "Couldn't load"
+            : !this.queueLoaded
+              ? ''
+              : pending
+                ? plural(pending, 'transaction')
+                : 'Nothing to send out',
+        },
+        {
+          key: 'transactions',
+          icon: 'transfer',
+          label: 'Transactions',
+          value: count(+ins + +outs),
+          note: `${count(ins)} in · ${count(outs)} out`,
+        },
+        {
+          key: 'created',
+          icon: 'clock',
+          label: 'Created at block',
+          value: count(this.vault.block_height),
+          note:
+            age > 0
+              ? `≈ ${moment.duration(age * BLOCK_SECONDS, 'seconds').humanize()} ago`
+              : '',
+        },
+      ]
     },
     statusLabel() {
       return (this.vault.status || '').replace(/Vault$/, '') || 'Unknown'
@@ -471,9 +468,12 @@ export default {
             explorerUrl: address
               ? getExplorerAddressUrl(chain, address)
               : undefined,
-            assets: [...assets].sort(
-              (a, b) => b.value - a.value || b.balance - a.balance
-            ),
+            assets: assets
+              .map((a) => ({
+                ...a,
+                share: total ? (a.value / total) * 100 : 0,
+              }))
+              .sort((a, b) => b.value - a.value || b.balance - a.balance),
             value,
             share: total ? (value / total) * 100 : 0,
           }
@@ -519,7 +519,6 @@ export default {
     filters() {
       return ['All', 'Scheduled', 'Signing'].map((key) => ({
         key,
-        text: key,
         count:
           key === 'All'
             ? this.outAll.length
@@ -547,6 +546,7 @@ export default {
       ])
       if (sched.status === 'fulfilled') this.scheduled = sched.value.data || []
       if (out.status === 'fulfilled') this.outQueue = out.value.data || []
+      this.queueFailed = [sched, out].some((q) => q.status === 'rejected')
       this.queueLoaded = true
     },
     outType(memo = '') {
@@ -586,6 +586,9 @@ export default {
     usd0(v) {
       return '$' + Math.round(v || 0).toLocaleString('en-US')
     },
+    usdShort(v) {
+      return v >= 10000 ? `$${compactNumber(v)}` : this.usd2(v)
+    },
     usd2(v) {
       return (
         '$' +
@@ -605,7 +608,7 @@ export default {
       return '<0.1%'
     },
     eta(blocks) {
-      const secs = blocks * 6
+      const secs = blocks * BLOCK_SECONDS
       if (secs >= 3600) return `~${(secs / 3600).toFixed(1)}h`
       if (secs >= 60) return `~${Math.round(secs / 60)}m`
       return `~${secs}s`
@@ -615,636 +618,408 @@ export default {
 </script>
 
 <style lang="scss" scoped>
+@import '~assets/styles/address-sections';
+
 .vault-view {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 18px;
-  margin: 0 $space-10;
-  background: var(--card-bg-color);
+  gap: $space-16;
+  min-width: 0;
+}
+.section {
+  min-width: 0;
   border: 1px solid var(--border-color);
-  border-radius: $radius-2xl;
+  border-radius: $radius-2lg;
+  background: var(--card-bg-color);
   color: var(--font-color);
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  align-items: start;
+  gap: $space-16;
 
-  @include lg {
-    margin: 0;
-    padding: 22px;
+  @media (max-width: 1300px) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
-
-.mono {
-  font-family: 'Roboto Mono', ui-monospace, monospace;
+// content starts at the same line as in the identity card
+.section-head {
+  min-height: 52px;
+  padding-right: $space-18;
+  padding-left: $space-18;
 }
-.r {
-  text-align: right;
-  justify-content: flex-end;
+tr > :first-child {
+  padding-left: $space-18;
 }
-.vv-spacer {
-  flex: 1;
+tr > :last-child {
+  padding-right: $space-18;
 }
-.vv-muted {
-  font-size: 11.5px;
-  color: var(--font-color);
-  opacity: 0.8;
-  white-space: nowrap;
-}
-.vv-faint {
-  color: var(--font-color);
-  opacity: 0.6;
-}
-.vv-dim {
-  color: var(--font-color);
-}
-.vv-strong {
+h2 {
+  margin: 0;
+  font-size: $font-size-smm;
+  font-weight: 700;
   color: var(--sec-font-color);
+}
+.hint {
+  font-size: $font-size-xs;
+}
+.strong {
   font-weight: 600;
-}
-.vv-label {
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--font-color);
-  opacity: 0.8;
-}
-.vv-icon {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-}
-.vv-icon-sm {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
 }
 
-/* Header */
-.vv-header {
+.badge {
   display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-}
-.vv-badge {
   flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  display: flex;
   align-items: center;
   justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--chip-on-border);
+  border-radius: $radius-lg;
+  background: var(--chip-on-bg);
+  color: var(--chip-on-text);
+  font-size: $font-size-sm;
   font-weight: 700;
-  font-size: 13px;
-  color: var(--primary-color);
-  background: color-mix(in srgb, var(--primary-color) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--primary-color) 35%, transparent);
 }
-.vv-identity {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-.vv-title-row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.vv-title {
-  font-size: 16px;
-  font-weight: 700;
+.status,
+.pill {
+  flex: none;
+  padding: $space-3 $space-10;
+  border-radius: $radius-full;
+  background: var(--active-bg-color);
   color: var(--sec-font-color);
+  font-size: $font-size-xs;
+  font-weight: 600;
 }
-.vv-status {
+.status.active {
+  background: var(--chip-on-bg);
+  color: var(--chip-on-text);
+}
+.status.retiring,
+.pill.scheduled {
+  background: color-mix(in srgb, var(--hue-amber) 16%, transparent);
+  color: var(--hue-amber);
+}
+.pill.signing {
+  background: color-mix(in srgb, var(--hue-blue) 16%, transparent);
+  color: var(--hue-blue);
+}
+.chip-button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 8px;
-  border-radius: 99px;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--warning-color);
-  background: color-mix(in srgb, var(--warning-color) 13%, transparent);
-
-  &--active {
-    color: var(--primary-color);
-    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
-    .vv-status__dot {
-      animation: vv-pulse 1.6s infinite;
-    }
-  }
-}
-.vv-status__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-@keyframes vv-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.3;
-  }
-}
-.vv-pubkey {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  min-width: 0;
-}
-.vv-header-actions {
-  display: flex;
-  gap: 8px;
-}
-.vv-btn,
-.vv-btn-sm {
+  gap: $space-8;
+  min-height: 32px;
+  margin: 0;
+  padding: 0 $space-12;
   border: 1px solid var(--border-color);
-  background: var(--bg-color);
-  color: var(--font-color);
-  font-weight: 600;
+  border-radius: $radius-full;
+  background: var(--bgl-color);
+  color: var(--sec-font-color);
+  font: inherit;
+  font-size: $font-size-xs;
   cursor: pointer;
-  border-radius: 8px;
-  padding: 7px 11px;
-  font-size: 11.5px;
 
   &:hover,
-  &--on {
-    color: var(--sec-font-color);
-    border-color: var(--primary-color);
+  &[aria-expanded='true'] {
+    border-color: var(--text-faint-color);
   }
 }
-.vv-btn-sm {
-  padding: 5px 9px;
-  border-radius: 6px;
-  font-size: 11px;
-}
-.vv-btn-group {
-  display: inline-flex;
+.caret {
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
 
-  > .vv-btn:first-child {
-    border-top-right-radius: 0;
-    border-bottom-right-radius: 0;
+  &.open {
+    transform: translateY(-2px) rotate(45deg);
   }
 }
-.vv-btn--icon {
-  display: inline-flex;
+.pubkey {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  margin-left: -1px;
-  padding: 7px 9px;
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
-  color: var(--primary-color);
-}
-.vv-panel {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  background: var(--bg-color);
-}
-.vv-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 9px;
-  border-radius: 7px;
-  border: 1px solid var(--border-color);
-  font-size: 11.5px;
-  color: var(--font-color);
+  gap: $space-6;
+  font-size: $font-size-xs;
 
-  &:hover {
-    color: var(--primary-color);
-  }
-}
-.vv-chip__chain {
-  font-weight: 600;
-  color: var(--sec-font-color);
-}
-
-/* Stat strip */
-.vv-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  background: var(--bg-color);
-  overflow: hidden;
-
-  @include md {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  @include lg {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-}
-.vv-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px 16px;
-  border-right: 1px solid var(--border-color);
-  border-bottom: 1px solid var(--border-color);
-  margin: 0 -1px -1px 0;
-  min-width: 0;
-
-  small {
-    font-family: inherit;
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--font-color);
-    opacity: 0.85;
-  }
-}
-.vv-stat__big {
-  font-size: 19px;
-  font-weight: 600;
-  color: var(--sec-font-color);
-}
-.vv-stat__val {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--sec-font-color);
-
-  &--warn {
-    color: var(--warning-color);
-  }
-}
-
-/* Body layout */
-.vv-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
-  align-items: start;
-
-  @include xl {
-    grid-template-columns: minmax(0, 1fr) 400px;
-  }
-}
-.vv-col {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
-.vv-section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.vv-section-title {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--sec-font-color);
-
-  small {
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--font-color);
-  }
-}
-.vv-section-actions {
-  display: flex;
-  gap: 6px;
-}
-
-/* Allocation */
-.vv-alloc {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.vv-alloc__bar {
-  display: flex;
-  height: 8px;
-  gap: 2px;
-  border-radius: 99px;
-  overflow: hidden;
-  background: var(--bg-color);
-
-  span {
-    display: block;
-    height: 100%;
-  }
-}
-.vv-alloc__legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-
-  span {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 11px;
-  }
-  i {
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
-  }
-  b {
-    font-weight: 500;
+  .mono {
     color: var(--sec-font-color);
   }
 }
 
-/* Holdings table */
-.vv-table {
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--bg-color);
-}
-.vv-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 120px 110px;
-  align-items: center;
-  font-size: 12px;
+.panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-8;
+  padding: $space-16 $space-18;
 
-  > span,
-  > div {
-    padding: 9px 12px;
-    min-width: 0;
-  }
-
-  @include md {
-    grid-template-columns: minmax(0, 1fr) 170px 100px 124px 84px;
-  }
-}
-.hide-sm {
-  display: none;
-
-  @include md {
-    display: flex;
-  }
-}
-.vv-row--head {
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--font-color);
-  border-bottom: 1px solid var(--border-color);
-  background: var(--card-bg-color);
-
-  > span {
-    padding: 10px 12px;
-  }
-  > span:first-child {
-    padding-left: 16px;
-  }
-}
-.vv-group {
-  border-bottom: 1px solid var(--border-color);
-
-  &:last-child {
-    border-bottom: 0;
-  }
-}
-.vv-row--group {
-  background: color-mix(in srgb, var(--card-bg-color) 60%, transparent);
-
-  .vv-group__main {
-    grid-column: 1 / span 2;
-    display: flex;
+  &__item {
+    display: inline-flex;
     align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
+    gap: $space-6;
+    min-height: 32px;
+    padding: 0 $space-12;
+    border: 1px solid var(--border-color);
+    border-radius: $radius-lg;
+    color: var(--sec-font-color);
+    font-size: $font-size-xs;
+    text-decoration: none;
 
-    @include md {
-      grid-column: 1 / span 3;
-      flex-wrap: nowrap;
+    &:hover {
+      border-color: var(--text-faint-color);
+      color: var(--primary-color);
     }
   }
 }
-.vv-group__name {
-  font-weight: 700;
-  font-size: 13px;
-  color: var(--sec-font-color);
-  white-space: nowrap;
+
+.actions {
+  display: flex;
+  gap: $space-16;
+
+  // the head keeps the height of the other cards
+  .text-button {
+    padding: 0;
+  }
 }
-.vv-chevron {
+.split {
+  display: flex;
+  flex-direction: column;
+  gap: $space-10;
+  padding: $space-16 $space-18;
+  border-bottom: 1px solid var(--border-color);
+
+  &__bar {
+    display: flex;
+    gap: $space-2;
+    height: 8px;
+    overflow: hidden;
+    border-radius: $radius-full;
+  }
+  &__legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $space-6 $space-16;
+    font-size: $font-size-xs;
+
+    span {
+      display: flex;
+      align-items: center;
+      gap: $space-6;
+    }
+    i {
+      width: 8px;
+      height: 8px;
+      border-radius: $radius-full;
+    }
+    b {
+      font-weight: 600;
+      color: var(--sec-font-color);
+    }
+  }
+}
+
+// The table has no sideways scroll, which would keep the header from sticking
+// to the page: the columns that don't fit are left out instead
+thead th {
+  position: sticky;
+  top: 51px; // below the site header
+  z-index: 5;
+  border-bottom: none;
+  background: var(--card-bg-color);
+  // a collapsed border would scroll away
+  box-shadow: inset 0 -1px 0 var(--border-color);
+
+  @include lg {
+    top: 67px;
+  }
+}
+// each chain is a tbody, so only the last one has no line under it
+tbody:not(:last-child) tr:last-child > * {
+  border-bottom: 1px solid var(--border-color);
+}
+th b {
+  font-weight: 600;
+  color: var(--sec-font-color);
+}
+.asset {
+  display: flex;
+  align-items: center;
+  gap: $space-6;
+}
+.toggle {
+  display: inline-flex;
   flex: none;
-  width: 22px;
-  height: 22px;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 0 0 (-$space-8);
   padding: 0;
-  border: 0;
-  background: transparent;
+  border: none;
+  border-radius: $radius-md;
+  background: none;
   color: var(--font-color);
   cursor: pointer;
-  transition: transform 0.15s;
 
-  &--closed {
-    transform: rotate(-90deg);
-  }
   &:hover {
+    background: var(--active-bg-color);
     color: var(--sec-font-color);
   }
 }
-.vv-addr {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 6px 3px 9px;
-  border-radius: 7px;
-  border: 1px solid var(--border-color);
-  background: var(--card-bg-color);
-  min-width: 0;
-  font-size: 11.5px;
-
-  > span {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-}
-.vv-ext {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  color: var(--primary-color);
-
-  &:hover {
-    background: var(--card-bg-color);
-  }
-}
-.vv-row--asset {
-  border-top: 1px solid var(--border-color);
-  color: var(--sec-font-color);
-
-  &:hover {
-    background: var(--card-bg-color);
-  }
-}
-.vv-asset {
+.chain-sub {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding-left: 16px !important;
+  gap: $space-6;
 
-  @include md {
-    padding-left: 66px !important;
+  .address {
+    color: var(--sec-font-color);
   }
 }
-.vv-asset__sym {
-  font-weight: 600;
-  font-size: 12.5px;
-  color: var(--sec-font-color);
-  white-space: nowrap;
+.external {
+  display: inline-flex;
+  color: var(--font-color);
 
   &:hover {
     color: var(--primary-color);
   }
+  svg {
+    width: 0.9rem;
+    height: 0.9rem;
+    fill: currentColor;
+  }
 }
-.vv-asset__contract {
-  font-size: 10.5px;
-  color: var(--font-color);
-  opacity: 0.75;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.vv-minibar {
-  width: 52px;
-  height: 4px;
-  border-radius: 99px;
-  background: var(--border-color);
-  overflow: hidden;
+.asset-row {
+  background: var(--surface-3-color);
 
-  span {
+  > * {
+    padding-top: $space-8;
+    padding-bottom: $space-8;
+  }
+  > th {
+    padding-left: 64px;
+  }
+  .price {
+    color: var(--font-color);
+  }
+}
+.narrow-block {
+  display: none;
+}
+@media (max-width: 800px) {
+  .wide,
+  .wide-block {
+    display: none;
+  }
+  .narrow-block {
     display: block;
-    height: 100%;
+  }
+  // the last column shown
+  tr > .r:not(.wide) {
+    padding-right: $space-18;
+  }
+  .asset-row > th {
+    padding-left: 42px;
+  }
+  .asset-row > td {
+    padding-left: 0;
+  }
+  .chain-sub {
+    flex-wrap: wrap;
+    gap: $space-4;
   }
 }
 
-/* Outbounds */
-.vv-outs {
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--bg-color);
-  max-height: 720px;
-  overflow-y: auto;
-}
-.vv-out {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  padding: 13px 14px;
+.filter {
+  padding: $space-12 $space-18;
   border-bottom: 1px solid var(--border-color);
+}
+// Its own toggle instead of OptionToggle, on purpose
+.tabs {
+  display: flex;
+  gap: $space-4;
+  padding: $space-4;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-2lg;
+  background: var(--surface-3-color);
 
-  &:last-child {
-    border-bottom: 0;
-  }
-  &:hover {
-    background: var(--card-bg-color);
+  button {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    gap: $space-6;
+    min-height: 32px;
+    margin: 0;
+    padding: $space-7 $space-8;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-dim-color);
+    font: inherit;
+    font-size: $font-size-xs;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      background 0.15s,
+      color 0.15s;
+
+    span {
+      font-size: 10.5px;
+    }
+    &:hover {
+      color: var(--sec-font-color);
+    }
+    &[aria-pressed='true'] {
+      background: var(--active-bg-color);
+      color: var(--sec-font-color);
+      font-weight: 600;
+
+      span {
+        color: var(--font-color);
+      }
+    }
   }
 }
-.vv-out__top {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-.vv-out__amt {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  font-size: 11px;
+.outs {
+  max-height: 720px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
 
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: $space-10;
+    padding: $space-14 $space-18;
+    border-bottom: 1px solid var(--border-color);
+
+    &:last-child {
+      border-bottom: none;
+    }
+  }
   b {
-    font-size: 13px;
     font-weight: 600;
     color: var(--sec-font-color);
   }
 }
-.vv-type {
-  flex: none;
-  padding: 3px 7px;
-  border-radius: 5px;
-  background: var(--card-bg-color);
-  border: 1px solid var(--border-color);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-.vv-pill {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
-  border-radius: 99px;
-  font-size: 10.5px;
-  font-weight: 600;
-
-  .vv-status__dot {
-    width: 5px;
-    height: 5px;
-  }
-  &--scheduled {
-    color: var(--warning-color);
-    background: color-mix(in srgb, var(--warning-color) 13%, transparent);
-  }
-  &--signing {
-    color: #5b9be0;
-    background: rgba(91, 155, 224, 0.13);
-  }
-}
-.vv-out__addr {
+.out__top {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: 11.5px;
-
-  .vv-faint {
-    font-size: 10.5px;
-  }
+  gap: $space-8;
+  font-size: $font-size-s;
 }
-.vv-ellipsis {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.out__amount {
+  flex: 1;
   min-width: 0;
 }
-.vv-out__sched {
+.out__line {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px;
-  font-size: 10.5px;
-
-  b {
-    font-weight: 500;
-    color: var(--sec-font-color);
-  }
-}
-.vv-empty {
-  padding: 28px 14px;
-  text-align: center;
-  font-size: 12px;
-  color: var(--font-color);
+  gap: $space-4 $space-12;
+  font-size: $font-size-xs;
 }
 </style>

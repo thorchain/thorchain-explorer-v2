@@ -17,6 +17,16 @@
         @open="openTab"
       >
         <template #chips>
+          <template v-if="isNode">
+            <span class="node-tag">
+              <address-icon name="node" :size="12" />
+              Node
+            </span>
+            <nuxt-link :to="`/node/${address}`" class="node-link">
+              View node page
+              <address-icon name="arrow" :size="12" />
+            </nuxt-link>
+          </template>
           <thorname-chip
             :address="address"
             :start-open="$route.query.tab === 'thorname'"
@@ -196,7 +206,11 @@
       </section>
     </template>
 
-    <vault-view v-if="isVault && vaultInfo" :vault="vaultInfo" />
+    <vault-view
+      v-if="isVault && vaultInfo"
+      :vault="vaultInfo"
+      :address="address"
+    />
   </page>
 </template>
 
@@ -355,6 +369,9 @@ export default {
     },
     isThor() {
       return isThorAddress(this.address)
+    },
+    isNode() {
+      return !!this.nodesData?.some((n) => n.node_address === this.address)
     },
     wallet() {
       return walletRows(this.otherBalances, this.pools, this.runePrice)
@@ -1012,6 +1029,36 @@ export default {
     width: 1.25rem;
     height: 1.25rem;
     fill: rgb(var(--bs-warning-rgb));
+  }
+}
+
+.node-tag,
+.node-link {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-6;
+  border-radius: $radius-full;
+  font-size: $font-size-xs;
+}
+.node-tag {
+  padding: $space-3 $space-10;
+  background: color-mix(in srgb, var(--hue-blue) 16%, transparent);
+  color: var(--hue-blue);
+  font-weight: 600;
+}
+.node-link {
+  min-height: 32px;
+  padding: 0 $space-12;
+  border: 1px solid var(--border-color);
+  color: var(--primary-color);
+  text-decoration: none;
+
+  &:hover {
+    border-color: var(--text-faint-color);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
   }
 }
 
