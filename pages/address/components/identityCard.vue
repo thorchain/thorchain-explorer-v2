@@ -2,15 +2,17 @@
   <section class="identity">
     <div class="top">
       <div class="who">
-        <slot name="avatar">
-          <Avatar :name="address" class="avatar" aria-hidden="true" />
-        </slot>
+        <div class="who__avatar">
+          <slot name="avatar">
+            <Avatar :name="address" class="avatar" aria-hidden="true" />
+          </slot>
+        </div>
+        <div class="title">
+          <h1>{{ title }}</h1>
+          <span v-if="label" class="label">{{ label }}</span>
+          <slot name="chips" />
+        </div>
         <div class="who__text">
-          <div class="title">
-            <h1>{{ title }}</h1>
-            <span v-if="label" class="label">{{ label }}</span>
-            <slot name="chips" />
-          </div>
           <div class="full">
             <span class="mono">{{ address }}</span>
             <Copy :str-copy="address" class="tool" />
@@ -102,15 +104,33 @@ export default {
   padding: $space-18;
 }
 .who {
-  display: flex;
-  gap: $space-14;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: $space-8 $space-14;
   min-width: 0;
 
+  &__avatar {
+    grid-row: 1 / span 2;
+  }
   &__text {
+    grid-column: 2;
     display: flex;
     flex-direction: column;
     gap: $space-8;
     min-width: 0;
+  }
+}
+// the address gets the full width, under the avatar
+@media (max-width: 640px) {
+  .who {
+    align-items: center;
+
+    &__avatar {
+      grid-row: 1;
+    }
+    &__text {
+      grid-column: 1 / -1;
+    }
   }
 }
 .who .avatar {
