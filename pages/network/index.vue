@@ -614,87 +614,88 @@
       </div>
     </section>
 
-    <!-- Recent network changes -->
-    <section class="nw-card nw-pad nw-changes">
-      <div class="nw-head">
-        <h2>Recent network changes</h2>
-        <nuxt-link to="/network/votes">All Mimir votes</nuxt-link>
-      </div>
-      <template v-if="changes && changes.length">
-        <div v-for="c in changes" :key="c.txID" class="nw-change">
-          <i :class="['swatch', c.tone]" />
-          <div class="nw-change__text">
-            <b>{{ c.title }}</b>
-            <span class="mono">{{ c.key }}={{ c.value }}</span>
-          </div>
-          <div class="nw-change__when">
-            <span>{{ ago(c.time) }}</span>
-            <span>
-              <span class="mono">{{ c.height | number('0,0') }}</span> ·
-              <nuxt-link
-                :to="`/tx/${c.txID}`"
-                :aria-label="`Open transaction for ${c.title}`"
-                >tx</nuxt-link
-              >
-            </span>
-          </div>
+    <!-- Recent network changes and Rujira -->
+    <div :class="{ 'nw-row nw-row--wide': isMainnet() }">
+      <section class="nw-card nw-pad nw-changes">
+        <div class="nw-head">
+          <h2>Recent network changes</h2>
+          <nuxt-link to="/network/votes">All Mimir votes</nuxt-link>
         </div>
-      </template>
-      <p v-else-if="loaded" class="nw-empty">
-        {{
-          changes
-            ? 'No recent changes.'
-            : 'Recent changes are unavailable right now.'
-        }}
-      </p>
-      <template v-else>
-        <div v-for="i in 5" :key="i" class="nw-change">
-          <i class="swatch sk" />
-          <div class="nw-change__text">
-            <b><i class="sk" style="width: 12rem" /></b>
-            <span class="mono"><i class="sk" style="width: 8rem" /></span>
+        <template v-if="changes && changes.length">
+          <div v-for="c in changes" :key="c.txID" class="nw-change">
+            <i :class="['swatch', c.tone]" />
+            <div class="nw-change__text">
+              <b>{{ c.title }}</b>
+              <span class="mono">{{ c.key }}={{ c.value }}</span>
+            </div>
+            <div class="nw-change__when">
+              <span>{{ ago(c.time) }}</span>
+              <span>
+                <span class="mono">{{ c.height | number('0,0') }}</span> ·
+                <nuxt-link
+                  :to="`/tx/${c.txID}`"
+                  :aria-label="`Open transaction for ${c.title}`"
+                  >tx</nuxt-link
+                >
+              </span>
+            </div>
           </div>
-          <div class="nw-change__when">
-            <span><i class="sk" style="width: 3.5rem" /></span>
-            <span><i class="sk" style="width: 6rem" /></span>
+        </template>
+        <p v-else-if="loaded" class="nw-empty">
+          {{
+            changes
+              ? 'No recent changes.'
+              : 'Recent changes are unavailable right now.'
+          }}
+        </p>
+        <template v-else>
+          <div v-for="i in 5" :key="i" class="nw-change">
+            <i class="swatch sk" />
+            <div class="nw-change__text">
+              <b><i class="sk" style="width: 12rem" /></b>
+              <span class="mono"><i class="sk" style="width: 8rem" /></span>
+            </div>
+            <div class="nw-change__when">
+              <span><i class="sk" style="width: 3.5rem" /></span>
+              <span><i class="sk" style="width: 6rem" /></span>
+            </div>
           </div>
-        </div>
-      </template>
-    </section>
+        </template>
+      </section>
 
-    <!-- Rujira -->
-    <section v-if="isMainnet()" class="nw-card nw-pad">
-      <div class="nw-head">
-        <h2>Rujira</h2>
-        <span v-if="rujira" :class="['pill', rujira.tone]">
-          {{ rujira.label }}
-        </span>
-      </div>
-      <div v-if="rujira">
-        <div v-for="f in rujiraFacts" :key="f.label" class="nw-fact">
-          <span>{{ f.label }}</span>
-          <span :class="['nw-fact__state', f.tone]">{{ f.value }}</span>
+      <section v-if="isMainnet()" class="nw-card nw-pad">
+        <div class="nw-head">
+          <h2>Rujira</h2>
+          <span v-if="rujira" :class="['pill', rujira.tone]">
+            {{ rujira.label }}
+          </span>
         </div>
-      </div>
-      <p v-else-if="loaded" class="nw-empty">
-        Rujira status is unavailable right now.
-      </p>
-      <div v-else>
-        <div
-          v-for="name in [
-            'Contracts',
-            'Secured asset deposits',
-            'Secured asset withdrawals',
-          ]"
-          :key="name"
-          class="nw-fact"
-        >
-          <span>{{ name }}</span>
-          <i class="sk" style="width: 4rem" />
+        <div v-if="rujira">
+          <div v-for="f in rujiraFacts" :key="f.label" class="nw-fact">
+            <span>{{ f.label }}</span>
+            <span :class="['nw-fact__state', f.tone]">{{ f.value }}</span>
+          </div>
         </div>
-      </div>
-      <span v-if="rujiraNote" class="label">{{ rujiraNote }}</span>
-    </section>
+        <p v-else-if="loaded" class="nw-empty">
+          Rujira status is unavailable right now.
+        </p>
+        <div v-else>
+          <div
+            v-for="name in [
+              'Contracts',
+              'Secured asset deposits',
+              'Secured asset withdrawals',
+            ]"
+            :key="name"
+            class="nw-fact"
+          >
+            <span>{{ name }}</span>
+            <i class="sk" style="width: 4rem" />
+          </div>
+        </div>
+        <span v-if="rujiraNote" class="label">{{ rujiraNote }}</span>
+      </section>
+    </div>
 
     <!-- Chains -->
     <section class="nw-card">

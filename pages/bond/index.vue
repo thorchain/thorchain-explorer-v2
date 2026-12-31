@@ -159,7 +159,7 @@
     <section class="bl-section" aria-labelledby="bl-net">
       <div class="bl-head">
         <h2 id="bl-net">Bonding right now</h2>
-        <nuxt-link to="/network">Churn details on Network</nuxt-link>
+        <nuxt-link to="/network#churn">Churn details on Network</nuxt-link>
       </div>
       <div class="bl-card bl-stats">
         <div class="bl-stat">
