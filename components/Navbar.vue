@@ -24,6 +24,7 @@
           :key="index"
           :to="item.link"
           class="navbar-item"
+          :class="{ active: isInSubmenu(item) }"
           @click.native="closeAllSubmenus"
         >
           <div class="navbar-wrap">
@@ -275,6 +276,14 @@ export default {
         this.$route.path === item.link ||
         (item.submenu &&
           item.submenu.some((subItem) => this.$route.path === subItem.link))
+      )
+    },
+    // a submenu page whose path doesn't start with the item's own, like
+    // /bond/<address> under Insights
+    isInSubmenu(item) {
+      const { path } = this.$route
+      return !!item.submenu?.some(
+        ({ link }) => link && (path === link || path.startsWith(`${link}/`))
       )
     },
     setTheme(theme) {

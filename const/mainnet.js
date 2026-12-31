@@ -157,6 +157,10 @@ export const mainnetNav = {
           link: '/insights/main',
         },
         {
+          name: 'Bond Tracker',
+          link: '/bond',
+        },
+        {
           name: 'Leaderboard',
           link: '/insights/leaderboard',
         },
@@ -171,10 +175,6 @@ export const mainnetNav = {
         {
           name: 'Earnings',
           link: '/charts/earnings',
-        },
-        {
-          name: 'Execution Quality',
-          link: '/insights/execution',
         },
         {
           name: 'Block Lookup',
@@ -207,6 +207,7 @@ export const dynamicLinks = {
     basePath: '/node/',
   },
   bondLink: {
-    basePath: '/bond/',
+    // also /bond itself, which stagenet has in no menu
+    basePath: '/bond',
   },
 }
