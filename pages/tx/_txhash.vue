@@ -135,6 +135,11 @@ import { resolveOutboundTxs } from './state/outboundTxs.js'
 import { legAmountUSD, hasUnsentLegs } from './state/outboundLegs.js'
 import { resolveTxMemo } from './state/resolveTxMemo.js'
 import {
+  findMemoReference,
+  resolveReferencedMemo,
+  withInboundMemo,
+} from './state/memoReference.js'
+import {
   findLimitOrder,
   resolveLimitOrderProgress,
   midgardSwapOutAmount,
@@ -234,6 +239,8 @@ export default {
       // it as absent rather than render a blank.
       txMemoSource: null,
       thorTx: null,
+      // The registered memo behind an `r:<number>` inbound memo, once known.
+      referencedMemo: null,
       // THORNode queue/outbound, fetched while this tx has unsent legs.
       outboundQueue: null,
       inboundHash: undefined,
@@ -3996,6 +4003,30 @@ export default {
             }
           })
         )?.data
+      }
+
+      const reference = findMemoReference({ thorTx: td, thorStatus: ts })
+      if (reference) {
+        // Kept between polls: a registration doesn't change.
+        if (!this.referencedMemo) {
+          const registration = (
+            await this.$api
+              .getRegisteredMemo(reference.asset, reference.reference)
+              .catch(() => null)
+          )?.data
+          this.referencedMemo = resolveReferencedMemo(registration, {
+            thorTx: td,
+            thorStatus: ts,
+          })
+        }
+        if (this.referencedMemo) {
+          const resolved = withInboundMemo(
+            { thorTx: td, thorStatus: ts },
+            this.referencedMemo
+          )
+          td = resolved.thorTx
+          ts = resolved.thorStatus
+        }
       }
 
       this.thorStatus = ts

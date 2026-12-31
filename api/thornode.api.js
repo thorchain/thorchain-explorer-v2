@@ -70,6 +70,14 @@ export function getThornodeDetailTx(txID) {
   )
 }
 
+// The memo registered for a memoless deposit (inbound memo `r:<reference>`)
+export function getRegisteredMemo(asset, reference) {
+  return $axiosInstace.get(
+    endpoints[process.env.NETWORK].THORNODE_URL +
+      `thorchain/memo/${asset}/${reference}`
+  )
+}
+
 export function getThornodeArchiveTx(txID) {
   if (process.env.NETWORK === 'mainnet') {
     return $axiosInstace.get(
