@@ -4,14 +4,15 @@
     <div class="bp-title">
       <div class="bp-title__text">
         <div class="bp-crumbs">
+          <nuxt-link class="clickable" to="/bond">Bond tracker</nuxt-link>
+          <span class="dim">/</span>
           <nuxt-link
+            v-tooltip="'Address page'"
             class="clickable mono"
             :to="`/address/${address}?tab=bond`"
           >
             {{ formatAddress(address) }}
           </nuxt-link>
-          <span class="dim">/</span>
-          <span>Bond</span>
         </div>
         <h1>Bond portfolio</h1>
         <p class="dim">
@@ -1173,6 +1174,7 @@ import downloadIcon from '~/assets/images/file-download.svg?inline'
 import infoIcon from '~/assets/images/info.svg?inline'
 import clockIcon from '~/assets/images/clock.svg?inline'
 import { markFeatureSeen } from '~/utils/newFeatures'
+import { addressBonds, rememberBond } from '~/utils/bondLookup'
 
 use([SVGRenderer, BarChart, LineChart, GridComponent, TooltipComponent])
 
@@ -1781,6 +1783,15 @@ export default {
   },
   mounted() {
     markFeatureSeen('bond-portfolio')
+    // "Recently viewed" on /bond, once the node list has the figures
+    this.$watch(
+      () => [this.address, this.nodesData],
+      ([address, nodes]) => {
+        const bonds = addressBonds(nodes, address)
+        if (bonds) rememberBond({ address, ...bonds })
+      },
+      { immediate: true }
+    )
     this.fetchChurns()
     this.onResize()
     window.addEventListener('resize', this.onResize)
