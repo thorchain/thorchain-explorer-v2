@@ -45,6 +45,11 @@ export default {
       type: String,
       default: '',
     },
+    // For pages that already show the memo in their Details.
+    hideMemo: {
+      type: Boolean,
+      default: false,
+    },
     // [{ label, value }] — additional raw fields shown alongside Memo.
     rawFields: {
       type: Array,
@@ -63,6 +68,7 @@ export default {
   },
   computed: {
     rows() {
+      if (this.hideMemo) return this.rawFields
       const memoRow = { label: 'Memo', value: this.memo || 'No memo' }
       return [memoRow, ...this.rawFields]
     },

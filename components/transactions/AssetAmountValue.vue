@@ -20,8 +20,9 @@ export default {
       type: [Number, String],
       default: null,
     },
+    // Asset string, or the parsed object from parseMemoAsset
     asset: {
-      type: String,
+      type: [String, Object],
       default: null,
     },
     // Rendered before the amount, inside the same hover target (e.g. "-",

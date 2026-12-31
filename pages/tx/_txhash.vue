@@ -11,6 +11,7 @@
         refundOverview ||
         multiOutboundOverview ||
         streamingOverview ||
+        pendingOverview ||
         swapOverview ||
         contractOverview
       "
@@ -50,6 +51,10 @@
       <StreamingSwapHero
         v-else-if="streamingOverview"
         :overview="streamingOverview"
+      />
+      <PendingSwapHero
+        v-else-if="pendingOverview"
+        :overview="pendingOverview"
       />
       <SwapHero
         v-else-if="swapOverview || contractOverview"
@@ -140,6 +145,15 @@ import {
   withInboundMemo,
 } from './state/memoReference.js'
 import {
+  resolvePendingSwap,
+  describePendingSwap,
+  confirmationProgress,
+  seenBy,
+  resolvePriceLimit,
+  resolveStreamPlan,
+} from './state/pendingSwap.js'
+import { resolveAffiliates } from './state/affiliates.js'
+import {
   findLimitOrder,
   resolveLimitOrderProgress,
   midgardSwapOutAmount,
@@ -167,6 +181,7 @@ import MimirVoteHero from './components/hero/MimirVoteHero.vue'
 import RefundHero from './components/hero/RefundHero.vue'
 import MultiOutboundHero from './components/hero/MultiOutboundHero.vue'
 import StreamingSwapHero from './components/hero/StreamingSwapHero.vue'
+import PendingSwapHero from './components/hero/PendingSwapHero.vue'
 import SwapHero from './components/hero/SwapHero.vue'
 import TxHeroSkeleton from './components/TxHeroSkeleton.vue'
 import DisconnectIcon from '~/assets/images/disconnect.svg?inline'
@@ -180,6 +195,7 @@ import {
   assetToString,
   securedToAsset,
   sumAffiliateFee,
+  affiliateMap,
   isInternalTx,
 } from '~/utils'
 import Accordion from '~/components/Accordion.vue'
@@ -203,6 +219,7 @@ export default {
     RefundHero,
     MultiOutboundHero,
     StreamingSwapHero,
+    PendingSwapHero,
     SwapHero,
     TxHeroSkeleton,
   },
@@ -239,8 +256,11 @@ export default {
       // it as absent rather than render a blank.
       txMemoSource: null,
       thorTx: null,
-      // The registered memo behind an `r:<number>` inbound memo, once known.
+      // The registered memo behind an `r:<number>` inbound memo, once known:
+      // { raw, memo, height, registeredBy }.
       referencedMemo: null,
+      // THORNode lastblock, fetched while a swap waits for confirmations.
+      lastBlocks: null,
       // THORNode queue/outbound, fetched while this tx has unsent legs.
       outboundQueue: null,
       inboundHash: undefined,
@@ -273,6 +293,7 @@ export default {
       chainsHeight: 'getChainsHeight',
       pools: 'getPools',
       runePrice: 'getRunePrice',
+      nodesData: 'getNodesData',
     }),
     activeOverview() {
       const co = this.contractOverview
@@ -294,6 +315,7 @@ export default {
         this.refundOverview ||
         this.multiOutboundOverview ||
         this.streamingOverview ||
+        this.pendingOverview ||
         this.swapOverview ||
         this.contractOverview
       )
@@ -1981,6 +2003,12 @@ export default {
       return {
         kind: 'streaming',
         status: { label: 'In progress', tone: 'yellow' },
+        // Steps and status text once the swapping is done and only the
+        // payout is left.
+        payout: phase === 'outbound' ? this.payoutProgress(output) : null,
+        memoReference: this.referencedMemo,
+        rawStages: this.rawStageRows(this.pendingSwap ?? {}),
+        affiliateFee: this.txMemo?.fee || '',
         hash: this.$route.params.txhash,
         // Same field the shipped swapOverview hero reads for its own
         // Affiliate.vue badge — not derived here.
@@ -2068,6 +2096,112 @@ export default {
         height,
         heightDisplay: height ? `#${this.normalFormat(height)}` : '-',
         memo: swapAction?.metadata?.swap?.memo ?? '',
+      }
+    },
+    // The stages of a swap, shared by pendingOverview and the payout phase of
+    // streamingOverview.
+    pendingSwap() {
+      return resolvePendingSwap({
+        thorStatus: this.thorStatus,
+        thorTx: this.thorTx,
+        lastBlocks: this.lastBlocks,
+        thorHeight: this.thorHeight || this.chainsHeight?.THOR,
+        activeNodes: this.nodesData?.filter((n) => n.status === 'Active')
+          .length,
+        blockSeconds: this.blockSeconds.bind(this),
+      })
+    },
+    // A swap that hasn't started swapping yet: seen, waiting for
+    // confirmations, or in the swap queue. From the first sub-swap on it's
+    // streamingOverview's case, so the page switches over on its own poll.
+    pendingOverview() {
+      if (this.txMemo?.type !== 'swap' || this.txMemo?.isLimitOrder) return null
+      // Midgard already has an outcome other than a plain swap.
+      if (this.rawActions?.some((a) => a.type !== 'swap')) return null
+
+      const pending = this.pendingSwap
+      if (!['seen', 'confirm', 'swap'].includes(pending?.current)) return null
+      if (!this.isTxInPending(this.thorStatus, { actions: this.rawActions })) {
+        return null
+      }
+      if (pending.current === 'swap') {
+        const { swap_status: swapStatus } = this.thorStatus.stages
+        const started =
+          swapStatus?.streaming?.count ||
+          Number(
+            this.rawActions?.[0]?.metadata?.swap?.streamingSwapMeta?.count
+          ) > 0
+        if (!swapStatus?.pending || started) return null
+      }
+
+      const tx = this.thorStatus.tx
+      const asset = this.parseMemoAsset(tx?.coins?.[0]?.asset, this.pools)
+      const outputAsset = this.parseMemoAsset(this.txMemo.asset, this.pools)
+      if (!asset || !outputAsset) return null
+
+      const amountRaw = Number(tx.coins[0].amount) || 0
+      const amountUsd = this.amountToUSD(asset, amountRaw, this.pools) || 0
+      const outputRaw = this.estimateSwapOutput(
+        null,
+        asset,
+        amountRaw,
+        outputAsset
+      )
+      const outTicker = this.showTicker(outputAsset)
+      const destination = this.txMemo.destAddr?.split('/')[0] || null
+      // The node reports the plan it settled on once the swap is queued.
+      const stream = this.thorStatus.stages.swap_status?.streaming
+      const plan = resolveStreamPlan({
+        interval: stream?.interval ?? this.txMemo.interval,
+        quantity: stream?.quantity || this.txMemo.quantity,
+      })
+      const chainName = this.getChainName(pending.chain)
+
+      return {
+        kind: 'pending',
+        hash: tx.id || this.$route.params.txhash,
+        from: tx.from_address || '',
+        destination,
+        asset,
+        inputName: this.getAssetDisplayName(asset),
+        assetBadge: this.getNetworkBadge(assetFromString(asset)),
+        amountRaw,
+        amountNumber: this.baseAmountFormatOrZero(amountRaw),
+        amountUsdDisplay: amountUsd ? this.formatUsdValue(amountUsd) : '-',
+        outputAsset,
+        outputName: this.getAssetDisplayName(outputAsset),
+        outputAssetBadge: this.getNetworkBadge(assetFromString(outputAsset)),
+        outputRaw,
+        outputUsdDisplay: this.formatUsdValue(
+          this.amountToUSD(outputAsset, outputRaw, this.pools)
+        ),
+        limit: resolvePriceLimit(this.txMemo.limit, outputRaw),
+        plan,
+        chainName,
+        ...pending,
+        steps: this.swapStepRows(pending, {
+          chainName,
+          outTicker,
+          destination,
+          plan,
+        }),
+        text: describePendingSwap(pending, {
+          chainName,
+          outTicker,
+          streaming: plan.streaming,
+        }),
+        affiliate: this.txMemo.affiliate || '',
+        affiliateFee: this.txMemo.fee || '',
+        memo: tx.memo || '',
+        memoReference: this.referencedMemo,
+        feeRows: this.pendingFeeRows({
+          chainName,
+          amountUsd,
+          outputAsset,
+          outTicker,
+          plan,
+        }),
+        rawStages: this.rawStageRows(pending),
       }
     },
     // Mimir votes always come through createAbstractState's mimir branch
@@ -2656,6 +2790,14 @@ export default {
                   address:
                     outTxs?.[0]?.to_address || this.txMemo?.destAddr || null,
                   type: 'address',
+                }
+              : null,
+            this.txMemo?.affiliate
+              ? {
+                  label: 'Affiliate',
+                  value: this.txMemo.affiliate,
+                  fee: this.txMemo.fee || '',
+                  type: 'affiliate',
                 }
               : null,
           ]
@@ -3519,6 +3661,144 @@ export default {
       }
       return parsed.ticker
     },
+    getChainName(chain) {
+      if (!chain) return ''
+      if (chain === 'THOR') return 'THORChain'
+      return this.getAssetDisplayName(`${chain}.${chain}`)
+    },
+    // Tracker rows for SwapSteps.
+    swapStepRows(pending, { chainName, outTicker, destination, plan }) {
+      const copy = {
+        seen: { title: 'Seen', note: seenBy(pending.seen) },
+        confirm: {
+          title: `${chainName} confirmations`,
+          note: confirmationProgress(pending.confirm),
+        },
+        swap: {
+          title: 'Swap',
+          note: !plan.streaming
+            ? '1 swap'
+            : plan.quantity
+              ? `${this.normalFormat(plan.quantity)} sub-swaps`
+              : 'sub-swaps',
+        },
+        send: {
+          title: `Send ${outTicker}`,
+          note: destination ? `to ${this.addressFormatV2(destination)}` : '',
+        },
+      }
+      return pending.steps.map((step) => {
+        const row = { ...step, ...copy[step.key] }
+        // The heights are gone from the stage once it's completed.
+        if (step.key === 'confirm' && step.state === 'done') {
+          row.note = 'Confirmed'
+        }
+        return row
+      })
+    },
+    // Steps and wording while only the payout is left, null when the stages
+    // don't say so (yet).
+    payoutProgress(output) {
+      const pending = this.pendingSwap
+      if (pending?.current !== 'send') return null
+      const names = {
+        chainName: this.getChainName(pending.chain),
+        outTicker: this.showTicker(output.asset),
+      }
+      return {
+        steps: this.swapStepRows(pending, {
+          ...names,
+          destination: output.to,
+          plan: resolveStreamPlan(this.txMemo),
+        }),
+        text: describePendingSwap(pending, names),
+      }
+    },
+    // Fees known before the swap, then the ones that aren't, saying when they
+    // will be.
+    pendingFeeRows({ chainName, amountUsd, outputAsset, outTicker, plan }) {
+      const rows = []
+      const gas = this.thorStatus?.tx?.gas?.[0]
+      const gasAsset = gas ? this.parseMemoAsset(gas.asset, this.pools) : null
+      if (gasAsset && Number(gas.amount) > 0) {
+        const gasUsd = this.amountToUSD(gasAsset, gas.amount, this.pools)
+        rows.push({
+          label: `${chainName} network fee`,
+          value: gasUsd ? this.formatCurrency(gasUsd) : '-',
+          note: `${this.toZeroFormat(gas.amount / 1e8)} ${this.showTicker(gasAsset)} · paid by the sender`,
+        })
+      }
+
+      const bps = sumAffiliateFee(this.txMemo?.fee || 0)
+      if (bps > 0) {
+        const { list } = resolveAffiliates(this.txMemo, affiliateMap)
+        const paid = list
+          .filter((a) => a.bps !== 0)
+          .map((a) => a.name || this.formatAffiliateCode(a.code))
+          .join(' + ')
+        rows.push({
+          label: 'Affiliate fee',
+          value: amountUsd
+            ? `≈ ${this.formatCurrency((amountUsd * bps) / 10000)}`
+            : '-',
+          note: `${paid ? `${paid} · ` : ''}${bps} bps of the swap`,
+        })
+      }
+
+      const out = assetFromString(outputAsset)
+      const staysOnThorchain =
+        out.chain === 'THOR' || out.trade || out.secure || out.synth
+      rows.push(
+        {
+          label: 'Liquidity fee',
+          value: 'After swapping starts',
+          note: plan.streaming
+            ? 'Depends on the price impact of each sub-swap'
+            : 'Depends on the price impact',
+          later: true,
+        },
+        {
+          label: 'Outbound fee',
+          value: `When ${outTicker} is sent`,
+          note: staysOnThorchain
+            ? 'THORChain network fee'
+            : `${this.getChainName(out.chain)} gas for the payout`,
+          later: true,
+        }
+      )
+      return rows
+    },
+    formatAffiliateCode(code) {
+      return code.length > 12 ? this.addressFormatV2(code) : code
+    },
+    // tx/status stages as they are, for Technical details.
+    rawStageRows(pending) {
+      const stages = this.thorStatus?.stages ?? {}
+      const observed = stages.inbound_observed
+      const counted = stages.inbound_confirmation_counted
+      const heights = counted?.external_confirmation_delay_height
+        ? `${pending.chain} ${this.normalFormat(counted.external_observed_height)} → ${this.normalFormat(counted.external_confirmation_delay_height)} · `
+        : ''
+      const rows = [
+        {
+          label: 'inbound_observed',
+          value: `${observed?.pre_confirmation_count ?? 0} pre-confirmation · final ${observed?.final_count ?? 0} · ${!!observed?.completed}`,
+        },
+        counted && {
+          label: 'inbound_confirmation_counted',
+          value: `${heights}${!!counted.completed}`,
+        },
+        {
+          label: 'inbound_finalised',
+          value: `${!!stages.inbound_finalised?.completed}`,
+        },
+        {
+          label: 'swap_status',
+          value: stages.swap_status?.pending ? 'pending' : 'not started',
+        },
+      ]
+      return rows.filter(Boolean)
+    },
     getNetworkBadge(asset) {
       if (!asset) return '-'
       if (asset.trade) return 'Trade network'
@@ -4014,19 +4294,39 @@ export default {
               .getRegisteredMemo(reference.asset, reference.reference)
               .catch(() => null)
           )?.data
-          this.referencedMemo = resolveReferencedMemo(registration, {
+          const registeredMemo = resolveReferencedMemo(registration, {
             thorTx: td,
             thorStatus: ts,
           })
+          this.referencedMemo = registeredMemo
+            ? {
+                raw: `r:${reference.reference}`,
+                memo: registeredMemo,
+                height: Number(registration.height) || null,
+                registeredBy: registration.registered_by || null,
+              }
+            : null
         }
         if (this.referencedMemo) {
           const resolved = withInboundMemo(
             { thorTx: td, thorStatus: ts },
-            this.referencedMemo
+            this.referencedMemo.memo
           )
           td = resolved.thorTx
           ts = resolved.thorStatus
         }
+      }
+
+      // Only lastblock has the chain height THORChain's nodes have observed.
+      const confirmation = ts?.stages?.inbound_confirmation_counted
+      if (
+        confirmation?.external_confirmation_delay_height &&
+        !confirmation.completed
+      ) {
+        const { data } =
+          (await this.$api.getLastBlockHeight().catch(() => null)) ?? {}
+        // Keep the last known heights when a poll fails.
+        if (data) this.lastBlocks = data
       }
 
       this.thorStatus = ts

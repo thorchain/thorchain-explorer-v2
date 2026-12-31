@@ -50,6 +50,9 @@ import WarningIcon from '~/assets/images/warning.svg?inline'
 import BlockIcon from '~/assets/images/block.svg?inline'
 import CrossIcon from '~/assets/images/cross.svg?inline'
 import AddIcon from '~/assets/images/add.svg?inline'
+import CheckIcon from '~/assets/images/check.svg?inline'
+import WaitingIcon from '~/assets/images/waiting.svg?inline'
+import RingIcon from '~/assets/images/ring.svg?inline'
 
 // Renders the events array produced by a hero's own lifecycle builder (e.g.
 // bondOverview's inline array, or a future pages/tx/state/lifecycleEvents.js
@@ -73,10 +76,13 @@ export default {
     BlockIcon,
     CrossIcon,
     AddIcon,
+    CheckIcon,
+    WaitingIcon,
+    RingIcon,
   },
   props: {
     // [{ icon: 'ArrowIcon'|'ExchangeIcon'|'WarningIcon'|'BlockIcon'|
-    //    'CrossIcon'|'AddIcon', iconRotate?: number,
+    //    'CrossIcon'|'AddIcon'|'CheckIcon'|'WaitingIcon'|'RingIcon', iconRotate?: number,
     //    tone?: 'danger'|'warning'|'upcoming', dashed?: boolean, title,
     //    body, meta? }]
     events: {

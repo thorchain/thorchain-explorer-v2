@@ -36,7 +36,7 @@
         <section class="tx-swap-card card-bg">
           <div
             v-if="overview.pairDisplay || overview.input || overview.output"
-            class="tx-swap-head"
+            class="tx-swap-head tx-swap-head--level"
             :style="panelVars"
           >
             <template v-if="overview.pairDisplay">
@@ -295,6 +295,13 @@
                       @click="rateFlipped = !rateFlipped"
                     />
                   </span>
+                </template>
+                <template v-else-if="row.type === 'affiliate'">
+                  <AffiliateNames
+                    :affiliate="row.value"
+                    :fee="row.fee"
+                    show-fees
+                  />
                 </template>
                 <template v-else-if="row.type === 'address'">
                   <AddressComponent :address="row.address" />
@@ -555,6 +562,7 @@ import AssetAmountValue from '~/components/transactions/AssetAmountValue.vue'
 import AddressComponent from '~/components/transactions/Address.vue'
 import ProductBadge from '~/components/ProductBadge.vue'
 import Affiliate from '~/components/Affiliate.vue'
+import AffiliateNames from '~/pages/tx/components/AffiliateNames.vue'
 import ArrowIcon from '~/assets/images/arrow.svg?inline'
 import OrderIcon from '~/assets/images/order.svg?inline'
 import RateChangeIcon from '~/assets/images/rate-change.svg?inline'
@@ -600,6 +608,7 @@ export default {
     AddressComponent,
     ProductBadge,
     Affiliate,
+    AffiliateNames,
     ArrowIcon,
     OrderIcon,
     RateChangeIcon,

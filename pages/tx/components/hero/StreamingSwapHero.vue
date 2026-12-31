@@ -18,7 +18,7 @@
 
     <template #main>
       <section class="tx-swap-card">
-        <div class="tx-swap-head" :style="panelVars">
+        <div class="tx-swap-head tx-swap-head--level" :style="panelVars">
           <div class="tx-asset-panel">
             <div class="tx-asset-label">Input</div>
             <div class="tx-asset-primary">
@@ -57,9 +57,27 @@
           <div
             :class="[
               'tx-swap-arrow',
-              { 'tx-swap-arrow--loading': overview.isStreaming },
+              { 'tx-swap-arrow--progress': overview.isStreaming },
             ]"
           >
+            <!-- Fills with the stream, in the output asset's colour. -->
+            <svg
+              v-if="overview.isStreaming"
+              class="tx-swap-ring"
+              viewBox="0 0 60 60"
+              aria-hidden="true"
+            >
+              <circle class="tx-swap-ring__track" cx="30" cy="30" r="28.5" />
+              <circle
+                v-if="overview.fillPercent > 0"
+                class="tx-swap-ring__fill"
+                cx="30"
+                cy="30"
+                r="28.5"
+                pathLength="100"
+                :stroke-dasharray="`${overview.fillPercent} 100`"
+              />
+            </svg>
             <ArrowIcon class="tx-swap-arrow-icon" />
           </div>
 
@@ -139,6 +157,13 @@
           />
         </div>
 
+        <template v-if="overview.payout">
+          <SwapSteps :steps="overview.payout.steps" />
+          <SwapStatusBox :title="overview.payout.text.title">
+            {{ overview.payout.text.body }}
+          </SwapStatusBox>
+        </template>
+
         <div v-if="isOutbound && showOutboundDelayBar" class="tx-delivery">
           <div class="tx-delivery-caption">
             <span class="tx-asset-label">{{ outboundDelayLabel }}</span>
@@ -170,7 +195,9 @@
               :style="{ width: `${100 - outboundDelayFillPercent}%` }"
             />
           </div>
-          <div class="tx-delivery-note">{{ outboundDelayNote }}</div>
+          <div v-if="!overview.payout" class="tx-delivery-note">
+            {{ outboundDelayNote }}
+          </div>
         </div>
 
         <div class="tx-metric-strip">
@@ -264,7 +291,11 @@
             :value="overview.isStreaming ? 'Streaming Swap' : 'Swap'"
           />
           <DetailRow label="Status">
-            <span class="mini-bubble yellow">{{ overview.status.label }}</span>
+            <span class="mini-bubble yellow">{{
+              overview.payout
+                ? overview.payout.text.label
+                : overview.status.label
+            }}</span>
           </DetailRow>
           <template v-if="overview.isStreaming">
             <DetailRow label="Quantity" :value="`${overview.quantity} Swaps`" />
@@ -291,6 +322,18 @@
             label="Destination"
             :value="overview.destination"
             value-type="address"
+          />
+          <DetailRow v-if="overview.affiliateAddress" label="Affiliate">
+            <AffiliateNames
+              :affiliate="overview.affiliateAddress"
+              :fee="overview.affiliateFee"
+              show-fees
+            />
+          </DetailRow>
+          <MemoRow
+            v-if="overview.memo"
+            :memo="overview.memo"
+            :reference="overview.memoReference"
           />
         </div>
       </section>
@@ -331,7 +374,7 @@
         </div>
       </section>
 
-      <TechnicalDetailsCard :memo="overview.memo" :raw-fields="[]" />
+      <TechnicalDetailsCard hide-memo :raw-fields="overview.rawStages" />
     </template>
   </TxHeroShell>
 </template>
@@ -341,6 +384,10 @@ import TxHeroShell from '~/pages/tx/components/TxHeroShell.vue'
 import TxHashCard from '~/pages/tx/components/TxHashCard.vue'
 import TechnicalDetailsCard from '~/pages/tx/components/TechnicalDetailsCard.vue'
 import LifecycleTimeline from '~/pages/tx/components/LifecycleTimeline.vue'
+import AffiliateNames from '~/pages/tx/components/AffiliateNames.vue'
+import SwapSteps from '~/pages/tx/components/SwapSteps.vue'
+import SwapStatusBox from '~/pages/tx/components/SwapStatusBox.vue'
+import MemoRow from '~/pages/tx/components/MemoRow.vue'
 import DetailRow from '~/components/transactions/DetailRow.vue'
 import ExternalHash from '~/components/transactions/ExternalHash.vue'
 import AssetAmountValue from '~/components/transactions/AssetAmountValue.vue'
@@ -378,6 +425,10 @@ export default {
     TxHashCard,
     TechnicalDetailsCard,
     LifecycleTimeline,
+    AffiliateNames,
+    SwapSteps,
+    SwapStatusBox,
+    MemoRow,
     DetailRow,
     ExternalHash,
     AssetAmountValue,
@@ -452,7 +503,7 @@ export default {
         { label: '⇄ Swap' },
         {
           label: this.isOutbound
-            ? 'Outbound pending'
+            ? `Sending ${this.showTicker(this.overview.outputAsset)}`
             : `Streaming ${this.overview.count}/${this.overview.quantity}`,
           tone: 'yellow',
           dot: true,

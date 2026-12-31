@@ -23,7 +23,10 @@
             v-if="chip.icon"
             class="bubble-pill__icon"
           />
-          <span v-if="chip.dot" class="bubble-pill__dot" />
+          <span
+            v-if="chip.dot"
+            :class="['bubble-pill__dot', { 'tx-pulse': chip.pulse }]"
+          />
           {{ chip.label }}
         </span>
         <span
@@ -77,15 +80,13 @@ export default {
       type: String,
       default: '',
     },
-    // The interface/affiliate code from the tx's memo (e.g. "ti" for
-    // THORSwap) — same field the shipped swap hero passes to Affiliate.vue
-    // (card.details.interface). Renders that component's own icon+tooltip
-    // badge in the same spot, right after the status chip.
+    // The affiliate codes from the tx's memo (e.g. "sto/x3"), shown as logos
+    // after the status chip.
     affiliateAddress: {
       type: String,
       default: null,
     },
-    // [{ label, icon?, tone?: 'blue'|'green'|'yellow'|'red' }] — renders as
+    // [{ label, icon?, dot?, pulse?, tone?: 'blue'|'green'|'yellow'|'red' }] — renders as
     // .bubble-pill, same as the swap hero's type/product badges.
     chips: {
       type: Array,
