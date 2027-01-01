@@ -177,6 +177,8 @@
                         target="_blank" aria-label="Open bond portfolio">
                         <chart-icon />
                       </nuxt-link>
+                      <img v-if="p.bond_address === bRuneContract" v-tooltip="'bRUNE Contract'" class="provider-icon"
+                        src="@/assets/images/assets/brune.png" alt="bRUNE Contract" />
                     </td>
                     <td class="mono">
                       <RuneAsset height="0.7rem" :style="getHighlightStyle(props.row.address)" />
@@ -377,6 +379,8 @@
                 target="_blank" aria-label="Open bond portfolio">
                 <chart-icon />
               </nuxt-link>
+              <img v-if="p.bond_address === bRuneContract" v-tooltip="'bRUNE Contract'" class="provider-icon"
+                src="@/assets/images/assets/brune.png" alt="bRUNE Contract" />
             </td>
             <td class="mono">
               <RuneAsset height="0.7rem" :style="getHighlightStyle(selectedRow.address)" />
@@ -847,6 +851,13 @@ export default {
   gap: 8px;
 }
 
+.provider-icon {
+  align-self: center;
+  width: 1rem;
+  height: 1rem;
+  margin-left: $space-8;
+  object-fit: contain;
+}
 .bond-page-link {
   display: inline-flex;
   align-items: center;

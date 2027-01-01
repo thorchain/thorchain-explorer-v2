@@ -1,3 +1,7 @@
+// Bonds the RUNE behind bRUNE to nodes
+export const BRUNE_CONTRACT =
+  'thor1enhmz57mpn4umspa8hqgqwwqpe02q4hpqmqr0k2zftxr8fu3nxmqjy3tqx'
+
 // Known addresses: the name to show, and what kind of holder it is (the kinds
 // are in utils/holders.js)
 const known = {
@@ -46,6 +50,7 @@ const known = {
   thor1xds4f0m87ajl3a6az6s2enhxrd0wta48kp93xq: ['Wasm Module', 'module'],
   thor15q46zcln5qkmyt7azje3qyvlrfxzl8j2v9k6rw: ['Scheduler Module', 'module'],
   thor1egnvuppm2pzy8v77hfzqdaetmcz302sraygate: ['Maya Vault', 'protocol'],
+  [BRUNE_CONTRACT]: ['bRUNE Contract', 'contract'],
 }
 
 const pick = (i) =>
