@@ -393,6 +393,9 @@
                       >
                         {{ short(row.bond_address, 6) }}
                       </nuxt-link>
+                      <span v-if="row.name" class="name-badge">{{
+                        row.name
+                      }}</span>
                       <span v-if="row.isOperator" class="op-badge"
                         >Operator</span
                       >
@@ -691,6 +694,7 @@ import ChartIcon from '~/assets/images/chart.svg?inline'
 import NodeIcon from '~/assets/images/node.svg?inline'
 import SearchIcon from '~/assets/images/search.svg?inline'
 import ArrowRight from '~/assets/images/arrow-small-right.svg?inline'
+import addressMap, { BRUNE_CONTRACT } from '~/utils/address'
 import { providerYield } from '~/utils/bondChurns'
 
 // colours for the largest providers; the rest share OTHERS_COLOR
@@ -817,6 +821,11 @@ export default {
             rank: bonded ? i + 1 : null,
             share: totalBond && bonded ? p.bond / totalBond : 0,
             color: bonded ? PROVIDER_COLORS[i] || OTHERS_COLOR : OTHERS_COLOR,
+            // only the bRUNE contract is named here, not every known address
+            name:
+              p.bond_address === BRUNE_CONTRACT
+                ? addressMap[BRUNE_CONTRACT]
+                : '',
             isOperator: p.bond_address === operator,
             yield: providerYield(p),
             rewards: this.rewardsLabel(p, bonded),
@@ -844,7 +853,7 @@ export default {
       const bonded = this.bondedProviders
       const top = bonded.slice(0, PROVIDER_COLORS.length).map((p) => ({
         key: p.bond_address,
-        label: `…${p.bond_address.slice(-6)}`,
+        label: p.name || `…${p.bond_address.slice(-6)}`,
         bond: p.bond / 1e8,
         share: p.share,
         color: p.color,
@@ -1725,11 +1734,18 @@ $chip-bg: color-mix(in srgb, var(--sec-font-color) 9%, transparent);
     text-decoration: none;
   }
 }
-.op-badge {
+.op-badge,
+.name-badge {
   font-size: 0.7rem;
   font-weight: 600;
   padding: 1px $space-6;
   border-radius: $radius-sm;
+}
+.name-badge {
+  color: var(--sec-font-color);
+  background: $chip-bg;
+}
+.op-badge {
   color: var(--primary-color);
   background: color-mix(in srgb, var(--primary-color) 14%, transparent);
 }

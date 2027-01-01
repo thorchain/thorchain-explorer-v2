@@ -252,6 +252,7 @@ import downloadIcon from '~/assets/images/file-download.svg?inline'
 import crossIcon from '~/assets/images/cross.svg?inline'
 import addressMap from '~/utils/address'
 import { getRujiraContractLabel } from '~/utils/rujiraContracts'
+import { isContractAddress, userContractLabel } from '~/utils/userContracts'
 import SelectFilter from '~/components/selectFilter.vue'
 
 // `slug` is what shows in the URL as ?tab=<slug>; transactions is the default and has no tab param.
@@ -700,6 +701,14 @@ export default {
       })
       if (address !== this.address) return
       this.label = label?.label || getRujiraContractLabel(address) || ''
+      if (this.label || !isContractAddress(address)) return
+
+      // contracts an app made for one user are known by their creator
+      const contract = await this.$api
+        .getWasmContract(address)
+        .catch(() => null)
+      if (address !== this.address) return
+      this.label = userContractLabel(contract?.data?.contract_info?.creator)
     },
     async fetchBalances(address) {
       if (!this.isThor) {
