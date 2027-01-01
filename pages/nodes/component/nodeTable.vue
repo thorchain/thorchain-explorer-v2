@@ -134,18 +134,20 @@
           </span>
           <span v-else-if="props.column.field == 'operator'">
             <div v-if="props.row.providers && props.row.providers.length > 10" style="cursor: pointer">
-              <v-menu>
-                <div class="hoverable">
-                  <nuxt-link class="clickable mono" target="_blank" :to="`/address/${props.row.operator}`"
-                    :style="getHighlightStyle(props.row.address)">{{ props.row.operator.slice(-4) }}</nuxt-link>
-                  <div class="bubble-container grey" @click="openModal(props.row)">
-                    {{ props.row.providers.length }}
-                  </div>
-                </div>
-                <template #popper>
-                  <div>Click to see more</div>
-                </template>
-              </v-menu>
+              <div class="hoverable">
+                <nuxt-link class="clickable mono" target="_blank" :to="`/address/${props.row.operator}`"
+                  :style="getHighlightStyle(props.row.address)">{{ props.row.operator.slice(-4) }}</nuxt-link>
+                <button
+                  v-tooltip="'Show bond providers'"
+                  type="button"
+                  class="bubble-container grey providers-button"
+                  aria-haspopup="dialog"
+                  aria-label="Show bond providers"
+                  @click="selectedRow = props.row"
+                >
+                  {{ props.row.providers.length }}
+                </button>
+              </div>
             </div>
             <v-menu v-else popper-class="providers-popper">
               <div class="hoverable">
@@ -362,77 +364,14 @@
         </span>
       </template>
     </vue-good-table>
-    <div v-if="showModal" class="modal-overlay">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h3>Operator Details</h3>
-          <CrossIcon class="close-btn" @click="closeModal" />
-        </div>
-        <table class="modal-table">
-          <tr>
-            <th style="text-align: left">Address<NewBadge feature="bond-portfolio" tip="New: click the chart icon for an address's bond portfolio" /></th>
-            <th>Bond</th>
-            <th style="text-align: right">Share</th>
-            <th v-if="hasYield(selectedRow.providers)" v-tooltip="yieldHelp" style="text-align: right">
-              Bond Yield
-            </th>
-          </tr>
-          <tr v-for="(p, i) in filterProviders(selectedRow.providers)" :key="i">
-            <td style="display: flex">
-              <nuxt-link class="hoverable mono external-link" target="_blank" :to="`/address/${p.bond_address}`">
-                {{ addressFormatV2(p.bond_address, 4, true) }}
-                <external-icon class="asset-icon" />
-              </nuxt-link>
-              <copy :str-copy="p.bond_address" size="small" :hide-toast="true"></copy>
-              <nuxt-link v-tooltip="'Bond portfolio'" class="bond-page-link" :to="`/bond/${p.bond_address}`"
-                target="_blank" aria-label="Open bond portfolio">
-                <chart-icon />
-              </nuxt-link>
-              <img v-if="p.bond_address === bRuneContract" v-tooltip="'bRUNE Contract'" class="provider-icon"
-                src="@/assets/images/assets/brune.png" alt="bRUNE Contract" />
-            </td>
-            <td class="mono">
-              <template v-if="p.bonded">
-                <RuneAsset height="0.7rem" :style="getHighlightStyle(selectedRow.address)" />
-                {{ $options.filters.number(p.bond / 10 ** 8, '0,0') }}
-              </template>
-              <span
-                v-else
-                v-tooltip="'Allowed to bond; less than 1 RUNE bonded'"
-                class="whitelisted-pill"
-                >Whitelisted</span
-              >
-            </td>
-            <td style="text-align: right">
-              <span v-if="p.bonded" class="mono">
-                {{ (p.bond / 10 ** 8 / selectedRow.total_bond) | percent(2) }}
-              </span>
-              <span v-else class="mono">—</span>
-            </td>
-            <td v-if="hasYield(selectedRow.providers)" class="mono" style="text-align: right">
-              <span v-if="p.yield.rate > 0" v-tooltip="yieldTip(p)">
-                {{ ratePct(p.yield.rate) }}
-                <span v-if="p.yield.toOther" class="payout-to">→ {{ shortTarget(p.yield.target) }}</span>
-              </span>
-              <span v-else>-</span>
-            </td>
-          </tr>
-        </table>
-        <div class="footer-table">
-          <strong>Operator:</strong>
-          <span class="mono" style="margin-left: 5px">
-            <nuxt-link class="clickable" :to="`/address/${selectedRow.operator}`" target="_blank">
-              {{ selectedRow.operator.slice(-4) }}
-            </nuxt-link>
-            - {{ selectedRow.fee }}
-            <nuxt-link v-tooltip="'Bond portfolio'" class="bond-page-link" :to="`/bond/${selectedRow.operator}`"
-              target="_blank" aria-label="Open operator bond portfolio">
-              <chart-icon />
-            </nuxt-link>
-          </span>
-        </div>
-      </div>
-    </div>
+    <providers-dialog
+      v-if="selectedRow"
+      :node="selectedRow"
+      :providers="filterProviders(selectedRow.providers)"
+      :b-rune-contract="bRuneContract"
+      :yield-help="yieldHelp"
+      @close="selectedRow = null"
+    />
   </div>
 </template>
 <script>
@@ -453,16 +392,16 @@ import RecycleIcon from '@/assets/images/recycle.svg?inline'
 import ExternalIcon from '@/assets/images/external.svg?inline'
 import VaultIcon from '@/assets/images/safe.svg?inline'
 import HighlightList from '@/assets/images/highlight-list.svg?inline'
-import CrossIcon from '~/assets/images/cross.svg?inline'
 import NodeIcon from '~/assets/images/node.svg?inline'
 import missingblock from '~/assets/images/missingblock.svg?inline'
 import ChartIcon from '~/assets/images/chart.svg?inline'
 import { providerYield } from '~/utils/bondChurns'
+import ProvidersDialog from './providersDialog.vue'
 import stickyHeaderScrollSync from '~/mixins.js/stickyHeaderScrollSync'
 
 export default {
   components: {
-    CrossIcon,
+    ProvidersDialog,
     JsonIcon,
     InfoIcon,
     StarIcon,
@@ -495,7 +434,6 @@ export default {
       yieldHelp:
         'Bond yield (BONDYIELD memo): share of the provider reward paid out at each churn instead of rebonded',
       favs: [],
-      showModal: false,
       selectedRow: null,
     }
   },
@@ -626,14 +564,6 @@ export default {
       const na = this.favs.find((f) => f.address === address)
       return na.rank - rank
     },
-    openModal(row) {
-      this.selectedRow = row
-      this.showModal = true
-    },
-    closeModal() {
-      this.showModal = false
-      this.selectedRow = null
-    },
     loadRank() {
       const value = this.rows
       if (this.name === 'active-nodes' && this.favs.length > 0) {
@@ -704,13 +634,17 @@ export default {
         return []
       }
       return orderBy(
-        arr?.map((a) => ({
-          ...a,
-          bond: +a.bond,
+        arr?.map((a) => {
+          const p = { ...a, bond: +a.bond, yield: providerYield(a) }
           // below 1 RUNE the address is shown as whitelisted only
-          bonded: +a.bond >= 1e8,
-          yield: providerYield(a),
-        })),
+          p.bonded = p.bond >= 1e8
+          if (p.yield.rate > 0) {
+            p.yieldText = this.ratePct(p.yield.rate)
+            p.yieldTo = p.yield.toOther && this.shortTarget(p.yield.target)
+            p.yieldTip = this.yieldTip(p)
+          }
+          return p
+        }),
         ['bond'],
         ['desc']
       )
@@ -918,83 +852,11 @@ export default {
 .upgraded {
   color: var(--active-primary-color);
 }
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 1000;
-}
-
-.modal-content {
-  background: var(--card-bg-color);
-  border-radius: $radius-lg;
-  text-align: left;
-  color: var(--sec-font-color);
-  min-width: 300px;
-  max-width: 95vw;
-  max-height: 36rem;
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-  overflow-y: auto;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.6);
-
-  > div {
-    padding: $space-18;
-  }
-}
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-bottom: $space-10;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.modal-header h3 {
-  font-size: $font-size-md;
-  margin: $space-0;
-  color: var(--sec-font-color);
-}
-
-.modal-table {
-  width: 100%;
-
-  th,
-  td {
-    padding: $space-8;
-    text-align: left;
-    font-size: $font-size-sm;
-  }
-
-  th {
-    background-color: var(--border-color);
-  }
-}
-
-.close-btn {
+.providers-button {
+  margin: 0;
+  border: 0;
+  font-family: inherit;
   cursor: pointer;
-  width: 1.5rem;
-  height: 2rem;
-  color: var(--sec-font-color);
-
-  &:hover {
-    color: var(--primary-color);
-  }
-}
-.footer-table {
-  font-size: $font-size-sm;
-  display: flex;
-  align-content: center;
-  justify-content: center;
-  align-items: center;
-  border-top: 1px solid var(--border-color);
 }
 
 .rank-wrap {
