@@ -4,6 +4,16 @@
   --hue-amber: #fbbf24;
   --hue-red: #f87171;
   --hue-yellow: #ffe14d;
+  // one hue per kind of transaction
+  --type-green: #00f5a0;
+  --type-blue: #3d9bff;
+  --type-cyan: #00e0ff;
+  --type-pink: #ff5cc8;
+  --type-purple: #b57bff;
+  --type-yellow: #ffe01a;
+  --type-orange: #ff8a26;
+  --type-red: #ff5a5a;
+  --type-grey: #a3b4bd;
   --app-background-color: #263137;
   --bg-color: #101214;
   --bgt-color: rgba(255, 255, 255, 0.08);
@@ -82,6 +92,16 @@
   --hue-amber: #a16207;
   --hue-red: #b91c1c;
   --hue-yellow: #6b6000;
+  // darker here, so the label stays readable
+  --type-green: #007a4d;
+  --type-blue: #0b5fff;
+  --type-cyan: #007089;
+  --type-pink: #c2127f;
+  --type-purple: #7a1fe0;
+  --type-yellow: #7a6200;
+  --type-orange: #b84300;
+  --type-red: #d0021b;
+  --type-grey: #4d5f6b;
   --app-background-color: #263137;
   --bg-color: #fff;
   --bgt-color: rgba(255, 255, 255, 0.7);

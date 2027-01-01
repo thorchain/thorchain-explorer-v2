@@ -366,6 +366,15 @@ export function actionView(action, owner = action?.in?.[0]?.address) {
   }
 }
 
+function recipientsOf(action) {
+  // a rebond's out leg is the bond module; the memo names the new provider
+  const rebondTo = action.metadata?.rebond?.newBondAddress
+  if (rebondTo) return [rebondTo]
+  // the refund leg returns to the sender: it would make every one "self"
+  const legs = isSwap(action) ? splitSwap(action).legs : ourOuts(action)
+  return legs.map((l) => l.address).filter(Boolean)
+}
+
 /**
  * Who is on the other side, as seen from `owner`. A swap that only paid
  * `owner` an affiliate fee is between two others: `other` sent it and
@@ -373,13 +382,7 @@ export function actionView(action, owner = action?.in?.[0]?.address) {
  */
 function counterparty(action, owner) {
   const ins = (action.in ?? []).map((l) => l.address).filter(Boolean)
-  // the refund leg returns to the sender: it would make every one "self"
-  const legs = isSwap(action) ? splitSwap(action).legs : ourOuts(action)
-  // a rebond's out leg is the bond module; the memo names the new provider
-  const rebondTo = action.metadata?.rebond?.newBondAddress
-  const outs = rebondTo
-    ? [rebondTo]
-    : legs.map((l) => l.address).filter(Boolean)
+  const outs = recipientsOf(action)
   if (ins.some((a) => same(a, owner))) {
     const other = outs.find((a) => !same(a, owner))
     return other
@@ -394,6 +397,22 @@ function counterparty(action, owner) {
     other: ins[0] ?? null,
     recipient: affiliateOnly ? (outs[0] ?? null) : null,
   }
+}
+
+/**
+ * Who sent and who received in the steps of a transaction, for a list that is
+ * not about one address. Affiliates and the refunded part of a swap are left
+ * out.
+ * @param {{ action: object }[]} steps
+ * @returns {{ from: string[], to: string[] }}
+ */
+export function transactionEnds(steps) {
+  const from = steps.map(
+    ({ action }) => action.in?.find((l) => l.address)?.address
+  )
+  const to = steps.flatMap(({ action }) => recipientsOf(action))
+  const unique = (list) => [...new Set(list.filter(Boolean))]
+  return { from: unique(from), to: unique(to) }
 }
 
 // Actions THORChain makes by itself all carry this hash
@@ -423,7 +442,7 @@ function withFills(actions) {
 }
 
 /**
- * Rows of the address page's transactions table, one per transaction where
+ * Rows of the transactions table, one per transaction where
  * Midgard lists several actions of it:
  * - a refund becomes part of its swap's row
  * - a limit order and its fill are one row

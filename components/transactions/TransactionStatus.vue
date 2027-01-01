@@ -126,31 +126,6 @@ export default {
   align-items: center;
 }
 
-// One hue per kind of transaction, darker in the light theme so the label
-// stays readable.
-.customized {
-  --type-green: #00f5a0;
-  --type-blue: #3d9bff;
-  --type-cyan: #00e0ff;
-  --type-pink: #ff5cc8;
-  --type-purple: #b57bff;
-  --type-yellow: #ffe01a;
-  --type-orange: #ff8a26;
-  --type-red: #ff5a5a;
-  --type-grey: #a3b4bd;
-}
-[theme='light'] .customized {
-  --type-green: #007a4d;
-  --type-blue: #0b5fff;
-  --type-cyan: #007089;
-  --type-pink: #c2127f;
-  --type-purple: #7a1fe0;
-  --type-yellow: #7a6200;
-  --type-orange: #b84300;
-  --type-red: #d0021b;
-  --type-grey: #4d5f6b;
-}
-
 .type-class {
   --hue: var(--type-grey);
 
