@@ -108,7 +108,19 @@
         filters.
       </div>
 
-      <Transactions v-else :txs="txs" :loading="loading" />
+      <section v-else class="list" aria-label="Transactions">
+        <transaction-table
+          :actions="(txs && txs.actions) || []"
+          :loading="loading"
+        />
+        <div v-if="!loading && txs && txs.actions.length" class="key">
+          <span>Type colours</span>
+          <span v-for="k in typeKey" :key="k.label" class="key__item">
+            <i :style="{ background: `var(${k.hue})` }" />
+            {{ k.label }}
+          </span>
+        </div>
+      </section>
 
       <NewPagination
         v-if="txs && txs.actions && count <= 2000"
@@ -132,6 +144,7 @@
 import advancedFilter from './components/advancedFilter.vue'
 import NewPagination from '~/components/NewPagination.vue'
 import Pagination from '~/components/Pagination.vue'
+import TransactionTable from '~/components/transactions/TransactionTable.vue'
 import SearchIcon from '~/assets/images/search.svg?inline'
 import CrossIcon from '~/assets/images/cross.svg?inline'
 import {
@@ -147,6 +160,19 @@ import {
   setAsset,
 } from '~/utils/txFilters'
 
+// The colours of the badges in TransactionStatus
+const TYPE_KEY = [
+  { label: 'Swap', hue: '--type-green' },
+  { label: 'Liquidity', hue: '--type-cyan' },
+  { label: 'Transfer', hue: '--type-blue' },
+  { label: 'Refund', hue: '--hue-yellow' },
+  { label: 'Contract', hue: '--type-purple' },
+  { label: 'TCY', hue: '--type-yellow' },
+  { label: 'Bond', hue: '--type-pink' },
+  { label: 'Withdrawn or cancelled', hue: '--type-orange' },
+  { label: 'Failed', hue: '--type-red' },
+]
+
 export default {
   name: 'TxsPage',
   components: {
@@ -155,6 +181,7 @@ export default {
     NewPagination,
     Pagination,
     SearchIcon,
+    TransactionTable,
   },
   data() {
     return {
@@ -169,6 +196,7 @@ export default {
       count: undefined,
       fetchRequestId: 0,
       searchValue: '',
+      typeKey: TYPE_KEY,
       groups: [{ key: 'all', label: 'All' }, ...TX_GROUPS],
     }
   },
@@ -562,6 +590,37 @@ button:focus-visible {
   svg {
     width: 0.6rem;
     height: 0.6rem;
+  }
+}
+
+.list {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  background: var(--card-bg-color);
+  overflow: hidden;
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-8 $space-14;
+  padding: $space-10 $space-16;
+  border-top: 1px solid var(--border-color);
+  font-size: $font-size-xs;
+  color: var(--font-color);
+
+  &__item {
+    display: inline-flex;
+    align-items: center;
+    gap: $space-6;
+    color: var(--sec-font-color);
+  }
+
+  i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
   }
 }
 

@@ -179,7 +179,7 @@
               <span>{{ csvExportButtonLabel }}</span>
             </button>
           </div>
-          <address-transactions
+          <transaction-table
             :actions="(addrTxs && addrTxs.actions) || []"
             :owner="address"
             :loading="loading"
@@ -221,7 +221,6 @@ import DatePicker from 'vue2-datepicker'
 import advancedFilter from '../txs/components/advancedFilter.vue'
 import TxQuickFilters from './components/txQuickFilters.vue'
 import AddressIcon from './components/addressIcon.vue'
-import AddressTransactions from './components/addressTransactions.vue'
 import IdentityCard from './components/identityCard.vue'
 import ThornameChip from './components/thornameChip.vue'
 import Balance from './components/balance.vue'
@@ -230,6 +229,7 @@ import Bonds from './components/bonds.vue'
 import Distribution from './components/distribution.vue'
 import BalanceHistory from './components/balanceHistory.vue'
 import VaultView from './components/vaultView.vue'
+import TransactionTable from '~/components/transactions/TransactionTable.vue'
 import { actionsParams } from '~/utils/txFilters'
 import { assetFromString, compactNumber } from '~/utils'
 import {
@@ -291,7 +291,7 @@ const isNone = (error) =>
 export default {
   components: {
     AddressIcon,
-    AddressTransactions,
+    TransactionTable,
     IdentityCard,
     ThornameChip,
     Balance,

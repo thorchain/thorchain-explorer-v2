@@ -14,7 +14,7 @@
             <th scope="col">Transaction</th>
             <th scope="col">Type</th>
             <th scope="col">What happened</th>
-            <th scope="col">With</th>
+            <th scope="col">{{ owner ? 'With' : 'From / to' }}</th>
             <th scope="col" class="r">Block</th>
             <th scope="col" class="r">Age</th>
           </tr>
@@ -46,8 +46,28 @@
             </td>
             <td class="c-with">
               <span v-if="isScam(row)" class="badge refund">Scam</span>
+              <template v-if="!owner">
+                <span
+                  v-for="side in ends(row)"
+                  :key="side.key"
+                  :class="['with with--end', side.label.toLowerCase()]"
+                >
+                  <span class="end">{{ side.label }}</span>
+                  <span v-if="side.same" class="word">Same address</span>
+                  <Address
+                    v-else
+                    :address="side.address"
+                    :hovered-address="hoveredAddress"
+                    :use-custom-name="true"
+                    :show-copy-icon="!isScam(row)"
+                    copy-size="small"
+                    @setHovered="hoveredAddress = $event"
+                    @removeHovered="hoveredAddress = ''"
+                  />
+                </span>
+              </template>
               <span
-                v-for="side in sides(row)"
+                v-for="side in owner ? sides(row) : []"
                 :key="side.direction + side.address"
                 class="with"
               >
@@ -92,7 +112,7 @@
 
 <script>
 import moment from 'moment'
-import AddressIcon from './addressIcon.vue'
+import AddressIcon from '~/pages/address/components/addressIcon.vue'
 import Address from '~/components/transactions/Address.vue'
 import Hash from '~/components/transactions/Hash.vue'
 import ActionSteps from '~/components/transactions/ActionSteps.vue'
@@ -101,21 +121,23 @@ import { isScamAddress } from '~/const/scam-addresses'
 import {
   poisonedTxs,
   stepTypes,
+  transactionEnds,
   transactionRows,
   visibleSteps,
 } from '~/utils/addressOverview'
 
 export default {
-  name: 'AddressTransactions',
+  name: 'TransactionTable',
   components: { ActionSteps, Address, AddressIcon, Hash, TransactionStatus },
   props: {
     actions: { type: Array, default: () => [] },
-    owner: { type: String, required: true },
+    // the address the list is about; without one, rows name both sides
+    owner: { type: String, default: undefined },
     loading: { type: Boolean, default: false },
     failed: { type: Boolean, default: false },
   },
   data() {
-    return { hoveredType: '', expanded: {} }
+    return { hoveredType: '', hoveredAddress: '', expanded: {} }
   },
   computed: {
     rows() {
@@ -128,10 +150,23 @@ export default {
   methods: {
     stepTypes,
     isScam(row) {
+      const sides = this.owner
+        ? this.sides(row, row.steps)
+        : this.ends(row, row.steps)
       return (
         this.poisoned.has(row.hash) ||
-        this.sides(row, row.steps).some((s) => isScamAddress(s.address ?? ''))
+        sides.some((s) => isScamAddress(s.address ?? ''))
       )
+    },
+    ends(row, steps = visibleSteps(row.steps, this.expanded[row.key])) {
+      const { from, to } = transactionEnds(steps)
+      const side = (label) => (address) => ({
+        key: label + address,
+        label,
+        address,
+        same: label === 'To' && from.length === 1 && from[0] === address,
+      })
+      return [...from.map(side('From')), ...to.map(side('To'))]
     },
     sides(row, steps = visibleSteps(row.steps, this.expanded[row.key])) {
       const sides = new Map()
@@ -195,6 +230,66 @@ tbody td {
 }
 .with + .with {
   margin-top: $space-6;
+}
+// The two ends as a route: a ring for the sender, a line to the receiver
+.with--end {
+  position: relative;
+  flex-wrap: nowrap;
+  min-height: 24px;
+  padding-left: $space-20;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: calc(50% - 4px);
+    left: 0;
+    box-sizing: border-box;
+    width: 9px;
+    height: 9px;
+    border: 2px solid var(--text-faint-color);
+    border-radius: 50%;
+  }
+  &.to::before {
+    border-color: var(--primary-color);
+    background: var(--primary-color);
+  }
+  // up to the dot before it
+  & + &::after {
+    content: '';
+    position: absolute;
+    bottom: calc(50% + 7px);
+    left: 4px;
+    width: 1px;
+    height: 10px;
+    background: var(--text-faint-color);
+  }
+  & + & {
+    margin-top: 0;
+  }
+
+  // the hash is the row's green link
+  ::v-deep .address:not(:hover):not(.hovered) {
+    color: var(--sec-font-color);
+  }
+  // in line with an address, which has a border and padding
+  .word {
+    padding-left: 5px;
+    font-size: $font-size-xs;
+  }
+  // quiet until the pointer is on the address
+  ::v-deep .copy-icon {
+    opacity: 0.45;
+    transition: opacity 0.2s ease;
+  }
+  &:hover ::v-deep .copy-icon {
+    opacity: 1;
+  }
+}
+.end {
+  flex: none;
+  width: 32px;
+  font-size: 11px;
+  color: var(--font-color);
 }
 .type + .type {
   margin-top: $space-4;
