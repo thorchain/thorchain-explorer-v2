@@ -14,16 +14,39 @@
         <QrBtn ref="qrBtn" :qrcode="hash" />
         <span>View QR</span>
       </div>
-      <component
-        :is="action.external ? 'a' : 'nuxt-link'"
-        v-for="action in actions"
-        :key="action.label"
-        class="tx-hash-action"
-        v-bind="linkProps(action)"
-      >
-        <ExternalIcon class="tx-hash-action-icon" />
-        <span>{{ action.label }}</span>
-      </component>
+      <template v-for="action in actions">
+        <v-dropdown v-if="action.menu" :key="action.label">
+          <button type="button" class="tx-hash-action">
+            <AssetIcon
+              v-if="action.asset"
+              :asset="action.asset"
+              height="1rem"
+            />
+            <ExternalIcon v-else class="tx-hash-action-icon" />
+            <span>{{ action.label }} ({{ action.menu.length }})</span>
+          </button>
+          <template #popper>
+            <a
+              v-for="item in action.menu"
+              :key="item.to"
+              class="tx-hash-menu-item mono"
+              v-bind="linkProps({ ...item, external: true })"
+              >{{ item.label }}</a
+            >
+          </template>
+        </v-dropdown>
+        <component
+          :is="action.external ? 'a' : 'nuxt-link'"
+          v-else
+          :key="action.label"
+          class="tx-hash-action"
+          v-bind="linkProps(action)"
+        >
+          <AssetIcon v-if="action.asset" :asset="action.asset" height="1rem" />
+          <ExternalIcon v-else class="tx-hash-action-icon" />
+          <span>{{ action.label }}</span>
+        </component>
+      </template>
     </div>
   </section>
 </template>
@@ -31,6 +54,7 @@
 <script>
 import { explorerLinkAttrs } from '~/utils'
 import Copy from '~/components/Copy.vue'
+import AssetIcon from '~/components/AssetIcon.vue'
 import QrBtn from '~/components/QrBtn.vue'
 import ExternalIcon from '~/assets/images/external.svg?inline'
 
@@ -40,13 +64,15 @@ import ExternalIcon from '~/assets/images/external.svg?inline'
 // which drops it) alongside Copy; `actions` supplies the contextual links
 // (Input Tx / Outbounds / Node page / Refund Tx) that vary per tx type.
 export default {
-  components: { Copy, QrBtn, ExternalIcon },
+  components: { AssetIcon, Copy, QrBtn, ExternalIcon },
   props: {
     hash: {
       type: String,
       required: true,
     },
-    // [{ label, to, external?: boolean }]
+    // [{ label, to, external?: boolean, asset?, menu?: [{ label, to }] }]
+    // `asset` shows its logo in place of the external icon; `menu` lists
+    // several external links under one button.
     actions: {
       type: Array,
       default: () => [],
