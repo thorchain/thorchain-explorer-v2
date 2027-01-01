@@ -181,15 +181,24 @@
                         src="@/assets/images/assets/brune.png" alt="bRUNE Contract" />
                     </td>
                     <td class="mono">
-                      <RuneAsset height="0.7rem" :style="getHighlightStyle(props.row.address)" />
-                      {{ $options.filters.number(p.bond / 10 ** 8, '0,0') }}
+                      <template v-if="p.bonded">
+                        <RuneAsset height="0.7rem" :style="getHighlightStyle(props.row.address)" />
+                        {{ $options.filters.number(p.bond / 10 ** 8, '0,0') }}
+                      </template>
+                      <span
+                        v-else
+                        v-tooltip="'Allowed to bond; less than 1 RUNE bonded'"
+                        class="whitelisted-pill"
+                        >Whitelisted</span
+                      >
                     </td>
                     <td style="text-align: right">
-                      <span class="mono">
+                      <span v-if="p.bonded" class="mono">
                         {{
                           (p.bond / 10 ** 8 / props.row.total_bond) | percent(2)
                         }}
                       </span>
+                      <span v-else class="mono">—</span>
                     </td>
                     <td v-if="hasYield(props.row.providers)" class="mono" style="text-align: right">
                       <span v-if="p.yield.rate > 0" v-tooltip="yieldTip(p)">
@@ -383,13 +392,22 @@
                 src="@/assets/images/assets/brune.png" alt="bRUNE Contract" />
             </td>
             <td class="mono">
-              <RuneAsset height="0.7rem" :style="getHighlightStyle(selectedRow.address)" />
-              {{ $options.filters.number(p.bond / 10 ** 8, '0,0') }}
+              <template v-if="p.bonded">
+                <RuneAsset height="0.7rem" :style="getHighlightStyle(selectedRow.address)" />
+                {{ $options.filters.number(p.bond / 10 ** 8, '0,0') }}
+              </template>
+              <span
+                v-else
+                v-tooltip="'Allowed to bond; less than 1 RUNE bonded'"
+                class="whitelisted-pill"
+                >Whitelisted</span
+              >
             </td>
             <td style="text-align: right">
-              <span class="mono">
+              <span v-if="p.bonded" class="mono">
                 {{ (p.bond / 10 ** 8 / selectedRow.total_bond) | percent(2) }}
               </span>
+              <span v-else class="mono">—</span>
             </td>
             <td v-if="hasYield(selectedRow.providers)" class="mono" style="text-align: right">
               <span v-if="p.yield.rate > 0" v-tooltip="yieldTip(p)">
@@ -686,7 +704,13 @@ export default {
         return []
       }
       return orderBy(
-        arr?.map((a) => ({ ...a, bond: +a.bond, yield: providerYield(a) })),
+        arr?.map((a) => ({
+          ...a,
+          bond: +a.bond,
+          // below 1 RUNE the address is shown as whitelisted only
+          bonded: +a.bond >= 1e8,
+          yield: providerYield(a),
+        })),
         ['bond'],
         ['desc']
       )
@@ -851,6 +875,14 @@ export default {
   gap: 8px;
 }
 
+.whitelisted-pill {
+  padding: 1px $space-8;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-full;
+  color: var(--font-color);
+  font-family: 'Montserrat', sans-serif;
+  font-size: 0.7rem;
+}
 .provider-icon {
   align-self: center;
   width: 1rem;
