@@ -263,6 +263,7 @@ import {
 import VChart from 'vue-echarts'
 import { compactNumber } from '~/utils'
 import {
+  SWAP_TYPES,
   feesByPool,
   incomeHistory,
   incomeTotals,
@@ -289,12 +290,6 @@ const INCOME_UNITS = [
   { key: 'rune', text: 'RUNE' },
   { key: 'share', text: 'Share' },
 ]
-const TYPES = {
-  native: { name: 'Native', color: 'var(--hue-blue)' },
-  trade: { name: 'Trade', color: 'var(--primary-color)' },
-  secured: { name: 'Secured', color: 'var(--hue-amber)' },
-  synth: { name: 'Synth', color: 'var(--hue-purple)' },
-}
 // Pools with their own colour in the fees chart; the rest are added up
 const SHOWN = 4
 const POOL_COLORS = {
@@ -361,7 +356,7 @@ export default {
       ]
     },
     volumeSeries() {
-      return swapTypes(this.days).map((t) => ({ ...t, ...TYPES[t.key] }))
+      return swapTypes(this.days).map((t) => ({ ...t, ...SWAP_TYPES[t.key] }))
     },
     volumeChart() {
       const share = this.unit === 'share'
