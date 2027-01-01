@@ -1196,18 +1196,6 @@
   margin-top: $space-8;
 }
 
-// Partial-refund gloss under the input tx-asset-panel — same text style as
-// .tx-mimir-gloss, plus an icon+amount and a plain dashed top border (not a
-// full-panel dashed border like --danger-dashed/--warning-dashed, just a
-// divider separating it from the amount above).
-.tx-mimir-gloss--refund {
-  align-items: center;
-  border-top: 1px dashed color-mix(in srgb, var(--border-color) 80%, transparent);
-  display: flex;
-  gap: $space-6;
-  padding-top: $space-8;
-}
-
 // Breakdown line under a swap panel's headline amount, splitting that one
 // total into what has already settled and what is still queued
 // ("41,120.55 delivered · 27,413.70 scheduled"). Deliberately not
@@ -1217,7 +1205,7 @@
 // ends on and the queued half stays faint.
 .tx-flow-split {
   align-items: baseline;
-  // Same divider recipe as .tx-mimir-gloss--refund: a plain dashed rule
+  // A plain dashed rule
   // separating the breakdown from the headline amount above it, not a
   // dashed box around the whole panel. Space above it comes from the
   // panel's own flex `gap`, so only the padding below the rule is set here.
@@ -1411,63 +1399,6 @@
 .tx-outbound-refund-note {
   color: var(--warning-color);
   font-size: $font-size-xxs;
-  margin-top: $space-6;
-}
-
-// The refund line in the "Total outbound" summary — sits between the main
-// delivered total and the delivered/pending caption, in the same amber as
-// the refund row/callout above it.
-.tx-outbound-refund-total {
-  color: var(--warning-color);
-  font-weight: 600;
-}
-
-// Inline callout inside .tx-swap-card for a swap's partial-refund leg —
-// distinct from .tx-explainer (a standalone sibling card): this sits
-// nested between the swap-head and the metric strip, since the refund is
-// part of the SAME swap's story, not a separate topic.
-.tx-refund-callout {
-  background: color-mix(in srgb, var(--warning-color) 6%, var(--card-bg-color));
-  border: 1px solid color-mix(in srgb, var(--warning-color) 35%, var(--border-color));
-  border-radius: 14px;
-  margin-top: $space-16;
-  padding: $space-14;
-}
-
-.tx-refund-callout-head {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: $space-8 $space-10;
-  justify-content: space-between;
-}
-
-.tx-refund-callout-title {
-  align-items: center;
-  color: var(--warning-color);
-  // Mobile: icon and amount take the first line, the status chip and USD
-  // value the second, so the title's own children join the head's wrapping.
-  display: contents;
-  font-weight: 700;
-
-  @include md {
-    display: flex;
-    gap: $space-10;
-  }
-}
-
-.tx-refund-callout-amount {
-  flex: 1 1 calc(100% - 60px);
-
-  @include md {
-    flex: none;
-  }
-}
-
-.tx-refund-callout-body {
-  color: var(--font-color);
-  font-size: $font-size-sm;
-  line-height: 1.5;
   margin-top: $space-6;
 }
 
@@ -1750,6 +1681,14 @@
   display: inline-flex;
   align-items: center;
   gap: $space-6;
+}
+
+.exchange-rate-flip {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
 
 .exchange-rate-flip-icon {
@@ -2543,6 +2482,150 @@
 
 .tx-memo-row__registration {
   font-size: $font-size-xs;
+}
+
+// The refund inside a partly filled swap's Received panel. Neutral: getting
+// the skipped part back is the expected outcome, not a warning.
+.tx-refund-line {
+  align-items: center;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-lg;
+  color: var(--font-color);
+  display: flex;
+  font-size: $font-size-s;
+  gap: $space-8;
+  line-height: 20px;
+  padding: $space-8 $space-12;
+  text-decoration: none;
+
+  b {
+    color: var(--sec-font-color);
+    font-weight: 600;
+  }
+
+  svg {
+    fill: currentColor;
+    flex: none;
+    height: 14px;
+    width: 14px;
+  }
+}
+
+a.tx-refund-line:hover {
+  border-color: var(--primary-color);
+}
+
+// One line high: a USD value without room wraps to the next line, out of sight.
+.tx-refund-line__text {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 $space-8;
+  height: 20px;
+  justify-content: space-between;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.tx-refund-line__usd {
+  color: var(--sec-font-color);
+  font-size: $font-size-xs;
+}
+
+// Payouts still to be sent: pending, so amber.
+.tx-payout-progress {
+  color: var(--hue-amber);
+  font-size: $font-size-sm;
+}
+
+// The redo arrow, mirrored: something going back.
+.tx-return-icon {
+  transform: scaleX(-1);
+}
+
+// Beside text it looks too low when centred on the line: capitals sit above
+// the middle, and the arrow's long side is at its bottom.
+.tx-refund-line .tx-return-icon {
+  transform: translateY(-1px) scaleX(-1);
+}
+
+.tx-why-box__title .tx-return-icon {
+  transform: translateY(-2px) scaleX(-1);
+}
+
+.tx-price-note {
+  justify-content: space-between;
+  margin-top: auto;
+}
+
+.tx-detail-subtitle {
+  color: var(--font-color);
+  margin: (-$space-14) 0 $space-20;
+
+  .mono {
+    color: var(--sec-font-color);
+  }
+}
+
+.tx-why-box {
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  color: var(--font-color);
+  display: flex;
+  flex-direction: column;
+  font-size: $font-size-sm;
+  gap: $space-8;
+  line-height: 1.55;
+  margin-top: $space-20;
+  padding: $space-12 $space-14;
+
+  p {
+    margin: 0;
+  }
+
+  .mono {
+    color: var(--sec-font-color);
+  }
+}
+
+.tx-why-box__title {
+  align-items: center;
+  color: var(--sec-font-color);
+  display: flex;
+  font-weight: 600;
+  gap: $space-8;
+
+  svg {
+    fill: var(--hue-amber);
+    height: 14px;
+    width: 14px;
+  }
+}
+
+.tx-why-box__foot {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: $font-size-xs;
+  gap: $space-4 $space-16;
+  justify-content: space-between;
+}
+
+.tx-hash-actions .v-popper > .tx-hash-action {
+  font-family: inherit;
+  width: 100%;
+}
+
+.tx-hash-menu-item {
+  align-items: center;
+  color: var(--sec-font-color);
+  display: flex;
+  min-height: 44px;
+  padding: 0 $space-8;
+  text-decoration: none;
+
+  &:hover {
+    color: var(--primary-color);
+  }
 }
 
 // One column: the hash and the fees come before the details, so the two

@@ -16,12 +16,6 @@
             {{ overview.outstandingShortDisplay }} still to be delivered
           </span>
         </template>
-        <template v-if="overview.hasRefund">
-          —
-          <span class="tx-value-warning">
-            {{ overview.refundLeg.amountDisplay }} {{ refundVerb }}
-          </span>
-        </template>
       </template>
       <template v-else>
         Withdrew <span class="mono">{{ overview.amountDisplay }}</span>
@@ -58,17 +52,6 @@
                 >{{ overview.amountUsdDisplay }}</strong
               >
             </div>
-            <div
-              v-if="overview.hasRefund"
-              class="tx-mimir-gloss tx-mimir-gloss--refund"
-            >
-              <AssetIcon :asset="overview.refundLeg.asset" :height="'1rem'" />
-              <AssetAmountValue
-                :amount="overview.refundLeg.amountRaw"
-                :asset="overview.refundLeg.asset"
-              />
-              <span>{{ refundVerb }} — see below</span>
-            </div>
           </div>
 
           <div class="tx-swap-arrow">
@@ -103,37 +86,6 @@
                 >{{ overview.totalOutboundUsdDisplay }}</strong
               >
             </div>
-          </div>
-        </div>
-
-        <div v-if="overview.hasRefund" class="tx-refund-callout">
-          <div class="tx-refund-callout-head">
-            <div class="tx-refund-callout-title">
-              <AssetIcon :asset="overview.refundLeg.asset" :height="'1.5rem'" />
-              <span class="tx-refund-callout-amount">
-                <AssetAmountValue
-                  :amount="overview.refundLeg.amountRaw"
-                  :asset="overview.refundLeg.asset"
-                />
-                {{ refundVerb }}
-              </span>
-              <StatusChip :status="overview.refundLeg.status" />
-            </div>
-            <span class="tx-detail-muted">
-              {{ overview.refundLeg.amountUsdDisplay }}
-            </span>
-          </div>
-          <div class="tx-refund-callout-body">
-            {{ overview.refundLeg.reason }}
-          </div>
-          <div
-            v-if="
-              overview.refundLeg.status === 'overdue' &&
-              overview.refundLeg.pastDueDisplay
-            "
-            class="tx-outbound-overdue-note"
-          >
-            Still queued — {{ overview.refundLeg.pastDueDisplay }} past schedule
           </div>
         </div>
 
@@ -191,12 +143,11 @@
       <OutboundsTable
         :legs="overview.legs"
         :destination="overview.destination"
-        :refund-leg="overview.refundLeg"
         :total="
           overview.totals
             ? {
                 display: overview.totalOutboundDisplay,
-                usdDisplay: overview.totalOutboundWithRefundUsdDisplay,
+                usdDisplay: overview.totalOutboundUsdDisplay,
                 deliveredDisplay: overview.deliveredDisplay,
                 outstandingDisplay: overview.outstandingDisplay,
                 allDelivered: overview.totals.allDelivered,
@@ -216,30 +167,6 @@
             <span :class="['mini-bubble', statusToneClass]">
               {{ overview.status.label }}
             </span>
-          </DetailRow>
-          <DetailRow v-if="overview.hasRefund" :label="refundRowLabel">
-            <span class="tx-value-warning">
-              {{ overview.refundLeg.amountDisplay }}
-            </span>
-            <span
-              v-if="overview.refundLeg.amountUsdDisplay"
-              class="tx-detail-muted"
-            >
-              ({{ overview.refundLeg.amountUsdDisplay }})
-            </span>
-            <StatusChip
-              v-if="overview.refundLeg.status !== 'refund'"
-              :status="overview.refundLeg.status"
-            />
-          </DetailRow>
-          <DetailRow
-            v-if="overview.hasRefund && overview.refundLeg.hash"
-            label="Refund tx"
-          >
-            <ExternalHash
-              :param="overview.refundLeg.hash"
-              :asset="overview.refundLeg.asset"
-            />
           </DetailRow>
           <DetailRow label="Time">
             {{ overview.timeDisplay }}
@@ -320,8 +247,6 @@ import LifecycleTimeline from '~/pages/tx/components/LifecycleTimeline.vue'
 import OutboundsTable from '~/pages/tx/components/OutboundsTable.vue'
 import DeliveryBar from '~/pages/tx/components/DeliveryBar.vue'
 import DetailRow from '~/components/transactions/DetailRow.vue'
-import StatusChip from '~/components/transactions/StatusChip.vue'
-import ExternalHash from '~/components/transactions/ExternalHash.vue'
 import AssetAmountValue from '~/components/transactions/AssetAmountValue.vue'
 import AssetIcon from '~/components/AssetIcon.vue'
 import ProductBadge from '~/components/ProductBadge.vue'
@@ -351,8 +276,6 @@ export default {
     OutboundsTable,
     DeliveryBar,
     DetailRow,
-    StatusChip,
-    ExternalHash,
     AssetAmountValue,
     AssetIcon,
     ProductBadge,
@@ -369,8 +292,8 @@ export default {
     isSwap() {
       return this.overview.multiOutboundKind === 'swap'
     },
-    // Only "Input Tx" — the delivered/refund legs already each get their
-    // own external-explorer link in OutboundsTable/the Refund tx row below,
+    // Only "Input Tx" — the delivered legs already each get their own
+    // external-explorer link in OutboundsTable,
     // and there's no single "Output Tx" to point the hash card at once the
     // output is split across several legs.
     hashActions() {
@@ -416,17 +339,13 @@ export default {
       } else if (this.overview.assetTypeBadge === 'Secure network') {
         chips.push({ label: 'Secure account' })
       }
-      const totalOverdue =
-        this.overview.overdueCount + (this.overview.refundOverdue ? 1 : 0)
+      const totalOverdue = this.overview.overdueCount
       if (totalOverdue > 0) {
         chips.push({
           label: `${totalOverdue} outbound${totalOverdue > 1 ? 's' : ''} overdue`,
           tone: 'yellow',
           dot: true,
         })
-      }
-      if (this.overview.hasRefund) {
-        chips.push({ label: 'Partial refund', tone: 'yellow', dot: true })
       }
       return chips
     },
@@ -451,34 +370,12 @@ export default {
       return this.overview.hasOverdueLeg
     },
     overdueLegLabel() {
-      // The refund leg isn't part of `legs` (different asset) — when it's
-      // the only overdue thing, neither branch below would find it (the
-      // legs.length===1 case would wrongly blame the one delivered leg
-      // instead), so it's checked first.
-      if (
-        this.overview.refundOverdue &&
-        !this.overview.legs.some((l) => l.status === 'overdue')
-      ) {
-        return 'is the refund'
-      }
       // "leg 1" only reads sensibly when there's more than one — a single-
       // outbound trade/secure withdrawal (now routed here too) just has
       // "the outbound".
       if (this.overview.legs.length === 1) return 'is the outbound'
       const first = this.overview.legs.find((l) => l.status === 'overdue')
       return first ? `is leg ${first.index + 1}` : 'are the remaining outbounds'
-    },
-    refundVerb() {
-      return this.overview.refundLeg?.status === 'refund'
-        ? 'refunded'
-        : this.overview.refundLeg?.status === 'overdue'
-          ? 'refund overdue'
-          : 'refund scheduled'
-    },
-    refundRowLabel() {
-      return this.overview.refundLeg?.status === 'refund'
-        ? 'Refunded'
-        : 'Refund'
     },
     statusToneClass() {
       const tone = this.overview.status?.tone
@@ -542,18 +439,6 @@ export default {
           tone: 'warning',
           title: `${overview.overdueCount > 1 ? 'Outbounds' : 'Outbound'} overdue`,
           body: `Not yet signed by the vault — ${overview.pastDueDisplay || 'past its scheduled window'}.`,
-        })
-      }
-      if (overview.hasRefund) {
-        const refundDone = overview.refundLeg.status === 'refund'
-        events.push({
-          icon: refundDone ? 'ArrowIcon' : 'WarningIcon',
-          iconRotate: refundDone ? 0 : undefined,
-          tone: 'warning',
-          title: refundDone ? 'Remainder refunded' : 'Remainder refund queued',
-          body: refundDone
-            ? `${overview.refundLeg.amountDisplay} returned to ${this.addressFormatV2(overview.from)} — couldn't be filled within the swap's price limit.`
-            : `${overview.refundLeg.amountDisplay} couldn't be filled within the swap's price limit and is scheduled to be returned to ${this.addressFormatV2(overview.from)}${overview.refundLeg.status === 'overdue' ? ` — overdue by ${overview.refundLeg.pastDueDisplay || 'its scheduled window'}` : ''}.`,
         })
       }
       return events

@@ -71,9 +71,6 @@
       <span>Total outbound</span>
       <div class="tx-outbound-total-value">
         <span class="mono">{{ total.display }}</span>
-        <span v-if="refundLeg" class="tx-outbound-refund-total mono">
-          + {{ refundLeg.amountDisplay }} refunded
-        </span>
         <span v-if="total.allDelivered" class="tx-detail-muted">
           {{ total.usdDisplay }}
         </span>

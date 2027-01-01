@@ -46,6 +46,10 @@
         :consensus="mimirConsensus"
       />
       <RefundHero v-else-if="refundOverview" :overview="refundOverview" />
+      <PartialFillHero
+        v-else-if="multiOutboundOverview && multiOutboundOverview.partialFill"
+        :overview="multiOutboundOverview"
+      />
       <MultiOutboundHero
         v-else-if="multiOutboundOverview"
         :overview="multiOutboundOverview"
@@ -158,6 +162,7 @@ import {
   resolveStreamPlan,
 } from './state/pendingSwap.js'
 import { resolveAffiliates } from './state/affiliates.js'
+import { resolvePartialFill, splitNetworkFees } from './state/partialFill.js'
 import {
   findLimitOrder,
   resolveLimitOrderProgress,
@@ -189,6 +194,7 @@ import TcyHero from './components/hero/TcyHero.vue'
 import MimirVoteHero from './components/hero/MimirVoteHero.vue'
 import RefundHero from './components/hero/RefundHero.vue'
 import MultiOutboundHero from './components/hero/MultiOutboundHero.vue'
+import PartialFillHero from './components/hero/PartialFillHero.vue'
 import StreamingSwapHero from './components/hero/StreamingSwapHero.vue'
 import PendingSwapHero from './components/hero/PendingSwapHero.vue'
 import SwapHero from './components/hero/SwapHero.vue'
@@ -229,6 +235,7 @@ export default {
     MimirVoteHero,
     RefundHero,
     MultiOutboundHero,
+    PartialFillHero,
     StreamingSwapHero,
     PendingSwapHero,
     SwapHero,
@@ -970,6 +977,8 @@ export default {
       let priceImpactDisplay = null
       let liquidityFeeRawFormatted = null
       let affiliateFeeInfo = null
+      let liquidityFeeRune = null
+      let swapMeta = null
 
       if (isWithdraw) {
         const action = this.rawActions?.[0]
@@ -1123,6 +1132,7 @@ export default {
           this.rawActions?.find((a) => a.type === 'limitSwap')
         const swapMetadata =
           swapAction?.metadata?.swap ?? swapAction?.metadata?.limitSwap
+        swapMeta = swapMetadata
         const streamingMeta = swapMetadata?.streamingSwapMeta
         const streamingCount =
           this.thorStatus?.stages?.swap_status?.streaming?.count ??
@@ -1264,6 +1274,7 @@ export default {
             const one = liquidityFeeRaw / streamingCount
             totalLiquidityFees += one * (streamingQuantity - streamingCount)
           }
+          liquidityFeeRune = totalLiquidityFees
           liquidityFeeRawFormatted = `${totalLiquidityFees / 1e8} RUNE (${this.formatSmallCurrency(totalLiquidityFees * this.runePrice)})`
         }
 
@@ -1274,6 +1285,7 @@ export default {
           )
           affiliateFeeInfo = {
             kind: 'interface',
+            amount: affiliateOutAmount,
             formatted: `${affiliateOutAmount / 1e8} RUNE (${this.formatSmallCurrency(affiliateOutAmount * this.runePrice)})`,
           }
         } else {
@@ -1339,6 +1351,7 @@ export default {
           amountUsdRaw: Number(leg.amountUSD) || 0,
           usdAtExecution: !!leg.usdAtExecution,
           amountDisplay: precise(leg.amount, leg.asset),
+          height: Number(leg.height) || null,
           pastDueBlocks,
           pastDueDisplay: pastDueBlocks
             ? `~${moment.duration(pastDueBlocks * this.blockSeconds('THOR'), 'seconds').humanize()}`
@@ -1359,11 +1372,6 @@ export default {
         refundLegRaw && Number(refundLegRaw.height) > 0
           ? Number(refundLegRaw.height)
           : null
-      const refundPercent =
-        refundLegRaw && input.amount > 0
-          ? (Number(refundLegRaw.amount) / Number(input.amount)) * 100
-          : null
-
       const refundLegStatusRaw = refundLegRaw
         ? resolveOutboundLegStatus({
             done: !!refundLegRaw.done,
@@ -1393,15 +1401,13 @@ export default {
             amountDisplay: precise(refundLegRaw.amount, refundLegRaw.asset),
             amountUsdRaw: Number(refundLegRaw.amountUSD) || 0,
             amountUsdDisplay: this.formatUsdValue(refundLegRaw.amountUSD),
+            usdAtExecution: !!refundLegRaw.usdAtExecution,
+            height: refundHeight,
             pastDueBlocks: refundPastDueBlocks,
             pastDueDisplay: refundPastDueBlocks
               ? `~${moment.duration(refundPastDueBlocks * this.blockSeconds('THOR'), 'seconds').humanize()}`
               : null,
-            note: `Unfilled remainder returned to the sender in the input asset — ${this.addressFormatV2(refundLegRaw.to)}.${refundHeight ? ` Delivered at block #${this.normalFormat(refundHeight)}.` : ''}`,
-            reason:
-              refundPercent != null
-                ? `${refundPercent.toFixed(2)}% of the input could not be filled inside the swap's price limit, so it was returned to the sender as a separate outbound — it is not part of the ${this.showTicker(legs[0].asset)} received above.`
-                : 'This portion could not be filled within the swap’s price limit, so it was returned to the sender.',
+            note: `Skipped part, back in the input asset to ${this.addressFormatV2(refundLegRaw.to)}.${refundHeight ? ` Sent at block #${this.normalFormat(refundHeight)}.` : ''}`,
           }
         : null
 
@@ -1448,8 +1454,23 @@ export default {
         overdueLegs[0]?.pastDueDisplay ??
         (refundOverdue ? refundLeg.pastDueDisplay : null)
 
+      const partialFill = refundLeg
+        ? resolvePartialFill({
+            meta: swapMeta?.streamingSwapMeta,
+            deposited: input.amount,
+            refunded: refundLeg.amountRaw,
+            limit: this.txMemo?.limit,
+            startHeight: height,
+          })
+        : null
+
       let status
-      if (totals?.allDelivered && refundSettled) {
+      if (partialFill && totals?.allDelivered && refundSettled) {
+        status = {
+          label: `Partial fill · ${partialFill.percent}%`,
+          tone: 'yellow',
+        }
+      } else if (totals?.allDelivered && refundSettled) {
         status = { label: 'Delivered', tone: 'green' }
       } else if (
         deliveredCount === 0 &&
@@ -1482,6 +1503,16 @@ export default {
       // 'Outbound Fee'/'Gas' info across every leg's own raw record instead
       // of a single leg's.
       const feeRows = (() => {
+        if (partialFill) {
+          return this.partialFillFeeRows({
+            partialFill,
+            input,
+            networkFees: swapMeta?.networkFees,
+            inboundGas: { amount: inboundGasRaw, asset: inboundGasAsset },
+            liquidityFeeRune,
+            affiliateFeeInfo,
+          })
+        }
         const toRow = (label, formatted) => {
           const { usd, subtle } = this.splitFeeValue(formatted)
           return { label, usd, subtle }
@@ -1617,8 +1648,11 @@ export default {
         title:
           this.capitalizeFirst(cardTitle?.replace(/^refunded\s*/i, '')) ||
           'Transaction',
-        hasRefund: !!refundLeg,
         refundLeg,
+        partialFill,
+        affiliateFee: this.txMemo?.fee || '',
+        inPriceUsd: +(swapMeta?.inPriceUSD ?? 0) || null,
+        outPriceUsd: +(swapMeta?.outPriceUSD ?? 0) || null,
         hash: this.$route.params.txhash,
         // Same field the shipped swapOverview hero reads for its own
         // Affiliate.vue badge — shown regardless of whether an affiliate
@@ -1663,17 +1697,6 @@ export default {
         // total a mix, which the tooltip can't honestly call "at execution".
         totalOutboundUsdAtExecution:
           sameAsset && legs.every((l) => l.usdAtExecution),
-        // Delivered + refunded — for the OutboundsTable "Total outbound"
-        // summary specifically, which (once everything's settled) covers
-        // the whole original input, not just what was received. The
-        // RECEIVED panel above keeps totalOutboundUsdDisplay as-is (the
-        // refund isn't part of what was "received").
-        totalOutboundWithRefundUsdDisplay: sameAsset
-          ? this.formatUsdValue(
-              legs.reduce((sum, l) => sum + l.amountUsdRaw, 0) +
-                (refundLeg?.amountUsdRaw || 0)
-            )
-          : null,
         // Unit-less, 2dp-rounded — for the H1's trailing clause (e.g.
         // "224.48 still to be delivered"), where the precise figure with
         // its ticker is already stated earlier in the same sentence.
@@ -3650,6 +3673,108 @@ export default {
         maximumFractionDigits: maxDecimals,
       }).format(numericAmount)
       return `${displayAmount} ${this.showTicker(asset)}`
+    },
+    // Fees of a partly filled swap, named after what each one paid for. The
+    // total is compared with the part that was swapped: nothing but the
+    // refund's own network fee was charged on the rest.
+    partialFillFeeRows({
+      partialFill,
+      input,
+      networkFees,
+      inboundGas,
+      liquidityFeeRune,
+      affiliateFeeInfo,
+    }) {
+      const rows = []
+      const add = (label, usd, subtle) => rows.push({ label, usd, subtle })
+      const rune = (amount) =>
+        `${this.$options.filters.number(amount / 1e8, '0,0.00')} RUNE`
+      const filledUsd =
+        input.amount > 0
+          ? (input.amountUSD * partialFill.filledAmount) / input.amount
+          : 0
+
+      if (liquidityFeeRune) {
+        add(
+          'Liquidity fee',
+          (liquidityFeeRune / 1e8) * this.runePrice,
+          `${rune(liquidityFeeRune)} · on the filled part only`
+        )
+      }
+      if (affiliateFeeInfo?.kind === 'interface') {
+        const paid = resolveAffiliates(this.txMemo, affiliateMap)
+          .list.filter((a) => a.bps > 0)
+          .map(
+            (a) =>
+              `${a.code.length > 12 ? this.formatAddress(a.code) : a.code}, ${a.bps} bps`
+          )
+        add(
+          'Affiliate fee',
+          (affiliateFeeInfo.amount / 1e8) * this.runePrice,
+          [rune(affiliateFeeInfo.amount), ...paid].join(' · ')
+        )
+      } else if (affiliateFeeInfo?.bps > 0 && filledUsd > 0) {
+        add(
+          'Affiliate fee (est.)',
+          filledUsd * (affiliateFeeInfo.bps / 10000),
+          `${affiliateFeeInfo.bps} bps of the swapped value`
+        )
+      }
+
+      const addNetworkFee = (amount, assetStr, what, note) => {
+        const asset = this.parseMemoAsset(assetStr, this.pools)
+        if (!asset || !(Number(amount) > 0)) return
+        const chain = assetFromString(assetStr)?.chain
+        const chainName =
+          chain === 'THOR'
+            ? 'THORChain'
+            : this.getAssetDisplayName(`${chain}.${chain}`)
+        add(
+          `${chainName} fee, ${what}`,
+          this.amountToUSD(asset, amount, this.pools) || 0,
+          [
+            `${this.baseAmountFormatOrZero(amount)} ${this.showTicker(asset)}`,
+            note,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        )
+      }
+      if (inboundGas.asset) {
+        addNetworkFee(
+          inboundGas.amount,
+          assetToString(inboundGas.asset),
+          'deposit',
+          'paid by the sender'
+        )
+      }
+      const fees = splitNetworkFees(
+        networkFees,
+        this.thorStatus?.tx?.coins?.[0]?.asset
+      )
+      fees.payout.forEach((f) =>
+        addNetworkFee(
+          f.amount,
+          f.asset,
+          f.count > 1 ? `${f.count} payouts` : 'payout'
+        )
+      )
+      fees.refund.forEach((f) => addNetworkFee(f.amount, f.asset, 'refund'))
+      if (!rows.length) return []
+
+      const total = rows.reduce((sum, row) => sum + row.usd, 0)
+      return [
+        ...rows.map((row) => ({ ...row, usd: this.formatCurrency(row.usd) })),
+        {
+          label: 'Total fees',
+          usd: this.formatCurrency(total),
+          subtle:
+            filledUsd > 0
+              ? `${((total / filledUsd) * 100).toFixed(2)}% of the swapped value`
+              : null,
+          isTotal: true,
+        },
+      ]
     },
     formatUsdValue(value) {
       const raw = `${value ?? ''}`.trim()

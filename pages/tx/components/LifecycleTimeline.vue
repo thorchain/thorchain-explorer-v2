@@ -16,7 +16,10 @@
         >
           <component
             :is="event.icon"
-            class="tx-lifecycle-icon"
+            :class="[
+              'tx-lifecycle-icon',
+              { 'tx-return-icon': event.icon === 'ReturnIcon' },
+            ]"
             :style="
               event.iconRotate
                 ? { transform: `rotate(${event.iconRotate}deg)` }
@@ -53,6 +56,7 @@ import AddIcon from '~/assets/images/add.svg?inline'
 import CheckIcon from '~/assets/images/check.svg?inline'
 import WaitingIcon from '~/assets/images/waiting.svg?inline'
 import RingIcon from '~/assets/images/ring.svg?inline'
+import ReturnIcon from '~/assets/images/redo.svg?inline'
 
 // Renders the events array produced by a hero's own lifecycle builder (e.g.
 // bondOverview's inline array, or a future pages/tx/state/lifecycleEvents.js
@@ -79,10 +83,11 @@ export default {
     CheckIcon,
     WaitingIcon,
     RingIcon,
+    ReturnIcon,
   },
   props: {
     // [{ icon: 'ArrowIcon'|'ExchangeIcon'|'WarningIcon'|'BlockIcon'|
-    //    'CrossIcon'|'AddIcon'|'CheckIcon'|'WaitingIcon'|'RingIcon', iconRotate?: number,
+    //    'CrossIcon'|'AddIcon'|'CheckIcon'|'WaitingIcon'|'RingIcon'|'ReturnIcon', iconRotate?: number,
     //    tone?: 'danger'|'warning'|'upcoming', dashed?: boolean, title,
     //    body, meta? }]
     events: {

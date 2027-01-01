@@ -42,6 +42,9 @@
     <h1 class="tx-detail-title">
       <slot name="title">{{ title }}</slot>
     </h1>
+    <p v-if="$slots.subtitle" class="tx-detail-subtitle">
+      <slot name="subtitle" />
+    </p>
 
     <div class="tx-detail-grid">
       <div class="tx-detail-main">
