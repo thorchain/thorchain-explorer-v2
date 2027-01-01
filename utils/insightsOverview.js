@@ -4,6 +4,14 @@ import { changeOf } from './poolHistory.js'
 
 const E8 = 1e8
 
+/** Swap types with the name and colour they have in every chart. */
+export const SWAP_TYPES = {
+  native: { name: 'Native', color: 'var(--hue-blue)' },
+  trade: { name: 'Trade', color: 'var(--primary-color)' },
+  secured: { name: 'Secured', color: 'var(--hue-amber)' },
+  synth: { name: 'Synth', color: 'var(--hue-purple)' },
+}
+
 const SWAP_FIELDS = {
   native: ['toRuneVolume', 'toAssetVolume'],
   trade: ['fromTradeVolume', 'toTradeVolume'],
@@ -19,6 +27,15 @@ const ratio = (part, whole) => (whole > 0 ? part / whole : null)
 function swapUSD(interval, field, price) {
   const usd = +interval[`${field}USD`] / 100
   return usd > 0 ? usd : (+interval[field] / E8) * price || 0
+}
+
+/** USD volume of one Midgard swap interval by type. */
+export function swapVolumes(interval, price = +interval.runePriceUSD) {
+  const types = {}
+  for (const [type, fields] of Object.entries(SWAP_FIELDS)) {
+    types[type] = sum(fields, (field) => swapUSD(interval, field, price))
+  }
+  return types
 }
 
 /**
@@ -42,12 +59,7 @@ export function insightDays(plots) {
     const lp = liquidity.get(start)
     const feesRune = +it.liquidityFees / E8
 
-    const types = {}
-    for (const [type, fields] of Object.entries(SWAP_FIELDS)) {
-      types[type] = swap
-        ? sum(fields, (field) => swapUSD(swap, field, price))
-        : null
-    }
+    const types = swap ? swapVolumes(swap, price) : {}
 
     const pools = {}
     let burned = 0

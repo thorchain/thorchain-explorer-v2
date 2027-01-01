@@ -1,0 +1,37 @@
+// Shared by the two cards of the swaps page
+.sw-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-lg;
+  background: none;
+  cursor: pointer;
+
+  svg {
+    width: 1rem;
+    height: 1rem;
+    fill: var(--font-color);
+  }
+  &:hover:not(:disabled) svg {
+    fill: var(--primary-color);
+  }
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  @media (max-width: 640px) {
+    width: 44px;
+    height: 44px;
+  }
+}
+.sw-retry {
+  margin-left: $space-8;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
